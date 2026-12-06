@@ -219,7 +219,27 @@ func look_into_bed() -> void:
 		_table.rotation.y = 0.05
 
 
+func focus_wheel(on: bool) -> void:
+	if _truck and _truck.has_method("set_preview_spin"):
+		_truck.set_preview_spin(on)
+	if not on:
+		return
+	var spec := Game.truck()
+	var tire := Catalog.part(str(Game.loadout().get("tire", "ti-hwy")))
+	var radius := float(tire.get("look", {}).get("radius", 0.38))
+	var local := Vector3(float(spec.get("track", 1.6)) * 0.5, radius, float(spec.get("wheelbase", 3.2)) * 0.5)
+	_target = _table.global_transform * local if _table else local
+	yaw = 1.15
+	pitch = 0.18
+	distance = 2.15
+	_spin = false
+	_hold = 999.0
+	_user_framed = true
+
+
 func reset_view() -> void:
+	if _truck and _truck.has_method("set_preview_spin"):
+		_truck.set_preview_spin(false)
 	_user_framed = false
 	_fitted_truck = ""
 	_fitted_aspect = 0.0
@@ -320,14 +340,14 @@ func _build_room() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	# Compatibility is LDR and has no glow or clearcoat. Lift the studio so the
 	# paint still has a highlight and chrome has something to reflect.
-	env.tonemap_exposure = 1.12 if compat else 0.98
-	env.ambient_light_energy = 0.9 if compat else 0.72
-	env.background_energy_multiplier = 0.78 if compat else 0.55
+	env.tonemap_exposure = 1.35 if compat else 1.18
+	env.ambient_light_energy = 1.15 if compat else 0.95
+	env.background_energy_multiplier = 1.05 if compat else 0.82
 	env.glow_enabled = not compat
-	env.glow_intensity = 0.28
-	env.glow_strength = 0.48
-	env.glow_bloom = 0.06
-	env.glow_hdr_threshold = 1.15
+	env.glow_intensity = 0.22
+	env.glow_strength = 0.4
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.35
 	env.ssr_enabled = false
 	# Godot 4.5 enables SSAO on Forward+ only. Mobile and Compatibility keep the
 	# contact blob under the truck, which is what the phone and the web build use.
@@ -348,7 +368,7 @@ func _build_room() -> void:
 	if hdr is Texture2D:
 		var panorama := PanoramaSkyMaterial.new()
 		panorama.panorama = hdr
-		panorama.energy_multiplier = 0.9 if compat else 0.55
+		panorama.energy_multiplier = 1.25 if compat else 0.95
 		sky.sky_material = panorama
 	else:
 		var fallback := ProceduralSkyMaterial.new()
@@ -368,7 +388,7 @@ func _build_room() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(48, 48)
 	floor.mesh = plane
-	floor.material_override = MaterialsLib.concrete(concrete, 0.72, 0.04, Color(0.72, 0.73, 0.76))
+	floor.material_override = MaterialsLib.concrete(concrete, 0.32, 0.14, Color(0.84, 0.85, 0.88))
 	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(floor)
 
@@ -383,7 +403,7 @@ func _build_room() -> void:
 	cyl.radial_segments = 64
 	disc.mesh = cyl
 	disc.position.y = 0.02
-	var disc_mat := MaterialsLib.concrete(null, 0.42, 0.22, Color(0.28, 0.29, 0.32))
+	var disc_mat := MaterialsLib.concrete(null, 0.28, 0.35, Color(0.55, 0.57, 0.6))
 	disc.material_override = disc_mat
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_table.add_child(disc)
@@ -483,14 +503,15 @@ func _build_room() -> void:
 	add_child(cabinet)
 
 	# Key light is off to the side. A head-on key is what clipped the old windshield.
-	_sun(Vector3(7.4, 8.2, -2.2), Vector3(0, 0.7, 0.1), Color(1.0, 0.95, 0.88), 1.65 if compat else 1.45, true)
-	_sun(Vector3(-5.5, 3.6, 4.4), Vector3(0, 0.8, 0), Color(0.72, 0.8, 1.0), 1.05 if compat else 0.85, false)
-	_spot(Vector3(0.2, 5.0, -1.4), Vector3(0, 0.7, 0.2), Color(1, 0.97, 0.93), 1.7 if compat else 2.4)
+	_sun(Vector3(6.2, 9.0, 3.4), Vector3(0, 0.85, 0.1), Color(1.0, 0.97, 0.92), 2.4 if compat else 2.15, true)
+	_sun(Vector3(-7.2, 4.2, 5.0), Vector3(0, 0.9, 0), Color(0.78, 0.86, 1.0), 1.55 if compat else 1.25, false)
+	_sun(Vector3(0.4, 3.2, -8.5), Vector3(0, 1.0, 0.2), Color(1.0, 0.9, 0.78), 1.15 if compat else 0.9, false)
+	_spot(Vector3(0.0, 7.6, 0.2), Vector3(0, 0.8, 0.1), Color(1, 0.98, 0.94), 3.2 if compat else 4.4)
 
 	var probe := ReflectionProbe.new()
 	probe.size = Vector3(14, 7, 14)
 	probe.origin_offset = Vector3(0, 1.8, 0)
-	probe.intensity = 1.28 if compat else 1.08
+	probe.intensity = 1.55 if compat else 1.35
 	probe.interior = true
 	probe.box_projection = true
 	probe.enable_shadows = false

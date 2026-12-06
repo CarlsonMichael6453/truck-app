@@ -20,9 +20,17 @@ static func build(truck_id: String, loadout: Dictionary) -> Node3D:
 	var color := Color.html(str(paint_info.get("hex", "#c4622d")))
 	var wheel := Catalog.part(str(loadout.get("wheel", "wh-five")))
 	var look: Dictionary = wheel.get("look", {})
+	var rim_finish := Catalog.rim_finish(str(loadout.get("rimfinish", "polished")))
+	if rim_finish.is_empty():
+		rim_finish = Catalog.RIM_FINISHES[0]
 	var slots := {
 		"paint": MaterialsLib.paint(color, str(loadout.get("finish", "gloss"))),
-		"rim": MaterialsLib.rim(Color.html(str(look.get("color", "#d5dde6"))), float(look.get("metal", 1.0)), float(look.get("rough", 0.16))),
+		"rim": MaterialsLib.rim(Color.html(str(rim_finish.get("color", look.get("color", "#d5dde6")))), float(rim_finish.get("metal", 1.0)), float(rim_finish.get("rough", 0.16))),
+		"lip": MaterialsLib.rim(Color.html(str(rim_finish.get("lip", "#f7fbff"))), 1.0, 0.06),
+		"lug": MaterialsLib.rim(Color.html(str(rim_finish.get("lug", "#d5dde6"))), 0.9, 0.24),
+		"cap": MaterialsLib.rim(Color.html(str(rim_finish.get("cap", "#f4f7fb"))), 0.85, 0.18),
+		"accent": MaterialsLib.rim(Color.html(str(rim_finish.get("accent", "#1a1c20"))), 0.45, 0.42),
+		"letter": MaterialsLib.rim(Color(0.93, 0.91, 0.86), 0.02, 0.48),
 		"chrome": MaterialsLib.chrome(),
 		"rubber": MaterialsLib.rubber(),
 		"plastic": MaterialsLib.plastic(),
@@ -268,6 +276,17 @@ static func _assign(root: Node, slots: Dictionary, is_wheel: bool) -> void:
 			var source := mesh_node.mesh.surface_get_material(surface)
 			var label := node_name + " " + _material_name(source)
 			var role := _role(label)
+			if is_wheel:
+				if "whitewall" in label or "letter" in label:
+					role = "letter"
+				elif "lip" in label:
+					role = "lip"
+				elif "lug" in label:
+					role = "lug"
+				elif "cap" in label:
+					role = "cap"
+				elif "accent" in label:
+					role = "accent"
 			var chosen: Material = slots["plastic"]
 			match role:
 				"glass":
@@ -289,6 +308,16 @@ static func _assign(root: Node, slots: Dictionary, is_wheel: bool) -> void:
 					chosen = slots["plate"]
 				"chrome":
 					chosen = slots["rim"] if is_wheel else slots["chrome"]
+				"lip":
+					chosen = slots["lip"]
+				"lug":
+					chosen = slots["lug"]
+				"cap":
+					chosen = slots["cap"]
+				"accent":
+					chosen = slots["accent"]
+				"letter":
+					chosen = slots["letter"]
 				"paint":
 					chosen = slots["paint"]
 				_:

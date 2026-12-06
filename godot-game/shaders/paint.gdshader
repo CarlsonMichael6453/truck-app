@@ -26,6 +26,20 @@ void fragment() {
 	METALLIC = metallic * (1.0 - scratch * 0.45);
 	float coat_mix = fresnel * coat;
 	ROUGHNESS = mix(mix(roughness, coat_rough, coat_mix), min(roughness + 0.55, 0.96), scratch);
-	SPECULAR = mix(0.45, 0.95, coat);
-	EMISSION = vec3(0.04, 0.045, 0.05) * fresnel * coat * (1.0 - scratch);
+	SPECULAR = mix(0.5, 1.0, coat);
+	EMISSION = vec3(0.05, 0.055, 0.06) * fresnel * coat * (1.0 - scratch);
+}
+
+void light() {
+	// Wrap the diffuse lobe so the beltline and rocker still read in a
+	// studio that only has a few lights. Mobile and Compatibility both run this.
+	float ndl = dot(NORMAL, LIGHT);
+	float wrap = clamp(ndl * 0.62 + 0.38, 0.0, 1.0);
+	float metal = METALLIC;
+	DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * wrap * (1.0 - metal * 0.82);
+	vec3 half_vec = normalize(LIGHT + VIEW);
+	float spec_pow = mix(10.0, 72.0, clamp(1.0 - ROUGHNESS, 0.0, 1.0));
+	float spec = pow(clamp(dot(NORMAL, half_vec), 0.0, 1.0), spec_pow);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec * (0.25 + fres * 0.75) * (0.35 + metal);
 }

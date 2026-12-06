@@ -249,6 +249,7 @@ func _build() -> void:
 		_sheet_stack.add_child(sheet)
 	_garage_sheet.open_store.connect(func(): _show_tab("store"))
 	_garage_sheet.garage_action.connect(_on_garage_action)
+	_garage_sheet.spin_preview.connect(_garage.focus_wheel)
 	_play_sheet.start_run.connect(_start_run)
 	_play_sheet.back_to_board.connect(func(): _phase = "lobby")
 	_store_sheet.buy_pressed.connect(_open_purchase)
@@ -996,6 +997,29 @@ func _run_capture(dir: String) -> void:
 	var mode := _arg("--capture-mode")
 	if mode == "framing":
 		await _capture_framing(dir, _arg("--capture-label"))
+		get_tree().quit()
+		return
+	if mode == "wheels":
+		Game.finish_tutorial()
+		Game.select_truck("ridgehaul-summit")
+		for part in Catalog.parts_for("wheel"):
+			var id := str(part["id"])
+			Game.debug_own(id)
+			Game.equip(id)
+			await _shot(dir.path_join("wheel-%s.png" % id), Vector2i(1280, 720), func():
+				_phase = "lobby"
+				_show_tab("garage")
+				_garage.focus_wheel(true)
+			)
+		Game.select_truck("marigold-sundial")
+		for part in Catalog.parts_for("tire"):
+			var id := str(part["id"])
+			Game.debug_own(id)
+			Game.equip(id)
+			await _shot(dir.path_join("tire-%s.png" % id), Vector2i(1280, 720), func():
+				_show_tab("garage")
+				_garage.focus_wheel(true)
+			)
 		get_tree().quit()
 		return
 	if mode == "studio":

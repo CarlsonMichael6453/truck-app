@@ -119,6 +119,14 @@ func set_paint(id: String) -> void:
 	_commit([])
 
 
+func set_rim_finish(id: String) -> void:
+	if Catalog.rim_finish(id).is_empty():
+		_fail("That finish is not in the bay.")
+		return
+	loadout()["rimfinish"] = id
+	_commit([])
+
+
 func set_finish(id: String) -> void:
 	if Catalog.finish(id).is_empty():
 		_fail("Unknown finish.")
@@ -638,6 +646,8 @@ func _clean_loadout(candidate, fallback: Dictionary) -> Dictionary:
 		next["paint"] = str(source["paint"])
 	if not Catalog.finish(str(source.get("finish", ""))).is_empty():
 		next["finish"] = str(source["finish"])
+	if not Catalog.rim_finish(str(source.get("rimfinish", ""))).is_empty():
+		next["rimfinish"] = str(source["rimfinish"])
 	for slot in ["wheel", "tire", "lift", "bumper", "light", "exhaust", "spoiler", "wrap", "engine", "decal"]:
 		next[slot] = _owned_slot(source.get(slot), slot, str(fallback[slot]))
 	return next

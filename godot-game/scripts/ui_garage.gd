@@ -3,6 +3,7 @@ extends DragScroll
 
 signal open_store
 signal garage_action(action: String)
+signal spin_preview(on: bool)
 
 var _category := "paint"
 var _scroll_px := 0
@@ -80,7 +81,10 @@ func refresh() -> void:
 	if _category == "paint":
 		box.add_child(_paint_block())
 	else:
+		if _category == "wheel":
+			box.add_child(_rim_finishes())
 		box.add_child(_part_row())
+	spin_preview.emit(_category == "wheel" or _category == "tire")
 	var count := UiKit.label("%d of %d parts in the bay" % [Game.owned.size(), Catalog.PARTS.size()], 14, UiKit.MUTED)
 	box.add_child(count)
 	add_child(box)
@@ -211,6 +215,19 @@ func _paint_block() -> Control:
 	finish_scroll.add_child(finishes)
 	box.add_child(finish_scroll)
 	return box
+
+
+func _rim_finishes() -> Control:
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 8)
+	var current := str(Game.loadout().get("rimfinish", "polished"))
+	for finish in Catalog.RIM_FINISHES:
+		var id := str(finish["id"])
+		var chip := UiKit.button(str(finish["name"]), "copper" if id == current else "panel")
+		chip.pressed.connect(Game.set_rim_finish.bind(id))
+		flow.add_child(chip)
+	return flow
 
 
 func _part_row() -> Control:
