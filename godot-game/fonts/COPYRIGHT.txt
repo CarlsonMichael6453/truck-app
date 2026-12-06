@@ -5,3 +5,10 @@ Licensed under the SIL Open Font License, Version 1.1. See OFL.txt.
 Figtree
 Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
 Licensed under the SIL Open Font License, Version 1.1. See OFL.txt.
+
+Anton
+Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git)
+Licensed under the SIL Open Font License, Version 1.1. See OFL.txt.
+
+Livery text uses Oswald, Figtree, and Anton. All three are SIL Open Font License.
+The company line on screen is KoiFlame Studios LLC.

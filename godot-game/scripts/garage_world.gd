@@ -40,6 +40,7 @@ func _ready() -> void:
 	_build_room()
 	_rebuild()
 	Game.changed.connect(_rebuild)
+	Game.livery_moved.connect(_repaint_livery)
 	set_process(true)
 
 
@@ -72,6 +73,8 @@ func pose(yaw_value: float, pitch_value: float, dist: float, table_yaw := 0.15) 
 
 func handle(event: InputEvent) -> void:
 	if not _active:
+		return
+	if Game.livery_place and _place(event):
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -154,6 +157,94 @@ func _process(delta: float) -> void:
 	_dist_s = lerpf(_dist_s, distance, damp)
 	_target_s = _target_s.lerp(_target, damp)
 	_apply_camera()
+
+
+func _repaint_livery() -> void:
+	if _truck == null:
+		return
+	LiveryBake.repaint(_truck, Game.loadout())
+	_signature = Game.signature()
+
+
+func _place(event: InputEvent) -> bool:
+	var dragging := false
+	var pos := Vector2.ZERO
+	if event is InputEventScreenDrag and event.index == 0:
+		dragging = true
+		pos = event.position
+		_press_moved = true
+	elif event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+		dragging = true
+		pos = event.position
+		_press_moved = true
+	elif event is InputEventScreenTouch and event.pressed:
+		_press_pos = event.position
+		_press_moved = false
+		return true
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_press_pos = event.position
+		_press_moved = false
+		return true
+	elif event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+		return true
+	if not dragging:
+		return false
+	var hit := _livery_hit(_view_pos(pos))
+	if hit.is_empty():
+		return true
+	Game.livery_drop(str(hit["panel"]), float(hit["u"]), float(hit["v"]), str(hit["side"]))
+	_hold = 1.3
+	_spin = false
+	return true
+
+
+func _view_pos(local_pos: Vector2) -> Vector2:
+	var vp := get_viewport()
+	if vp == null:
+		return local_pos
+	var host := vp.get_parent() as Control
+	if host == null or host.size.x < 2.0 or host.size.y < 2.0:
+		return local_pos
+	return Vector2(local_pos.x / host.size.x * float(vp.size.x), local_pos.y / host.size.y * float(vp.size.y))
+
+
+func _livery_hit(screen: Vector2) -> Dictionary:
+	if _camera == null:
+		return {}
+	var from := _camera.project_ray_origin(screen)
+	var to := from + _camera.project_ray_normal(screen) * 80.0
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return {}
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	query.collision_mask = 8
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return {}
+	var root := _livery_root()
+	if root == null:
+		return {}
+	var inv := root.global_transform.affine_inverse()
+	var point: Vector3 = inv * hit["position"]
+	var normal := (inv.basis * (hit["normal"] as Vector3)).normalized()
+	return LiveryBake.describe_hit(root, point, normal)
+
+
+func _livery_root() -> Node3D:
+	if _truck == null:
+		return null
+	var found := _find_meta(_truck)
+	return found
+
+
+func _find_meta(node: Node) -> Node3D:
+	if node is Node3D and node.has_meta("livery_root"):
+		return node as Node3D
+	for child in node.get_children():
+		var found := _find_meta(child)
+		if found:
+			return found
+	return null
 
 
 func _rebuild() -> void:
