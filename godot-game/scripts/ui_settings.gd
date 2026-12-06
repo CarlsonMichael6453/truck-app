@@ -10,6 +10,7 @@ var _sfx: HSlider
 var _ui: HSlider
 var _scale: HSlider
 var _sound: Button
+var _grime: Button
 var _first: Button
 
 
@@ -75,6 +76,12 @@ func _build() -> void:
 	)
 	_first = _sound
 	box.add_child(_sound)
+	_grime = UiKit.button("Road film", "panel")
+	_grime.pressed.connect(func():
+		Game.toggle_grime()
+		_sync()
+	)
+	box.add_child(_grime)
 	box.add_child(UiKit.label("Master", 14, UiKit.MUTED))
 	_master = _slider(box)
 	_master.value_changed.connect(func(v): Game.set_volume("master", v))
@@ -148,6 +155,8 @@ func _slider(parent: Node) -> HSlider:
 
 func _sync() -> void:
 	_sound.text = "Sound %s" % ("on" if Game.sound else "off")
+	if _grime:
+		_grime.text = "Road film %s" % ("on" if Game.show_grime else "off")
 	_assign(_master, Game.vol_master)
 	_assign(_music, Game.vol_music)
 	_assign(_sfx, Game.vol_sfx)

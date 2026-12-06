@@ -178,7 +178,7 @@ def weighted(obj: bpy.types.Object) -> None:
     with bpy.context.temp_override(object=obj, active_object=obj, selected_objects=[obj], selected_editable_objects=[obj]):
         bpy.ops.object.shade_smooth()
     mod = obj.modifiers.new("WeightedNormal", "WEIGHTED_NORMAL")
-    mod.keep_sharp = True
+    mod.keep_sharp = False
     mod.weight = 60
     mod.mode = "FACE_AREA_WITH_ANGLE"
     _apply(obj, mod.name)

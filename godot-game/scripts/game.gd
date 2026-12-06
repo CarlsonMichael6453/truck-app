@@ -31,6 +31,8 @@ var ui_scale := 1.0
 var builds: Array = []
 var window_mode := "windowed"
 var resolution := "1600x900"
+## Road film on the rockers. Off until the player turns it on.
+var show_grime := false
 ## Cosmetic dents, per truck. Parts the player bought are not changed.
 var damage := {}
 ## Session-only placement. Not written into the save.
@@ -653,6 +655,11 @@ func toggle_sound() -> void:
 	_commit([])
 
 
+func toggle_grime() -> void:
+	show_grime = not show_grime
+	_commit([])
+
+
 func to_dict() -> Dictionary:
 	return {
 		"version": 3,
@@ -676,6 +683,7 @@ func to_dict() -> Dictionary:
 		"damage": damage.duplicate(true),
 		"window_mode": window_mode,
 		"resolution": resolution,
+		"show_grime": show_grime,
 	}
 
 
@@ -727,6 +735,7 @@ func _apply_default() -> void:
 	tutorial_done = false
 	seen_tips = []
 	sound = true
+	show_grime = false
 	vol_master = 1.0
 	vol_music = 0.7
 	vol_sfx = 1.0
@@ -792,6 +801,7 @@ func _apply_dict(data: Dictionary) -> void:
 	var res := str(data.get("resolution", "1600x900"))
 	if res.split("x").size() == 2:
 		resolution = res
+	show_grime = data.get("show_grime") == true
 	builds = []
 	if data.get("builds") is Array:
 		for entry in data["builds"]:
