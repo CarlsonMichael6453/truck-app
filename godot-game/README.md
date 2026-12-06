@@ -6,7 +6,7 @@ The phone renderer is **Mobile** (Godot 4.5.2, the same editor line as `engine-d
 
 The company line on screen is KoiFlame Studios. The bundle id is still `com.omnipresentgames.truckapp`.
 
-Thirteen fictional trucks are in the bay, each with its own mass, travel, and grip. Beds are hollow (floor, inner walls, wheel-well humps, a tailgate). A first launch shows a KoiFlame splash, a title screen whose button resumes Web Audio, and a skippable tutorial that is saved. Keyboard, mouse, touch, and gamepad share one InputMap. Audio buses are Master, Music, SFX, and UI.
+Fifteen fictional trucks are in the bay, each with its own mass, travel, and grip. Ridgehaul Crest and Fieldstone Ledger are the hand-shaped bodies; the Summit and the Quarry stay beside them. Beds are hollow (floor, inner walls, wheel-well humps, a tailgate). A first launch shows a KoiFlame splash, a title screen whose button resumes Web Audio, and a skippable tutorial that is saved. Keyboard, mouse, touch, and gamepad share one InputMap. Audio buses are Master, Music, SFX, and UI.
 
 ## Open and run
 
@@ -51,7 +51,10 @@ The Godot bodies are rebuilt from `godot-game/art/blender/` (Blender 4.5 LTS). O
 ```bash
 blender --background --python godot-game/art/blender/build_fleet.py
 blender --background --python godot-game/art/blender/build_fleet.py -- ridgehaul-summit
+blender --background --python godot-game/art/blender/heroes/build_heroes.py
 ```
+
+The hero script writes `ridgehaul-crest.glb` and `fieldstone-ledger.glb`. Those two sit beside the generated Summit and Quarry and use the same wheelbase, track, and bolt-on sockets.
 
 That writes `godot-game/models/trucks/<id>.glb`. Swappable wheels, tires, bumpers, lights, exhaust, and spoilers stay in `godot-game/models/parts/`. Anchors are empties named `anchor_bumper_front` and the same set the bay already uses. Vehicle sounds are synthesized by `godot-game/assets/audio/synthesize.py` and credited in `assets/audio/CREDITS.md`.
 

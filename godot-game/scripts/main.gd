@@ -1084,6 +1084,10 @@ func _run_capture(dir: String) -> void:
 		await _capture_trucks(dir, mode)
 		get_tree().quit()
 		return
+	if mode == "hero":
+		await _capture_heroes(dir)
+		get_tree().quit()
+		return
 	if mode == "ui":
 		await _capture_ui(dir)
 		get_tree().quit()
@@ -1187,6 +1191,40 @@ func _capture_trucks(dir: String, mode: String) -> void:
 			_garage.nudge()
 		)
 	print("captured trucks ", mode, " ", Catalog.TRUCKS.size())
+
+
+func _capture_heroes(dir: String) -> void:
+	Game.finish_tutorial()
+	for truck_id in ["ridgehaul-summit", "ridgehaul-crest", "fieldstone-quarry", "fieldstone-ledger"]:
+		Game.select_truck(truck_id)
+		await _shot(dir.path_join("garage-%s.png" % truck_id), Vector2i(1280, 720), func():
+			_phase = "lobby"
+			_show_tab("garage")
+			_garage.pose(0.95, 0.32, 7.6, 0.0)
+		)
+		await _shot(dir.path_join("side-%s.png" % truck_id), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.pose(0.95 + PI / 2.0, 0.18, 8.0, 0.0)
+		)
+	for hero_id in ["ridgehaul-crest", "fieldstone-ledger"]:
+		Game.select_truck(hero_id)
+		await _shot(dir.path_join("grille-%s.png" % hero_id), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.pose(0.55, 0.22, 4.2, 0.0)
+		)
+	# The outdoor lot is the trail head, with both hand-shaped trucks parked.
+	Game.select_truck("ridgehaul-crest")
+	await _shot(dir.path_join("lot-heroes.png"), Vector2i(1280, 720), func():
+		_phase = "run"
+		_show_tab("play")
+		_trail.pose_run("switchback", 30.0)
+		var guest := TruckBuilder.build("fieldstone-ledger", Catalog.starter_loadout(Catalog.truck("fieldstone-ledger")))
+		guest.name = "LotGuest"
+		guest.position = Vector3(3.6, 0.0, 34.0)
+		guest.rotation.y = 0.4
+		_trail.add_child(guest)
+	)
+	print("captured heroes")
 
 
 func _capture_ui(dir: String) -> void:

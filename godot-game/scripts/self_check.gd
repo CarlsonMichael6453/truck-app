@@ -15,7 +15,7 @@ static func run() -> int:
 	var pulled := DragScroll.rubber_limit(-200.0, 300.0)
 	failed = _expect(pulled < 0.0 and pulled > -float(DragScroll.OVERSCROLL_LIMIT), "overscroll stays clamped") or failed
 	failed = _expect(is_equal_approx(DragScroll.rubber_limit(40.0, 300.0), 40.0), "in-range drag is 1:1") or failed
-	failed = _expect(Catalog.TRUCKS.size() == 13, "thirteen trucks, got %d" % Catalog.TRUCKS.size()) or failed
+	failed = _expect(Catalog.TRUCKS.size() == 15, "fifteen trucks, got %d" % Catalog.TRUCKS.size()) or failed
 	failed = _expect(Catalog.PARTS.size() == 60, "60 parts, got %d" % Catalog.PARTS.size()) or failed
 	failed = _expect(not Catalog.rim_finish("candy").is_empty(), "candy rim finish") or failed
 	failed = _expect(not Catalog.finish("chrome").is_empty(), "chrome wrap finish") or failed
@@ -47,6 +47,8 @@ static func run() -> int:
 			failed = _expect(before > 0.02, "%s starts off the spring" % spec["id"]) or failed
 			failed = _expect(absf(rig.compression()) < 0.035, "%s suspension settled" % spec["id"]) or failed
 		truck.free()
+	for hero_id in ["ridgehaul-crest", "fieldstone-ledger"]:
+		failed = _hero(hero_id) or failed
 	var stock := TruckStats.evaluate(Catalog.truck("ashfall-cairn"), Catalog.starter_loadout(Catalog.truck("ashfall-cairn")))
 	var lifted := Catalog.starter_loadout(Catalog.truck("ashfall-cairn"))
 	lifted["lift"] = "lf-6"
@@ -229,6 +231,105 @@ static func run() -> int:
 		return 1
 	print("SELF_CHECK_OK")
 	return 0
+
+
+static func _hero(hero_id: String) -> bool:
+	var spec := Catalog.truck(hero_id)
+	var failed := _expect(not spec.is_empty(), "hero %s is in the catalog" % hero_id)
+	if spec.is_empty():
+		return true
+	var truck := TruckBuilder.build(hero_id, Catalog.starter_loadout(spec))
+	var names := PackedStringArray()
+	_names(truck, names)
+	var joined := " ".join(names)
+	for needle in ["grille", "headlamp", "fueldoor", "mirrorl", "mirrorr", "drip", "chassis", "exhaust", "tiedown", "bedfloor", "tailgate", "latch"]:
+		failed = _expect(needle in joined, "%s has %s" % [hero_id, needle]) or failed
+	var lod0 := _tris(truck, "", true)
+	var lod1 := _tris(truck, "lod1", false)
+	var lod2 := _tris(truck, "lod2", false)
+	failed = _expect(lod0 >= 25000 and lod0 <= 45000, "%s lod0 tris %d" % [hero_id, lod0]) or failed
+	failed = _expect(lod1 >= 6000 and lod1 <= 10000, "%s lod1 tris %d" % [hero_id, lod1]) or failed
+	failed = _expect(lod2 >= 1500 and lod2 <= 2800, "%s lod2 tris %d" % [hero_id, lod2]) or failed
+	var lod_state := {"found": false, "shown": false}
+	_lod_state(truck, lod_state)
+	failed = _expect(bool(lod_state["found"]) and not bool(lod_state["shown"]), "%s keeps the coarse lods hidden in the bay" % hero_id) or failed
+	failed = _expect(_has_uv_and_cavity(truck), "%s body has uvs and authored cavity" % hero_id) or failed
+	var fit := PartFit.seated(truck, spec)
+	failed = _expect(fit == "", "%s part fit (%s)" % [hero_id, fit if fit != "" else "flush"]) or failed
+	var dressed := {
+		"paint": "sea", "finish": "gloss", "wheel": "wh-blade", "tire": "ti-at", "lift": "lf-2",
+		"bumper": "bp-factory", "light": "lt-bar", "exhaust": "ex-side", "spoiler": "sp-lip", "wrap": "wr-clean",
+	}
+	var custom := TruckBuilder.build(hero_id, dressed)
+	var custom_names := PackedStringArray()
+	_names(custom, custom_names)
+	failed = _expect("bumperfront" in " ".join(custom_names), "%s mounts a bumper" % hero_id) or failed
+	var damage := truck.get_node_or_null("Damage") as DamageBody
+	if damage:
+		var moved := damage.impact(Vector3(0.4, 0.7, float(spec["wheelbase"]) * 0.5), Vector3(-0.2, 0.0, -1.0), 14.0, false)
+		failed = _expect(moved > 8, "%s still dents, got %d" % [hero_id, moved]) or failed
+	Game.debug_own("lv-st-dual")
+	Game.livery_add("lv-st-dual")
+	var painted := TruckBuilder.build(hero_id, Game.loadout())
+	failed = _expect(_has_livery(painted), "%s takes a livery wrap" % hero_id) or failed
+	painted.free()
+	custom.free()
+	truck.free()
+	Game._apply_default()
+	return failed
+
+
+static func _tris(node: Node, needle: String, skip_lod: bool) -> int:
+	var total := 0
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		var label := mesh_node.name.to_lower()
+		var take := false
+		if needle == "":
+			take = skip_lod and not ("lod" in label) and mesh_node.visible and mesh_node.mesh != null
+		else:
+			take = needle in label and mesh_node.mesh != null
+		if take:
+			for surface in mesh_node.mesh.get_surface_count():
+				var arrays := mesh_node.mesh.surface_get_arrays(surface)
+				var indices = arrays[Mesh.ARRAY_INDEX]
+				if indices is PackedInt32Array and (indices as PackedInt32Array).size() > 0:
+					total += (indices as PackedInt32Array).size() / 3
+				else:
+					var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+					total += verts.size() / 3
+	for child in node.get_children():
+		total += _tris(child, needle, skip_lod)
+	return total
+
+
+static func _lod_state(node: Node, state: Dictionary) -> void:
+	if node is MeshInstance3D and "lod" in node.name.to_lower():
+		state["found"] = true
+		if node.visible:
+			state["shown"] = true
+	for child in node.get_children():
+		_lod_state(child, state)
+
+
+static func _has_uv_and_cavity(node: Node) -> bool:
+	var uv := false
+	var cavity := false
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		var label := mesh_node.name.to_lower()
+		if mesh_node.mesh != null and mesh_node.visible and not ("lod" in label) and ("fender" in label or "hood" in label or "door" in label):
+			var arrays := mesh_node.mesh.surface_get_arrays(0)
+			var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			if uvs.size() > 8:
+				uv = true
+			var colors = arrays[Mesh.ARRAY_COLOR]
+			if colors is PackedColorArray and (colors as PackedColorArray).size() > 8 and (colors as PackedColorArray)[0].b < 0.25:
+				cavity = true
+	for child in node.get_children():
+		if _has_uv_and_cavity(child):
+			return true
+	return uv and cavity
 
 
 static func _has_livery(node: Node) -> bool:
