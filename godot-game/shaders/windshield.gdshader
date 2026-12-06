@@ -26,7 +26,8 @@ void fragment() {
 	vec2 delta = uv - crack_at;
 	float ang = atan(delta.y, delta.x);
 	float rays = abs(fract(ang * 1.15) - 0.5);
-	float spoke = smoothstep(0.07, 0.0, rays);
+	float fine = abs(fract(ang * 3.4 + 0.2) - 0.5);
+	float spoke = max(smoothstep(0.07, 0.0, rays), smoothstep(0.045, 0.0, fine) * 0.7);
 	float reach = smoothstep(0.85, 0.05, length(delta));
 	float line = spoke * reach * crack;
 	color = mix(color, vec3(0.02, 0.025, 0.03), line);

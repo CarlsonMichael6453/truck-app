@@ -94,6 +94,7 @@ func impact(point: Vector3, direction: Vector3, speed: float, live := true) -> i
 	severity = clampf(severity + speed / 40.0, 0.0, 1.0)
 	_crack_glass(point, speed)
 	_break_lamps(point, speed)
+	_pose_panels(point, speed)
 	if live:
 		_maybe_detach(point, dir, speed)
 		if DisplayServer.get_name() != "headless":
@@ -112,6 +113,7 @@ func restore() -> void:
 		if node:
 			node.visible = true
 			node.remove_meta("detached")
+	_reset_poses(get_parent())
 	for glass in _glass:
 		if glass.get_surface_override_material(0) is ShaderMaterial:
 			(glass.get_surface_override_material(0) as ShaderMaterial).set_shader_parameter("crack", 0.0)
@@ -166,6 +168,10 @@ func _deform(panel: Dictionary, point: Vector3, direction: Vector3, speed: float
 				if weight <= 0.001:
 					continue
 				var amount := clampf(speed / 30.0, 0.0, 1.0) * scale * weight
+				var limit := MAX_TRAVEL
+				if speed > 13.0 and scale >= 1.4:
+					amount *= 1.65
+					limit = 0.28
 				var inward := Vector3.ZERO
 				if vi < normals.size() and normals[vi].length() > 0.1:
 					inward = -normals[vi].normalized()
@@ -176,8 +182,8 @@ func _deform(panel: Dictionary, point: Vector3, direction: Vector3, speed: float
 				var updated := verts[vi] + disp
 				var origin := _original_vert(panel, index, vi)
 				var travel := updated - origin
-				if travel.length() > MAX_TRAVEL:
-					updated = origin + travel.normalized() * MAX_TRAVEL
+				if travel.length() > limit:
+					updated = origin + travel.normalized() * limit
 				if updated.distance_to(verts[vi]) < 0.0008:
 					continue
 				verts[vi] = updated
@@ -273,6 +279,61 @@ func _break_lamps(point: Vector3, speed: float) -> void:
 		dead.roughness = 0.55
 		dead.emission_enabled = false
 		lamp.set_surface_override_material(0, dead)
+
+
+func _pose_panels(point: Vector3, speed: float) -> void:
+	# Light hits stay dents. A hard hit buckles the hood, springs a door, and drops a bumper.
+	if speed < 11.0:
+		return
+	var truck := get_parent()
+	if truck == null:
+		return
+	var local := _world_of(truck as Node3D).affine_inverse() * point
+	var hood := _find(truck, "hood")
+	if hood and local.z > 0.2:
+		_bend(hood, Vector3(-0.72, 0.0, 0.08 if local.x >= 0.0 else -0.08))
+	for node in _named(truck):
+		var label := node.name.to_lower()
+		if label.begins_with("door") and speed >= 12.0:
+			var side := 1.0 if label.ends_with("r") else -1.0
+			if signf(local.x) == signf(side) or speed > 16.0:
+				_bend(node, Vector3(0.0, -side * 0.75, 0.0))
+		elif "bumper" in label and speed >= 13.0:
+			_bend(node, Vector3(0.15, 0.0, 0.42 if local.x >= 0.0 else -0.42))
+		elif "fender" in label and speed >= 14.0 and signf(_world_of(node).origin.x) == signf(local.x):
+			_bend(node, Vector3(0.0, 0.0, 0.18 * signf(local.x)))
+
+
+func _bend(node: Node3D, euler: Vector3) -> void:
+	if node.has_meta("posed"):
+		return
+	node.set_meta("posed", true)
+	node.set_meta("rest_rot", node.rotation)
+	node.rotation = euler
+
+
+func _reset_poses(node: Node) -> void:
+	if node == null:
+		return
+	if node is Node3D and node.has_meta("rest_rot"):
+		(node as Node3D).rotation = node.get_meta("rest_rot")
+		node.remove_meta("posed")
+		node.remove_meta("rest_rot")
+	for child in node.get_children():
+		_reset_poses(child)
+
+
+func _named(root: Node) -> Array[Node3D]:
+	var found: Array[Node3D] = []
+	_gather(root, found)
+	return found
+
+
+func _gather(node: Node, into: Array[Node3D]) -> void:
+	if node is Node3D and node != get_parent():
+		into.append(node as Node3D)
+	for child in node.get_children():
+		_gather(child, into)
 
 
 func _maybe_detach(point: Vector3, direction: Vector3, speed: float) -> void:

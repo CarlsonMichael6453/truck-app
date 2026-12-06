@@ -16,7 +16,8 @@ static func run() -> int:
 	failed = _expect(pulled < 0.0 and pulled > -float(DragScroll.OVERSCROLL_LIMIT), "overscroll stays clamped") or failed
 	failed = _expect(is_equal_approx(DragScroll.rubber_limit(40.0, 300.0), 40.0), "in-range drag is 1:1") or failed
 	failed = _expect(Catalog.TRUCKS.size() == 13, "thirteen trucks, got %d" % Catalog.TRUCKS.size()) or failed
-	failed = _expect(Catalog.PARTS.size() == 45, "45 parts, got %d" % Catalog.PARTS.size()) or failed
+	failed = _expect(Catalog.PARTS.size() == 60, "60 parts, got %d" % Catalog.PARTS.size()) or failed
+	failed = _expect(not Catalog.rim_finish("candy").is_empty(), "candy rim finish") or failed
 	failed = _expect(not Catalog.finish("chrome").is_empty(), "chrome wrap finish") or failed
 	failed = _expect(InputMap.has_action("camera_left") and InputMap.has_action("zoom_in") and InputMap.has_action("tab_next"), "input map") or failed
 	failed = _expect(AudioServer.get_bus_index("Music") >= 0 and AudioServer.get_bus_index("SFX") >= 0 and AudioServer.get_bus_index("UI") >= 0, "audio buses") or failed

@@ -9,6 +9,7 @@ var stats := {}
 var peak_motion := 0.0
 var revving := false
 var articulate := false
+var preview_spin := false
 
 var _body: Node3D
 var _body_base_y := 0.0
@@ -78,6 +79,10 @@ func set_articulate(on: bool) -> void:
 	articulate = on
 
 
+func set_preview_spin(on: bool) -> void:
+	preview_spin = on
+
+
 func toggle_tailgate() -> bool:
 	_tail_open = not _tail_open
 	# Positive X swings the gate down from a bottom hinge in this axis setup.
@@ -126,6 +131,8 @@ func step(delta: float) -> void:
 		var power := clampf(float(stats.get("power", 300.0)) / 380.0, 0.35, 1.6)
 		pitch_target = clampf(0.04 * power * (com / 0.55), 0.015, 0.1)
 		_spin_rate = lerpf(_spin_rate, 16.0 * power, 1.0 - exp(-delta * 2.4))
+	elif preview_spin:
+		_spin_rate = lerpf(_spin_rate, 5.5, 1.0 - exp(-delta * 2.0))
 	else:
 		_spin_rate = lerpf(_spin_rate, 0.35, 1.0 - exp(-delta * 1.6))
 	var left := 0.0

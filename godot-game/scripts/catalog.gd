@@ -54,10 +54,25 @@ const PARTS: Array[Dictionary] = [
 	{"id": "wh-blade", "slot": "wheel", "name": "Vector Blade", "rarity": "legendary", "blurb": "Nine blades, all swept the same way, wide where they meet the lip.", "coins": 5100, "cores": 68, "look": {"color": "#e8eef5", "metal": 1.0, "rough": 0.1}},
 	{"id": "wh-split", "slot": "wheel", "name": "Split Dish", "rarity": "rare", "blurb": "A deep barrel and five spokes that fork before the lip.", "coins": 1420, "cores": 20, "look": {"color": "#f2f5f8", "metal": 1.0, "rough": 0.07}},
 	{"id": "wh-mono", "slot": "wheel", "name": "Monoblock", "rarity": "epic", "blurb": "Five broad faces in a shallow cone. The slots are the only gaps.", "coins": 2280, "cores": 32, "look": {"color": "#b7c0ca", "metal": 0.95, "rough": 0.16}},
+	{"id": "wh-lattice", "slot": "wheel", "name": "Fine Lattice", "rarity": "epic", "blurb": "A forged mesh of hair-thin spokes. You can read the caliper through it.", "coins": 3200, "cores": 44, "look": {"color": "#d7dee6", "metal": 1.0, "rough": 0.1}},
+	{"id": "wh-bolts", "slot": "wheel", "name": "Open Bolt", "rarity": "rare", "blurb": "Split spokes with the bolts left in the open, on purpose.", "coins": 1680, "cores": 22, "look": {"color": "#e8eef5", "metal": 1.0, "rough": 0.12}},
+	{"id": "wh-disc", "slot": "wheel", "name": "Aero Disc", "rarity": "legendary", "blurb": "A directional cover with slots that all point the same way.", "coins": 5600, "cores": 74, "look": {"color": "#1a1c20", "metal": 0.6, "rough": 0.2}},
+	{"id": "wh-step", "slot": "wheel", "name": "Stepped Lip", "rarity": "epic", "blurb": "A deep dish, a polished step, and a face that can wear paint.", "coins": 3400, "cores": 46, "look": {"color": "#c4622d", "metal": 0.7, "rough": 0.18}},
+	{"id": "wh-two", "slot": "wheel", "name": "Two-Piece", "rarity": "rare", "blurb": "A barrel and a face bolted together. The seam is the whole point.", "coins": 2100, "cores": 28, "look": {"color": "#d5dde6", "metal": 1.0, "rough": 0.14}},
+	{"id": "wh-three", "slot": "wheel", "name": "Three-Piece", "rarity": "legendary", "blurb": "Lip, barrel, and center, each allowed its own finish.", "coins": 6200, "cores": 80, "look": {"color": "#e7eef6", "metal": 1.0, "rough": 0.08}},
+	{"id": "wh-concave", "slot": "wheel", "name": "Concave Face", "rarity": "epic", "blurb": "The spokes fall away from the lip. Staggered, and a little vain.", "coins": 3600, "cores": 48, "look": {"color": "#c5ccd4", "metal": 1.0, "rough": 0.16}},
+	{"id": "wh-flake", "slot": "wheel", "name": "Snowflake", "rarity": "rare", "blurb": "A retro five-arm flake. It looks like it came with a paper map.", "coins": 1540, "cores": 20, "look": {"color": "#e8eef5", "metal": 0.95, "rough": 0.2}},
+	{"id": "wh-dial", "slot": "wheel", "name": "Phone Dial", "rarity": "rare", "blurb": "A ring of small windows, like a dial that never learned numbers.", "coins": 980, "cores": 14, "look": {"color": "#d5dde6", "metal": 0.9, "rough": 0.22}},
+	{"id": "wh-ring", "slot": "wheel", "name": "Color Ring", "rarity": "epic", "blurb": "A beadlock whose ring can wear a color the tire never asked for.", "coins": 2900, "cores": 40, "look": {"color": "#3a3e46", "metal": 0.75, "rough": 0.3}},
+	{"id": "wh-knurl", "slot": "wheel", "name": "Knurl Lip", "rarity": "epic", "blurb": "A monoblock with a lip that looks machined, not polished.", "coins": 3800, "cores": 50, "look": {"color": "#b7c0ca", "metal": 0.95, "rough": 0.2}},
+	{"id": "wh-carbon", "slot": "wheel", "name": "Carbon Face", "rarity": "legendary", "blurb": "A dark two-tone face with machined spokes. No real weave, and no real brand.", "coins": 6800, "cores": 88, "look": {"color": "#1b1e24", "metal": 0.45, "rough": 0.28}},
 	{"id": "ti-hwy", "slot": "tire", "name": "Highway Rib", "rarity": "common", "blurb": "Quiet ribs for pavement and the long way home.", "coins": 0, "cores": 0, "look": {"radius": 0.38}},
 	{"id": "ti-at", "slot": "tire", "name": "All-Terrain", "rarity": "common", "blurb": "A compromise tread that still knows what gravel is.", "coins": 240, "cores": 4, "look": {"radius": 0.4}},
 	{"id": "ti-mud", "slot": "tire", "name": "Mud Claw", "rarity": "rare", "blurb": "Chunky lugs that throw dirt and don't apologize.", "coins": 860, "cores": 12, "look": {"radius": 0.43}},
 	{"id": "ti-paddle", "slot": "tire", "name": "Paddle Cut", "rarity": "epic", "blurb": "Wide scoops for loose sand, noisy everywhere else.", "coins": 2300, "cores": 32, "look": {"radius": 0.45}},
+	{"id": "ti-stretch", "slot": "tire", "name": "Stretch Rib", "rarity": "rare", "blurb": "A low, wide street tire. The sidewall is a suggestion.", "coins": 1460, "cores": 20, "look": {"radius": 0.355}},
+	{"id": "ti-letter", "slot": "tire", "name": "Raised Blocks", "rarity": "rare", "blurb": "Raised sidewall blocks in a cream ridge. The letters are not a brand.", "coins": 880, "cores": 12, "look": {"radius": 0.4}},
+	{"id": "ti-whitewall", "slot": "tire", "name": "White Band", "rarity": "common", "blurb": "A raised cream band for the Sundial, and anyone else who wants the decade back.", "coins": 420, "cores": 6, "look": {"radius": 0.39}},
 	{"id": "lf-0", "slot": "lift", "name": "Stock Height", "rarity": "common", "blurb": "Factory ride. The fenders still know the tires.", "coins": 0, "cores": 0, "look": {"amount": 0.0}},
 	{"id": "lf-2", "slot": "lift", "name": "Trail 2\"", "rarity": "common", "blurb": "A modest spacer. Room for a thicker tire, not a parade.", "coins": 360, "cores": 6, "look": {"amount": 0.1}},
 	{"id": "lf-4", "slot": "lift", "name": "Ridge 4\"", "rarity": "rare", "blurb": "Daylight under the rocker and a longer shock.", "coins": 1100, "cores": 16, "look": {"amount": 0.2}},
@@ -123,12 +138,14 @@ const PRODUCTS: Array[Dictionary] = [
 	{"id": "bundle_trail", "title": "Trail kit", "detail": "Deep Lip wheels, Mud Claw tires, and the Ridge 4\" lift.", "price": "$2.99", "kind": "nonconsumable", "cores": 0, "coins": 0, "parts": ["wh-deep", "ti-mud", "lf-4"]},
 	{"id": "bundle_night", "title": "Night shift kit", "detail": "Horizon Dual lights, Side Exit exhaust, and the Breakline wrap.", "price": "$3.99", "kind": "nonconsumable", "cores": 0, "coins": 0, "parts": ["lt-dual", "ex-side", "wr-geo"]},
 	{"id": "bundle_show", "title": "Showfield kit", "detail": "Solar Turbine wheels, Twin Stacks, the Prerunner Hoop, and Myth Circuit.", "price": "$6.99", "kind": "nonconsumable", "cores": 0, "coins": 0, "parts": ["wh-turbine", "ex-stack", "bp-pre", "wr-circuit"]},
+	{"id": "bundle_jewelry", "title": "Bay jewelry", "detail": "Carbon Face, Three-Piece, and the Stretch Rib. A test-register kit, same as the others.", "price": "$4.99", "kind": "nonconsumable", "cores": 0, "coins": 0, "parts": ["wh-carbon", "wh-three", "ti-stretch"]},
 ]
 
 const QUESTS: Array[Dictionary] = [
 	{"id": "shake", "title": "Shake-down", "detail": "Take any trail far enough to count, or finish it.", "metric": "runs", "goal": 1, "coins": 400, "part": "", "duplicate_coins": 0},
 	{"id": "regular", "title": "Three trips", "detail": "Log three runs that make it past the trailhead.", "metric": "runs", "goal": 3, "coins": 500, "part": "", "duplicate_coins": 0},
 	{"id": "unmarked", "title": "Unmarked", "detail": "Finish a trail without taking a hit.", "metric": "clean", "goal": 1, "coins": 0, "part": "ex-side", "duplicate_coins": 900},
+	{"id": "jewelry", "title": "Show wheels", "detail": "Finish two clean runs. The Snowflake comes with the second one.", "metric": "clean", "goal": 2, "coins": 0, "part": "wh-flake", "duplicate_coins": 1200},
 	{"id": "pocket", "title": "Full pockets", "detail": "Bank 500 coins in a single run.", "metric": "best_coins", "goal": 500, "coins": 350, "part": "", "duplicate_coins": 0},
 	{"id": "haul", "title": "Long haul", "detail": "Cover 800 meters in one run.", "metric": "best_distance", "goal": 800, "coins": 0, "part": "lt-bar", "duplicate_coins": 800},
 	{"id": "mod", "title": "First mod", "detail": "Buy any part with coins or Cores.", "metric": "parts", "goal": 1, "coins": 250, "part": "", "duplicate_coins": 0},
@@ -153,7 +170,17 @@ const RARITY_COLOR := {
 	"legendary": "#f2c56e",
 }
 
-const SLEEK_RIMS: Array[String] = ["wh-aero", "wh-blade", "wh-split", "wh-mono"]
+const SLEEK_RIMS: Array[String] = ["wh-aero", "wh-blade", "wh-split", "wh-mono", "wh-lattice", "wh-concave", "wh-carbon"]
+
+const RIM_FINISHES: Array[Dictionary] = [
+	{"id": "polished", "name": "Polished chrome", "color": "#e7eef6", "metal": 1.0, "rough": 0.07, "lug": "#d5dde6", "cap": "#f4f7fb", "lip": "#f7fbff", "accent": "#1a1c20"},
+	{"id": "glossblack", "name": "Gloss black", "color": "#141518", "metal": 0.62, "rough": 0.16, "lug": "#0c0c0e", "cap": "#1c1c1f", "lip": "#e8eef4", "accent": "#08090b"},
+	{"id": "bronze", "name": "Satin bronze", "color": "#8a643c", "metal": 0.86, "rough": 0.4, "lug": "#6a4a2c", "cap": "#c4a574", "lip": "#e4d2b4", "accent": "#3a2a1c"},
+	{"id": "brushed", "name": "Brushed chrome", "color": "#c5ccd4", "metal": 0.92, "rough": 0.45, "lug": "#aeb6c0", "cap": "#d5dde6", "lip": "#eef2f6", "accent": "#8d96a1"},
+	{"id": "gunmetal", "name": "Gunmetal", "color": "#5c646e", "metal": 0.9, "rough": 0.32, "lug": "#3e444c", "cap": "#8a929c", "lip": "#d5dde4", "accent": "#2a2e33"},
+	{"id": "candy", "name": "Candy copper", "color": "#c4622d", "metal": 0.74, "rough": 0.16, "lug": "#f2c56e", "cap": "#1b1e26", "lip": "#f4f7fb", "accent": "#3a2418"},
+	{"id": "machined", "name": "Machined face", "color": "#d5dde6", "metal": 1.0, "rough": 0.14, "lug": "#111318", "cap": "#111318", "lip": "#f7fbff", "accent": "#9aa3ad"},
+]
 
 static var _tracks: Array[Dictionary] = []
 
@@ -269,6 +296,13 @@ static func is_free(item: Dictionary) -> bool:
 	return int(item.get("coins", 0)) <= 0 and int(item.get("cores", 0)) <= 0
 
 
+static func rim_finish(id: String) -> Dictionary:
+	for item in RIM_FINISHES:
+		if item["id"] == id:
+			return item
+	return {}
+
+
 static func rarity_label(rarity: String) -> String:
 	if rarity == "legendary":
 		return "Legendary"
@@ -282,7 +316,8 @@ static func starter_loadout(spec: Dictionary) -> Dictionary:
 		"paint": str(spec.get("paint", "copper")),
 		"finish": "gloss",
 		"wheel": "wh-five",
-		"tire": "ti-hwy",
+		"tire": "ti-whitewall" if str(spec.get("id", "")) == "marigold-sundial" else "ti-hwy",
+		"rimfinish": "polished",
 		"lift": "lf-0",
 		"bumper": "bp-factory",
 		"light": "lt-pods",

@@ -943,6 +943,119 @@ def style_dents(spec: dict, axle: dict) -> list[tuple[Vector, float, float]]:
     return dents
 
 
+def _hinge_rear(obj: bpy.types.Object | None) -> None:
+    """Put the object origin on the rearmost vertices so a rotation lifts the nose."""
+    if obj is None or obj.type != "MESH":
+        return
+    cowl = min(v.co.z for v in obj.data.vertices)
+    for vert in obj.data.vertices:
+        vert.co.z -= cowl
+    obj.location.z += cowl
+    obj.data.update()
+
+
+def build_doors(spec: dict, mats: dict) -> list[bpy.types.Object]:
+    """Separate door skins. Origin sits on the front edge so they can swing open."""
+    made: list[bpy.types.Object] = []
+    spans = _door_spans(spec)
+    tags = ["F", "R"]
+    for side in (-1.0, 1.0):
+        side_name = "R" if side > 0 else "L"
+        for index, (z_a, z_b) in enumerate(spans):
+            tag = tags[index] if index < len(tags) else str(index)
+            nu, nv = 14, 10
+            grid = Grid()
+            for j in range(nv):
+                v = 0.06 + 0.86 * (j / (nv - 1))
+                row = []
+                for i in range(nu):
+                    z = lerp(z_a + 0.025, z_b - 0.02, i / (nu - 1))
+                    point = cab_point(spec, z, v, side)
+                    point.x += side * 0.018
+                    row.append(point)
+                grid.add(row)
+
+            def _hole(i: int, j: int, nv=nv, nu=nu) -> bool:
+                return 0.38 < (j / max(1, nv - 2)) < 0.82 and 0.14 < (i / max(1, nu - 2)) < 0.88
+
+            obj = grid.emit(f"Door{tag}{side_name}", mats["paint"], skip=_hole)
+            if obj is None:
+                continue
+            hinge_z = z_b - 0.03
+            hinge = Vector((side * float(spec["width"]) * 0.47, float(spec["belt"]) + 0.2, hinge_z))
+            for vert in obj.data.vertices:
+                vert.co -= hinge
+            obj.location = hinge
+            made.append(finish(obj, (side, 0.0, 0.0), bevel_width=0.0035))
+    return [obj for obj in made if obj is not None]
+
+
+def build_trim(spec: dict, axle: dict, mats: dict) -> list[bpy.types.Object]:
+    """Wipers, a fuel door, a fictional badge, window rubber, axles, and a tailpipe."""
+    made: list[bpy.types.Object] = []
+    belt = float(spec["belt"])
+    z1 = float(spec["cab_front"])
+    # Wipers parked at the base of the glass.
+    for side, reach in ((-0.28, 0.34), (0.08, 0.3)):
+        blade = tube(
+            "Plastic",
+            [(side, belt + 0.16, z1 + 0.02), (side + reach, belt + 0.42, z1 - 0.08)],
+            0.008,
+            mats["plastic"],
+            3,
+        )
+        if blade:
+            made.append(finish(blade, (0.0, 1.0, 0.0)))
+    fuel = _box_mesh(
+        "FuelDoor",
+        mats["paint"],
+        (0.012, 0.12, 0.16),
+        (float(spec["width"]) * 0.49, belt - 0.08, float(spec["cab_rear"]) + 0.12),
+    )
+    made.append(finish(fuel, (1.0, 0.0, 0.0), bevel_width=0.002))
+    badge = _box_mesh("Badge", mats["chrome"], (0.16, 0.05, 0.012), (0.0, float(spec["clearance"]) + 0.5, axle["front_z"] - 0.06))
+    made.append(finish(badge, (0.0, 0.0, 1.0), bevel_width=0.003))
+    # Rubber around the side glass, one strip per door.
+    for side in (-1.0, 1.0):
+        for z_a, z_b in _door_spans(spec):
+            rubber = _box_mesh(
+                "Rubber",
+                mats["rubber"],
+                (0.012, 0.28, max(0.2, (z_b - z_a) * 0.7)),
+                (side * float(spec["width"]) * 0.47, belt + 0.28, (z_a + z_b) * 0.5),
+            )
+            made.append(rubber)
+    # Axles and a simple A-arm so the underside is not an empty shadow.
+    y = float(spec["clearance"]) * 0.55
+    for z in axle["zs"]:
+        beam = _box_mesh("Chassis", mats["plastic"], (float(spec["track"]) * 0.92, 0.06, 0.06), (0.0, y, z))
+        made.append(beam)
+        for side in (-1.0, 1.0):
+            arm = tube(
+                "Chassis",
+                [(side * 0.15, y + 0.04, z), (side * float(spec["track"]) * 0.42, y - 0.02, z + 0.12)],
+                0.015,
+                mats["plastic"],
+                3,
+            )
+            if arm:
+                made.append(arm)
+    tip = _box_mesh(
+        "Chrome",
+        mats["chrome"],
+        (0.05, 0.05, 0.12),
+        (float(spec["width"]) * 0.32, float(spec["clearance"]) + 0.08, axle["rear_z"] + 0.08),
+    )
+    made.append(finish(tip, (0.0, 0.0, -1.0), bevel_width=0.002))
+    # Headlight reflectors sit just behind each lens.
+    nose = axle["front_z"] - 0.08
+    width = float(spec["width"]) * float(spec["nose_scale"])
+    for side in (-1.0, 1.0):
+        bowl = _box_mesh("Chrome", mats["chrome"], (0.12, 0.06, 0.02), (side * width * 0.32, float(spec["clearance"]) + 0.55, nose))
+        made.append(bowl)
+    return [obj for obj in made if obj is not None]
+
+
 def build_truck(spec: dict) -> list[bpy.types.Object]:
     spec = normalize(spec)
     mats = palette()
@@ -953,7 +1066,11 @@ def build_truck(spec: dict) -> list[bpy.types.Object]:
         objects.append(build_side(spec, axle, mats, side, dents if side > 0 else dents[:2]))
         objects.append(build_cab_side(spec, mats, side, dents[1:3] if dents else []))
     objects.append(build_roof(spec, mats))
-    objects.append(build_hood(spec, axle, mats))
+    hood = build_hood(spec, axle, mats)
+    _hinge_rear(hood)
+    objects.append(hood)
+    objects.extend(build_doors(spec, mats))
+    objects.extend(build_trim(spec, axle, mats))
     objects.extend(build_fascia(spec, axle, mats))
     objects.append(build_bumper(spec, axle, mats))
     objects.extend(build_glass(spec, mats))
