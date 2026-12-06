@@ -93,6 +93,8 @@ static func build(truck_id: String, loadout: Dictionary) -> Node3D:
 	root.setup(body, pivots, spins, stats)
 	root.set_meta("stats", stats)
 	root.set_meta("hollow_bed", _find_named(body, "bedfloor") != null)
+	if body_glb:
+		LiveryBake.bind(body_glb, spec, loadout)
 	var damage := DamageBody.new()
 	damage.name = "Damage"
 	root.add_child(damage)

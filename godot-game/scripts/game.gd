@@ -8,6 +8,7 @@ const SAVE_PATH := "user://truck_bay.json"
 signal changed
 signal toast_emitted(text: String)
 signal ui_click(kind: String)
+signal livery_moved
 
 var autosave := true
 var mute_toasts := false
@@ -32,6 +33,19 @@ var window_mode := "windowed"
 var resolution := "1600x900"
 ## Cosmetic dents, per truck. Parts the player bought are not changed.
 var damage := {}
+## Session-only placement. Not written into the save.
+var livery_place := false
+var livery_selected := -1
+var livery_gesture := "move"
+var livery_snap := true
+var _livery_save_ms := 0
+
+
+func _process(_delta: float) -> void:
+	if _livery_save_ms > 0 and Time.get_ticks_msec() >= _livery_save_ms:
+		_livery_save_ms = 0
+		if autosave:
+			save_save()
 
 
 func _ready() -> void:
@@ -153,11 +167,186 @@ func equip(part_id: String) -> void:
 
 
 func debug_own(part_id: String) -> void:
-	if Catalog.part(part_id).is_empty():
+	if Catalog.part(part_id).is_empty() and LiveryCatalog.item(part_id).is_empty():
 		return
 	if not owned.has(part_id):
 		owned.append(part_id)
 	_commit([])
+
+
+func buy_livery(id: String, currency: String) -> void:
+	var entry := LiveryCatalog.item(id)
+	if entry.is_empty():
+		_fail("Unknown livery.")
+		return
+	if str(entry.get("gate", "")) != "coins":
+		_fail("That one isn't sold for coins.")
+		return
+	if owned.has(id):
+		livery_add(id)
+		return
+	var price := int(entry["coins"] if currency == "coins" else entry["cores"])
+	var balance := coins if currency == "coins" else cores
+	if price <= 0:
+		livery_add(id)
+		return
+	if balance < price:
+		_fail("Not enough coins yet." if currency == "coins" else "Not enough Cores.")
+		return
+	if currency == "coins":
+		coins -= price
+	else:
+		cores -= price
+	owned.append(id)
+	stats["parts_bought"] = int(stats.get("parts_bought", 0)) + 1
+	_note_challenge("buy")
+	livery_add(id)
+
+
+func livery_add(id: String) -> void:
+	if not LiveryCatalog.owns(id, owned):
+		_fail("You don't own that yet.")
+		return
+	var livery := _ensure_livery()
+	var layers: Array = livery["layers"]
+	if layers.size() >= LiveryCatalog.MAX_LAYERS:
+		_fail("Twelve layers is the stack.")
+		return
+	layers.append(LiveryCatalog.make_layer(id))
+	livery_selected = layers.size() - 1
+	var entry := LiveryCatalog.item(id)
+	if str(entry.get("cat", "")) in ["decal", "text"]:
+		livery_place = true
+	_note_challenge("livery")
+	_commit(["%s is on the truck." % str(entry.get("name", "Layer"))])
+
+
+func livery_delete(index: int) -> void:
+	var layers: Array = _ensure_livery()["layers"]
+	if index < 0 or index >= layers.size():
+		return
+	layers.remove_at(index)
+	livery_selected = mini(index, layers.size() - 1)
+	if layers.is_empty():
+		livery_place = false
+	_commit([])
+
+
+func livery_move(index: int, dir: int) -> void:
+	var layers: Array = _ensure_livery()["layers"]
+	var target := index + dir
+	if index < 0 or target < 0 or index >= layers.size() or target >= layers.size():
+		return
+	var moved = layers[index]
+	layers.remove_at(index)
+	layers.insert(target, moved)
+	livery_selected = target
+	_commit([])
+
+
+func livery_select(index: int) -> void:
+	livery_selected = index
+	changed.emit()
+
+
+func toggle_livery_place() -> void:
+	livery_place = not livery_place
+	changed.emit()
+
+
+func set_livery_gesture(mode: String, index: int) -> void:
+	livery_gesture = mode if mode in ["move", "rotate", "scale"] else "move"
+	livery_place = true
+	livery_selected = index
+	changed.emit()
+
+
+func livery_patch(index: int, patch: Dictionary) -> void:
+	var layers: Array = _ensure_livery()["layers"]
+	if index < 0 or index >= layers.size() or not (layers[index] is Dictionary):
+		return
+	var layer: Dictionary = layers[index]
+	for key in patch.keys():
+		layer[key] = patch[key]
+	var clean := LiveryCatalog._clean_layer(layer, owned)
+	if clean.is_empty():
+		return
+	layers[index] = clean
+	_commit([])
+
+
+func livery_nudge_layer(index: int, delta: Dictionary) -> void:
+	var layers: Array = _ensure_livery()["layers"]
+	if index < 0 or index >= layers.size() or not (layers[index] is Dictionary):
+		return
+	var layer: Dictionary = layers[index]
+	if delta.has("u"):
+		layer["u"] = float(layer.get("u", 0.5)) + float(delta["u"])
+	if delta.has("v"):
+		layer["v"] = float(layer.get("v", 0.5)) + float(delta["v"])
+	if delta.has("rot"):
+		layer["rot"] = float(layer.get("rot", 0.0)) + float(delta["rot"])
+	if delta.has("scale"):
+		layer["scale"] = float(layer.get("scale", 1.0)) * float(delta["scale"])
+	if delta.has("opacity"):
+		layer["opacity"] = float(layer.get("opacity", 1.0)) + float(delta["opacity"])
+	var clean := LiveryCatalog._clean_layer(layer, owned)
+	if not clean.is_empty():
+		layers[index] = clean
+	_commit([])
+
+
+func livery_drop(panel: String, u: float, v: float, side: String) -> void:
+	var layers: Array = _ensure_livery()["layers"]
+	var index := livery_selected
+	if index < 0 or index >= layers.size() or not (layers[index] is Dictionary):
+		return
+	var layer: Dictionary = layers[index]
+	layer["panel"] = panel
+	layer["u"] = snapped(u, 0.05) if livery_snap else u
+	layer["v"] = snapped(v, 0.05) if livery_snap else v
+	if side in ["left", "right", "both"]:
+		layer["side"] = side
+	var clean := LiveryCatalog._clean_layer(layer, owned)
+	if clean.is_empty():
+		return
+	layers[index] = clean
+	livery_moved.emit()
+	_livery_save_ms = Time.get_ticks_msec() + 450
+
+
+func nudge_livery_stick(look: Vector2, zoom: float, delta: float) -> void:
+	var layers: Array = _ensure_livery()["layers"]
+	var index := livery_selected
+	if index < 0 or index >= layers.size() or not (layers[index] is Dictionary):
+		return
+	var layer: Dictionary = layers[index]
+	match livery_gesture:
+		"rotate":
+			layer["rot"] = float(layer.get("rot", 0.0)) + look.x * delta * 90.0
+		"scale":
+			layer["scale"] = float(layer.get("scale", 1.0)) * (1.0 + look.y * delta * 0.9)
+		_:
+			layer["u"] = float(layer.get("u", 0.5)) + look.x * delta * 0.45
+			layer["v"] = float(layer.get("v", 0.5)) - look.y * delta * 0.45
+	if absf(zoom) > 0.05:
+		layer["scale"] = float(layer.get("scale", 1.0)) * (1.0 + zoom * delta * 0.7)
+	var clean := LiveryCatalog._clean_layer(layer, owned)
+	if clean.is_empty():
+		return
+	layers[index] = clean
+	livery_moved.emit()
+	_livery_save_ms = Time.get_ticks_msec() + 450
+
+
+func _ensure_livery() -> Dictionary:
+	var current := loadout()
+	if not (current.get("livery") is Dictionary):
+		current["livery"] = {"layers": []}
+	var livery: Dictionary = current["livery"]
+	if not (livery.get("layers") is Array):
+		livery["layers"] = []
+	return livery
 
 
 func buy(part_id: String, currency: String) -> void:
@@ -210,10 +399,9 @@ func claim_daily(day: String) -> void:
 	var notes: Array[String] = []
 	var part_id := str(reward.get("part", ""))
 	if part_id != "":
-		var item := Catalog.part(part_id)
-		if not item.is_empty() and not owned.has(part_id):
-			owned.append(part_id)
-			notes.append("%s is in the garage." % item["name"])
+		var granted := _take_new(part_id)
+		if granted != "":
+			notes.append("%s is in the garage." % granted)
 		else:
 			var extra := int(reward.get("duplicate_coins", 0))
 			coins += extra
@@ -264,11 +452,9 @@ func grant_product(product_id: String, transaction_id: String) -> Dictionary:
 		stats["purchased_product_ids"] = purchased
 	var names: Array[String] = []
 	for id in product.get("parts", []):
-		var item := Catalog.part(str(id))
-		if item.is_empty() or owned.has(str(id)):
-			continue
-		owned.append(str(id))
-		names.append(str(item["name"]))
+		var granted := _take_new(str(id))
+		if granted != "":
+			names.append(granted)
 	var receipts: Array = stats.get("receipts", [])
 	receipts.append({
 		"id": transaction_id,
@@ -301,11 +487,9 @@ func restore_purchases() -> Dictionary:
 		if product.is_empty() or str(product.get("kind", "")) != "nonconsumable":
 			continue
 		for id in product.get("parts", []):
-			var item := Catalog.part(str(id))
-			if item.is_empty() or owned.has(str(id)):
-				continue
-			owned.append(str(id))
-			gained.append(str(item["name"]))
+			var granted := _take_new(str(id))
+			if granted != "":
+				gained.append(granted)
 		if not purchased.has(product["id"]):
 			purchased.append(product["id"])
 	stats["purchased_product_ids"] = purchased
@@ -560,7 +744,7 @@ func _apply_dict(data: Dictionary) -> void:
 	if data.get("owned") is Array:
 		for id in data["owned"]:
 			var text := str(id)
-			if not Catalog.part(text).is_empty() and not keep.has(text):
+			if (not Catalog.part(text).is_empty() or not LiveryCatalog.item(text).is_empty()) and not keep.has(text):
 				keep.append(text)
 	owned = keep
 	var wanted := str(data.get("truck_id", truck_id))
@@ -650,6 +834,7 @@ func _clean_loadout(candidate, fallback: Dictionary) -> Dictionary:
 		next["rimfinish"] = str(source["rimfinish"])
 	for slot in ["wheel", "tire", "lift", "bumper", "light", "exhaust", "spoiler", "wrap", "engine", "decal"]:
 		next[slot] = _owned_slot(source.get(slot), slot, str(fallback[slot]))
+	next["livery"] = LiveryCatalog.sanitize(source.get("livery", {}), owned)
 	return next
 
 
@@ -711,6 +896,20 @@ func _note_challenge(need: String) -> void:
 		toast_emitted.emit("%s: +%s coins." % [str(spec.get("title", "Challenge")), Catalog.commas(bonus)])
 
 
+func _take_new(id: String) -> String:
+	if id == "" or owned.has(id):
+		return ""
+	var part := Catalog.part(id)
+	if not part.is_empty():
+		owned.append(id)
+		return str(part["name"])
+	var livery := LiveryCatalog.item(id)
+	if not livery.is_empty():
+		owned.append(id)
+		return str(livery["name"])
+	return ""
+
+
 func _count(value, fallback: int) -> int:
 	if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
 		return fallback
@@ -733,10 +932,9 @@ func _grant_ready() -> Array[String]:
 		var part_id := str(quest.get("part", ""))
 		if part_id == "":
 			continue
-		var item := Catalog.part(part_id)
-		if not item.is_empty() and not owned.has(part_id):
-			owned.append(part_id)
-			notes.append("%s unlocked. It's in the garage." % item["name"])
+		var granted := _take_new(part_id)
+		if granted != "":
+			notes.append("%s unlocked. It's in the garage." % granted)
 		else:
 			var extra := int(quest.get("duplicate_coins", 0))
 			coins += extra

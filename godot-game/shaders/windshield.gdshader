@@ -11,6 +11,11 @@ uniform float edge : hint_range(0.0, 1.0) = 0.62;
 uniform float cap : hint_range(0.05, 0.7) = 0.40;
 uniform float crack : hint_range(0.0, 1.0) = 0.0;
 uniform vec2 crack_at = vec2(0.42, 0.48);
+uniform float banner_on = 0.0;
+uniform sampler2D banner_tex : source_color, filter_linear, repeat_disable;
+uniform vec3 bounds_min = vec3(-1.2, 0.0, -3.0);
+uniform vec3 bounds_max = vec3(1.2, 2.0, 3.0);
+uniform mat4 mesh_to_body = mat4(1.0);
 
 void fragment() {
 	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
@@ -31,6 +36,22 @@ void fragment() {
 	float reach = smoothstep(0.85, 0.05, length(delta));
 	float line = spoke * reach * crack;
 	color = mix(color, vec3(0.02, 0.025, 0.03), line);
+	float banner = 0.0;
+	if (banner_on > 0.5) {
+		vec3 world_pos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		vec3 mesh_pos = (inverse(MODEL_MATRIX) * vec4(world_pos, 1.0)).xyz;
+		vec3 body_pos = (mesh_to_body * vec4(mesh_pos, 1.0)).xyz;
+		vec3 span = max(bounds_max - bounds_min, vec3(0.001));
+		vec3 uvw = clamp((body_pos - bounds_min) / span, vec3(0.0), vec3(1.0));
+		float across = smoothstep(0.16, 0.26, uvw.x) * (1.0 - smoothstep(0.74, 0.84, uvw.x));
+		float band_y = smoothstep(0.58, 0.66, uvw.y) * (1.0 - smoothstep(0.80, 0.90, uvw.y));
+		float forward = smoothstep(0.52, 0.64, uvw.z);
+		banner = across * band_y * forward;
+		vec2 buv = vec2(clamp((uvw.x - 0.16) / 0.68, 0.0, 1.0), clamp((uvw.y - 0.58) / 0.32, 0.0, 1.0));
+		vec4 mark = texture(banner_tex, vec2(buv.x, 1.0 - buv.y));
+		color = mix(color, mark.rgb, mark.a * banner);
+		banner *= mark.a;
+	}
 	ALBEDO = color;
-	ALPHA = clamp(mix(alpha, min(alpha + 0.45, 0.86), line) + fresnel * 0.18, 0.12, 0.72);
+	ALPHA = clamp(mix(alpha, min(alpha + 0.45, 0.86), line) + fresnel * 0.18 + banner * 0.42, 0.12, 0.82);
 }

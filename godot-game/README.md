@@ -109,4 +109,8 @@ One truck, one directional shadow, one reflection probe updated once, MSAA 2x, g
 
 ## Fonts
 
-Oswald and Figtree are under the SIL Open Font License. See `fonts/OFL.txt` and `fonts/COPYRIGHT.txt`.
+Oswald, Figtree, and Anton are under the SIL Open Font License. See `fonts/OFL.txt` and `fonts/COPYRIGHT.txt`. Racing numbers, names, and windshield banners use those three. The company line on screen is KoiFlame Studios LLC.
+
+## Livery
+
+The Livery tab stacks stripes, wraps, decals, and text, up to 12 layers. Colors and finish are per layer. Official KoiFlame decals are the only koi art, loaded from `assets/livery/decals/`, and they do not take a tint. The body shader samples one atlas, so the same stack works on the Mobile renderer and the Compatibility web export, and crash dents drag the graphic with the panel.

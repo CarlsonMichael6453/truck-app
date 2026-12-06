@@ -159,6 +159,62 @@ static func run() -> int:
 	failed = _expect(Game.tutorial_done and Game.tip_seen("garage"), "tutorial save") or failed
 	failed = _expect(Game.builds.size() == 1, "build save") or failed
 	failed = _expect(is_equal_approx(Game.vol_music, 0.4), "music volume save") or failed
+	var counts := LiveryCatalog.summary()
+	failed = _expect(int(counts["stripe"]) >= 18, "stripe count %s" % counts["stripe"]) or failed
+	failed = _expect(int(counts["wrap"]) >= 22, "wrap count %s" % counts["wrap"]) or failed
+	failed = _expect(int(counts["decal"]) >= 36, "decal count %s" % counts["decal"]) or failed
+	failed = _expect(int(counts["text"]) >= 3, "text count %s" % counts["text"]) or failed
+	failed = _expect(int(counts["koi"]) == 5, "five official koi decals, got %s" % counts["koi"]) or failed
+	failed = _expect(int(counts["sponsor"]) >= 20, "sponsor count %s" % counts["sponsor"]) or failed
+	failed = _expect(int(counts["free"]) >= 4 and int(counts["quest"]) >= 2 and int(counts["daily"]) >= 2 and int(counts["store"]) >= 2, "livery economy mix") or failed
+	var koi_word := ""
+	for entry in LiveryCatalog.items():
+		var blob := "%s %s %s" % [entry["id"], entry["name"], entry["blurb"]]
+		var is_koi := str(entry["id"]) in LiveryCatalog.KOI_IDS
+		if "koi" in blob.to_lower() and not is_koi:
+			koi_word = str(entry["id"])
+		if is_koi:
+			failed = _expect(not bool(entry.get("tint", true)), "%s tint locked" % entry["id"]) or failed
+	failed = _expect(koi_word == "", "unexpected koi item %s" % koi_word) or failed
+	for decal_path in [
+		"res://assets/livery/decals/koiflame_wordmark_default.png",
+		"res://assets/livery/decals/koiflame_wordmark_bluepink.png",
+		"res://assets/livery/decals/koiflame_lockup_default.png",
+		"res://assets/livery/decals/koiflame_lockup_bluepink.png",
+		"res://assets/livery/decals/koiflame_koi_mark.png",
+	]:
+		var tex := load(decal_path) as Texture2D
+		var image: Image = null
+		if tex:
+			image = tex.get_image()
+		var clear := image != null and image.get_width() > 32 and image.get_pixel(0, 0).a < 0.08
+		failed = _expect(clear, "transparent decal %s" % decal_path) or failed
+	Game._apply_default()
+	Game.debug_own("lv-st-dual")
+	Game.livery_add("lv-st-dual")
+	Game.livery_add("lv-wr-satin")
+	Game.debug_own("lv-dc-koi-word")
+	Game.livery_add("lv-dc-koi-word")
+	var stack: Array = Game.loadout()["livery"]["layers"]
+	failed = _expect(stack.size() == 3, "three layers added, got %d" % stack.size()) or failed
+	Game.livery_move(0, 1)
+	failed = _expect(str(Game.loadout()["livery"]["layers"][1]["item"]) == "lv-st-dual", "layer moved up") or failed
+	Game.livery_delete(2)
+	failed = _expect(Game.loadout()["livery"]["layers"].size() == 2, "layer deleted") or failed
+	var dressed := TruckBuilder.build("marigold-sundial", Game.loadout())
+	failed = _expect(_has_livery(dressed), "livery shader on the body") or failed
+	var dent := dressed.get_node_or_null("Damage") as DamageBody
+	if dent:
+		var moved := dent.impact(Vector3(0.2, 0.8, 1.4), Vector3(0, 0, -1), 14.0, false)
+		failed = _expect(moved > 8, "livery truck still dents, got %d" % moved) or failed
+	dressed.free()
+	for extra in range(12):
+		Game.livery_add("lv-st-single")
+	failed = _expect(Game.loadout()["livery"]["layers"].size() == LiveryCatalog.MAX_LAYERS, "layer cap") or failed
+	var round_livery := Game.to_dict()
+	Game._apply_default()
+	Game._apply_dict(round_livery)
+	failed = _expect(Game.loadout()["livery"]["layers"].size() == LiveryCatalog.MAX_LAYERS, "livery save roundtrip") or failed
 	var today := "2026-12-06"
 	Game._apply_default()
 	Game.set_paint("sea")
@@ -173,6 +229,22 @@ static func run() -> int:
 		return 1
 	print("SELF_CHECK_OK")
 	return 0
+
+
+static func _has_livery(node: Node) -> bool:
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh != null:
+			for surface in mesh_node.mesh.get_surface_count():
+				var mat := mesh_node.get_surface_override_material(surface)
+				if mat is ShaderMaterial and str(mat.resource_name) == "Paint":
+					var flag = (mat as ShaderMaterial).get_shader_parameter("livery_on")
+					if flag != null and float(flag) > 0.5:
+						return true
+	for child in node.get_children():
+		if _has_livery(child):
+			return true
+	return false
 
 
 static func _expect(ok: bool, message: String) -> bool:

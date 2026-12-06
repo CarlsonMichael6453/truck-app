@@ -4,8 +4,11 @@ extends DragScroll
 signal open_store
 signal garage_action(action: String)
 signal spin_preview(on: bool)
+signal coach(id: String)
 
 var _category := "paint"
+var _livery_sub := "stripe"
+var _pin_livery := false
 var _scroll_px := 0
 var _scroller: ScrollContainer
 
@@ -80,12 +83,18 @@ func refresh() -> void:
 	box.add_child(chips)
 	if _category == "paint":
 		box.add_child(_paint_block())
+	elif _category == "livery":
+		box.add_child(LiveryPanel.build(_livery_sub, _set_livery_sub))
 	else:
 		if _category == "wheel":
 			box.add_child(_rim_finishes())
 		box.add_child(_part_row())
 	spin_preview.emit(_category == "wheel" or _category == "tire")
-	var count := UiKit.label("%d of %d parts in the bay" % [Game.owned.size(), Catalog.PARTS.size()], 14, UiKit.MUTED)
+	var part_owned := 0
+	for owned_id in Game.owned:
+		if not Catalog.part(str(owned_id)).is_empty():
+			part_owned += 1
+	var count := UiKit.label("%d of %d parts in the bay" % [part_owned, Catalog.PARTS.size()], 14, UiKit.MUTED)
 	box.add_child(count)
 	add_child(box)
 	scroll_vertical = keep_y
@@ -165,9 +174,33 @@ func _emit_action(action: String) -> void:
 	garage_action.emit(action)
 
 
+func _process(delta: float) -> void:
+	super._process(delta)
+	if not _pin_livery:
+		return
+	var anchor := find_child("LiveryAnchor", true, false)
+	if anchor:
+		scroll_vertical = maxi(int(anchor.position.y) - 8, 0)
+
+
+func show_livery(sub: String) -> void:
+	_category = "livery"
+	_livery_sub = sub
+	_pin_livery = true
+	refresh()
+
+
+func _set_livery_sub(id: String) -> void:
+	_livery_sub = id
+	refresh()
+
+
 func _pick_category(id: String) -> void:
 	_category = id
 	_scroll_px = 0
+	_pin_livery = false
+	if id == "livery":
+		coach.emit("livery")
 	# The chip that emitted this is still inside the signal. Free it next frame.
 	refresh.call_deferred()
 

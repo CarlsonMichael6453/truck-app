@@ -57,6 +57,7 @@ var _touch_down := false
 var _touch_swiped := false
 var _flash := 0.0
 var _best_before := {}
+var _capture_clean := false
 
 
 func _ready() -> void:
@@ -104,7 +105,9 @@ func _process(delta: float) -> void:
 	if _tab == "garage" and _garage and (_front == null or not _front.visible or _front._mode == "tutorial"):
 		var look := Input.get_vector("camera_left", "camera_right", "camera_up", "camera_down")
 		var zoom := Input.get_action_strength("zoom_in") - Input.get_action_strength("zoom_out")
-		if look.length() > 0.08 or absf(zoom) > 0.05:
+		if Game.livery_place and Game.livery_selected >= 0 and (look.length() > 0.12 or absf(zoom) > 0.08):
+			Game.nudge_livery_stick(look, zoom, delta)
+		elif look.length() > 0.08 or absf(zoom) > 0.05:
 			_garage.orbit_stick(look, zoom, delta)
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 2.6)
@@ -249,6 +252,7 @@ func _build() -> void:
 		_sheet_stack.add_child(sheet)
 	_garage_sheet.open_store.connect(func(): _show_tab("store"))
 	_garage_sheet.garage_action.connect(_on_garage_action)
+	_garage_sheet.coach.connect(_on_coach)
 	_garage_sheet.spin_preview.connect(_garage.focus_wheel)
 	_play_sheet.start_run.connect(_start_run)
 	_play_sheet.back_to_board.connect(func(): _phase = "lobby")
@@ -538,6 +542,11 @@ func _open_settings() -> void:
 	_maybe_tip("settings", "Master, music, effects, and UI each have a slider. Replay tutorial is here.")
 
 
+func _on_coach(id: String) -> void:
+	if id == "livery":
+		_maybe_tip("livery", "Stripes, wraps, and decals stack as layers. Drag a decal on the truck to place it. With a pad or the arrows, turn on Place, then move, rotate, or scale.")
+
+
 func _on_garage_action(action: String) -> void:
 	match action:
 		"bump":
@@ -782,7 +791,7 @@ func _relayout() -> void:
 		_sheet.visible = false
 		_view.visible = true
 		if _photo_bar:
-			_photo_bar.visible = true
+			_photo_bar.visible = not _capture_clean
 	elif _photo_bar:
 		_photo_bar.visible = false
 	_sync_vp()
@@ -1079,6 +1088,10 @@ func _run_capture(dir: String) -> void:
 		await _capture_ui(dir)
 		get_tree().quit()
 		return
+	if mode == "livery":
+		await _capture_livery(dir)
+		get_tree().quit()
+		return
 	# Beauty camera stays on the lit side (+Z). That is the nose after import.
 	await _shot(dir.path_join("01-garage.png"), Vector2i(1080, 1920), func():
 		_show_tab("garage")
@@ -1213,6 +1226,90 @@ func _capture_ui(dir: String) -> void:
 		_garage.pose(0.75, 0.26, 7.2, 0.1)
 	)
 	print("captured ui")
+
+
+func _capture_livery(dir: String) -> void:
+	Game.finish_tutorial()
+	Game.mark_tip("livery")
+	Game.mark_tip("photo")
+	Game.mark_tip("garage")
+	_capture_clean = true
+	if _tip:
+		_tip.visible = false
+	var shots := [
+		["livery-stripes-kestrel.png", "kestrel-talon", "violet", "gloss", [
+			{"item": "lv-st-dual", "side": "both"},
+			{"item": "lv-st-hood", "side": "both"},
+		]],
+		["livery-camo-veldt.png", "veldt-meridian", "sand", "matte", [
+			{"item": "lv-wr-desert", "region": "full"},
+		]],
+		["livery-chameleon-vesper.png", "vesper-lowline", "ink", "metallic", [
+			{"item": "lv-wr-chameleon", "region": "full"},
+		]],
+		["livery-sponsors-halcyon.png", "halcyon-broadside", "sage", "gloss", [
+			{"item": "lv-dc-pylon", "panel": "door", "u": 0.62, "v": 0.58, "scale": 0.9},
+			{"item": "lv-dc-driftwick", "panel": "hood", "u": 0.5, "v": 0.78, "scale": 0.8},
+			{"item": "lv-tx-number", "panel": "door", "u": 0.42, "v": 0.62, "text": "17"},
+		]],
+		["livery-flames-marigold.png", "marigold-sundial", "crimson", "gloss", [
+			{"item": "lv-st-flames", "side": "both"},
+			{"item": "lv-st-scallop", "side": "both"},
+		]],
+		["livery-koiflame-light.png", "haulwright-twinline", "porcelain", "gloss", [
+			{"item": "lv-dc-koi-word", "panel": "door", "u": 0.58, "v": 0.58, "scale": 1.4},
+			{"item": "lv-dc-koi-lock", "panel": "hood", "u": 0.5, "v": 0.8, "scale": 1.2},
+		]],
+		["livery-koiflame-dark.png", "northline-harbor", "ink", "gloss", [
+			{"item": "lv-dc-koi-word-blue", "panel": "door", "u": 0.58, "v": 0.6, "scale": 1.35},
+			{"item": "lv-dc-koi-mark", "panel": "hood", "u": 0.48, "v": 0.78, "scale": 0.9},
+		]],
+	]
+	for shot in shots:
+		_wear_livery(str(shot[1]), str(shot[2]), str(shot[3]), shot[4])
+		await _shot(dir.path_join(str(shot[0])), Vector2i(1280, 720), func():
+			_phase = "lobby"
+			_set_photo(true)
+			_capture_clean = true
+			_garage.pose(0.62, 0.28, 8.2, 0.0)
+		)
+	_capture_clean = false
+	_set_photo(false)
+	_wear_livery("ridgehaul-summit", "copper", "gloss", [
+		{"item": "lv-st-tri70", "side": "both"},
+		{"item": "lv-dc-star", "panel": "door", "u": 0.7, "v": 0.7, "scale": 0.45},
+		{"item": "lv-tx-name", "panel": "door", "u": 0.45, "v": 0.55, "text": "SUMMIT"},
+	])
+	await _shot(dir.path_join("livery-ui.png"), Vector2i(1440, 900), func():
+		_phase = "lobby"
+		_show_tab("garage")
+		_garage_sheet.show_livery("stripe")
+		_garage.pose(0.9, 0.32, 9.0, 0.0)
+	)
+	await _shot(dir.path_join("livery-layers.png"), Vector2i(1440, 900), func():
+		_show_tab("garage")
+		_garage_sheet.show_livery("layers")
+		_garage.pose(0.9, 0.32, 9.0, 0.0)
+	)
+	print("captured livery")
+
+
+func _wear_livery(truck_id: String, paint_id: String, finish_id: String, layers: Array) -> void:
+	for spec in layers:
+		Game.debug_own(str(spec["item"]))
+	Game.select_truck(truck_id)
+	Game.set_paint(paint_id)
+	Game.set_finish(finish_id)
+	var built: Array = []
+	for spec in layers:
+		var layer := LiveryCatalog.make_layer(str(spec["item"]))
+		for key in spec.keys():
+			if key != "item":
+				layer[key] = spec[key]
+		built.append(LiveryCatalog._clean_layer(layer, Game.owned))
+	Game.loadout()["livery"] = {"layers": built}
+	Game.livery_selected = built.size() - 1
+	Game._commit([])
 
 
 func _apply_show_loadout() -> void:

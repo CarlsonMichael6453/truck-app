@@ -108,6 +108,7 @@ const PARTS: Array[Dictionary] = [
 
 const CATEGORIES: Array[Dictionary] = [
 	{"id": "paint", "label": "Paint"},
+	{"id": "livery", "label": "Livery"},
 	{"id": "wheel", "label": "Wheels"},
 	{"id": "tire", "label": "Tires"},
 	{"id": "lift", "label": "Lift"},
@@ -126,6 +127,7 @@ const CHALLENGES: Array[Dictionary] = [
 	{"id": "run", "need": "run", "title": "Finish line", "detail": "Finish any trail.", "coins": 320},
 	{"id": "matte", "need": "matte", "title": "Matte day", "detail": "Equip the matte finish.", "coins": 180},
 	{"id": "buy", "need": "buy", "title": "Open the catalog", "detail": "Buy any part with coins or Cores.", "coins": 240},
+	{"id": "livery", "need": "livery", "title": "Wear a stripe", "detail": "Add any stripe, wrap, or decal in the livery bay.", "coins": 260},
 ]
 
 const PRODUCTS: Array[Dictionary] = [
@@ -139,6 +141,7 @@ const PRODUCTS: Array[Dictionary] = [
 	{"id": "bundle_night", "title": "Night shift kit", "detail": "Horizon Dual lights, Side Exit exhaust, and the Breakline wrap.", "price": "$3.99", "kind": "nonconsumable", "cores": 0, "coins": 0, "parts": ["lt-dual", "ex-side", "wr-geo"]},
 	{"id": "bundle_show", "title": "Showfield kit", "detail": "Solar Turbine wheels, Twin Stacks, the Prerunner Hoop, and Myth Circuit.", "price": "$6.99", "kind": "nonconsumable", "cores": 0, "coins": 0, "parts": ["wh-turbine", "ex-stack", "bp-pre", "wr-circuit"]},
 	{"id": "bundle_jewelry", "title": "Bay jewelry", "detail": "Carbon Face, Three-Piece, and the Stretch Rib. A test-register kit, same as the others.", "price": "$4.99", "kind": "nonconsumable", "cores": 0, "coins": 0, "parts": ["wh-carbon", "wh-three", "ti-stretch"]},
+	{"id": "bundle_livery", "title": "Bay livery kit", "detail": "Chameleon wrap, the Pylon Club rally wrap, and the blue KoiFlame lockup. A test-register kit.", "price": "$4.99", "kind": "nonconsumable", "cores": 0, "coins": 0, "parts": ["lv-wr-chameleon", "lv-wr-rally", "lv-dc-koi-lock-blue"]},
 ]
 
 const QUESTS: Array[Dictionary] = [
@@ -151,6 +154,9 @@ const QUESTS: Array[Dictionary] = [
 	{"id": "mod", "title": "First mod", "detail": "Buy any part with coins or Cores.", "metric": "parts", "goal": 1, "coins": 250, "part": "", "duplicate_coins": 0},
 	{"id": "bay", "title": "Regular at the bay", "detail": "Claim the daily bay two different days.", "metric": "dailies", "goal": 2, "coins": 600, "part": "", "duplicate_coins": 0},
 	{"id": "gulch", "title": "Gulch scout", "detail": "Finish Gulch.", "metric": "gulch", "goal": 1, "coins": 0, "part": "ti-mud", "duplicate_coins": 800},
+	{"id": "livery_stripe", "title": "Second pass", "detail": "Log two runs. The hockey-stick stripe comes with the second.", "metric": "runs", "goal": 2, "coins": 0, "part": "lv-st-hockey", "duplicate_coins": 500},
+	{"id": "livery_camp", "title": "A long way", "detail": "Cover 500 meters in one run. Woodland comes back with you.", "metric": "best_distance", "goal": 500, "coins": 0, "part": "lv-wr-woodland", "duplicate_coins": 700},
+	{"id": "livery_mark", "title": "The mark", "detail": "Finish Gulch. The KoiFlame mark is the prize.", "metric": "gulch", "goal": 1, "coins": 0, "part": "lv-dc-koi-mark", "duplicate_coins": 900},
 ]
 
 const DAILY: Array[Dictionary] = [
@@ -161,6 +167,8 @@ const DAILY: Array[Dictionary] = [
 	{"label": "Friday bay", "coins": 500, "part": "", "duplicate_coins": 0},
 	{"label": "Long shift", "coins": 700, "part": "", "duplicate_coins": 0},
 	{"label": "Tube Guard, or coins if you have it", "coins": 0, "part": "bp-tube", "duplicate_coins": 1000},
+	{"label": "Desert wrap, or coins if you have it", "coins": 0, "part": "lv-wr-desert", "duplicate_coins": 700},
+	{"label": "Mountain sticker, or coins if you have it", "coins": 0, "part": "lv-dc-mountain", "duplicate_coins": 250},
 ]
 
 const RARITY_COLOR := {
@@ -326,6 +334,7 @@ static func starter_loadout(spec: Dictionary) -> Dictionary:
 		"wrap": "wr-clean",
 		"engine": "en-stock",
 		"decal": "dc-none",
+		"livery": {"layers": []},
 	}
 
 
