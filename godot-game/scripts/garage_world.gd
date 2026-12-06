@@ -507,9 +507,9 @@ func _build_room() -> void:
 	ring.mesh = torus
 	ring.position.y = 0.045
 	var ring_mat := StandardMaterial3D.new()
-	ring_mat.albedo_color = Color.html("#8a4a28")
-	ring_mat.metallic = 0.85
-	ring_mat.roughness = 0.32
+	ring_mat.albedo_color = Color.html("#2a2c30")
+	ring_mat.metallic = 0.04
+	ring_mat.roughness = 0.82
 	ring_mat.emission_enabled = false
 	ring.material_override = ring_mat
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

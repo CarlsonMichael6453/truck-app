@@ -85,7 +85,11 @@ void fragment() {
 	// Road film on the rocker. `grime` is the settings toggle.
 	vec3 world_here = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float body_y = (inverse(MODEL_MATRIX) * vec4(world_here, 1.0)).y;
-	float dirt = (1.0 - clamp((body_y - 0.18) / 0.55, 0.0, 1.0)) * (0.4 + peel * 0.6) * grime;
+	vec3 mesh_n = normalize((inverse(MODEL_MATRIX) * vec4(normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), 0.0)).xyz);
+	float rocker = (1.0 - clamp((body_y - 0.18) / 0.55, 0.0, 1.0)) * (0.4 + peel * 0.6);
+	float arch = smoothstep(0.4, 0.85, abs(mesh_n.x)) * (1.0 - clamp((body_y - 0.15) / 0.5, 0.0, 1.0));
+	float edge_wear = smoothstep(0.55, 0.95, abs(mesh_n.x) + abs(mesh_n.z) * 0.35) * peel * 0.25;
+	float dirt = max(max(rocker, arch * 0.7), edge_wear) * grime;
 	base = mix(base, base * vec3(0.42, 0.36, 0.28) + vec3(0.04, 0.03, 0.02), dirt);
 	rough_out = mix(rough_out, min(rough_out + 0.28, 0.92), dirt);
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);

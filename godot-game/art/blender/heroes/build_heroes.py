@@ -117,7 +117,7 @@ def _style(spec: dict) -> dict:
 def build_sides(spec: dict, mats: dict, bounds) -> list:
     z0 = spec["tail"] + 0.04
     z1 = spec["nose"] - 0.015
-    zs = insert_seams(sample_zs(spec, z0, z1, 0.082 if spec["family"] == "modern" else 0.076), spec["door_seams"])
+    zs = insert_seams(sample_zs(spec, z0, z1, 0.092 if spec["family"] == "modern" else 0.086), spec["door_seams"])
     rows = [side_column(spec, z) for z in zs]
     door_channel(rows, zs, spec)
     # Crease the lip outer row (index 3) and the character row (index 6).
@@ -195,7 +195,7 @@ def build_roof(spec: dict, mats: dict, bounds):
         for i in range(nu):
             x = lerp(-hw, hw, i / (nu - 1))
             nx = abs(x) / hw
-            crown = float(spec["crown"]) * 0.55 * (1.0 - nx * nx)
+            crown = float(spec["crown"]) * 1.35 * (1.0 - nx * nx)
             y = spec["roof"] + crown
             row.append(V(x, y, z))
         rows.append(row)
@@ -283,6 +283,8 @@ def build_doors(spec: dict, mats: dict, bounds) -> list:
                 x = side * hx
                 # Pull the hem back so the door edge is a real return, not a paper cut.
                 x -= side * (1.0 - hem) * 0.008
+                # Subtle door crown, strongest mid-panel.
+                x += side * 0.012 * math.sin(u * math.pi) * math.sin(v * math.pi)
                 yy = y
                 if 0.42 < v < 0.50:
                     yy -= 0.004
@@ -390,10 +392,11 @@ def build_glass(spec: dict, mats: dict, bounds) -> list:
         for row in rows:
             point = row[0] if side < 0.0 else row[-1]
             v = 0.0 if abs(rows[-1][0].y - rows[0][0].y) < 1e-4 else (point.y - rows[0][0].y) / (rows[-1][0].y - rows[0][0].y)
-            cab_x = side * skin * lerp(0.99, 0.80, v)
-            inner = V(point.x - side * 0.03, point.y, point.z + 0.02)
-            outer = V(cab_x, point.y, point.z + 0.05)
-            band.append([inner, outer])
+            # About 7 cm of visible pillar, round in section, not a slab out to the door.
+            inner = V(point.x - side * 0.012, point.y, point.z + 0.012)
+            mid = V(point.x + side * 0.035, point.y, point.z + 0.028)
+            outer = V(point.x + side * 0.07, point.y, point.z + 0.01)
+            band.append([inner, mid, outer])
         made.append(finish(emit_grid(f"Apillar{tag}", band, mats["paint"]), (side, 0.2, 0.6), smooth=1, bounds=bounds))
     header = []
     for row in (rows[-3], rows[-1]):

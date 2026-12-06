@@ -47,15 +47,15 @@ def _profile(width: float, radius: float) -> list[tuple[float, float]]:
         (-0.004, bead),
         (-0.02, bead + 0.012),
         (-half * 0.72, radius * 0.64),
-        (-half * 1.04, radius * 0.78),
-        (-half * 0.96, radius * 0.90),
-        (-half * 0.55, radius * 0.975),
+        (-half * 1.12, radius * 0.80),
+        (-half * 0.98, radius * 0.92),
+        (-half * 0.5, radius * 0.985),
         (-half * 0.22, radius * 0.995),
         (0.0, radius),
         (half * 0.22, radius * 0.995),
-        (half * 0.55, radius * 0.975),
-        (half * 0.96, radius * 0.90),
-        (half * 1.04, radius * 0.78),
+        (half * 0.5, radius * 0.985),
+        (half * 0.98, radius * 0.92),
+        (half * 1.12, radius * 0.80),
         (half * 0.72, radius * 0.64),
         (0.02, bead + 0.012),
         (0.004, bead),
@@ -85,7 +85,7 @@ def _tread(kind: str, seg: int, segments: int, x: float, width: float) -> float:
     # All-terrain: staggered blocks, grooves on the segment boundary.
     if groove or (stagger == 0 and nx > 0.72):
         return 0.004
-    return 0.016
+    return 0.024 if groove else 0.022
 
 
 def build_tire(kind: str, radius: float, width: float, mat) -> bpy.types.Object | None:

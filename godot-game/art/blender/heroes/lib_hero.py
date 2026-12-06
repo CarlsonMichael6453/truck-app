@@ -443,8 +443,8 @@ def arch_weight(spec: dict, z: float) -> tuple[float, float]:
     base = float(spec["clearance"]) + 0.012
     best_y = base
     best_w = 0.0
-    radius = 0.50 if spec["family"] == "modern" else 0.44
-    height = 0.56 if spec["family"] == "modern" else 0.50
+    radius = 0.56 if spec["family"] == "modern" else 0.5
+    height = 0.66 if spec["family"] == "modern" else 0.58
     axles = [spec["axle_f"]]
     if spec["family"] == "modern" or z < spec["cab_rear"] + 0.05:
         axles.append(spec["axle_r"])
@@ -516,8 +516,9 @@ def side_column(spec: dict, z: float) -> list[Vector]:
     char = clamp((float(spec["belt"]) - 0.16 - y0) / max(0.05, y1 - y0), 0.35, 0.82)
     # The rolled lip is spread over more of the panel so the edge stays a curve, not a crinkle.
     steps = [
-        (0.00, hx - 0.012, 0.0),
-        (0.06, hx + flare * 0.22, 0.0),
+        (0.00, hx - 0.05, 0.0),
+        (0.05, hx - 0.008, 0.0),
+        (0.10, hx + flare * 0.12, 0.0),
         (0.12, hx + flare * 0.28, 0.0),
         (0.20, hx + flare * 0.08, 0.0),
         (max(0.28, char - 0.06), hx, 0.0),

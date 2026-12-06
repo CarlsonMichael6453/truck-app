@@ -1338,6 +1338,10 @@ func _capture_heroes(dir: String) -> void:
 			_show_tab("garage")
 			_garage.pose(0.7, 0.28, 4.6, 0.0)
 		)
+		await _shot(dir.path_join("wheel-%s.png" % hero_id), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.focus_wheel(true)
+		)
 	# Real lot. Full bodies, both heroes in front of the showcase trucks.
 	Game.mark_tip("lot")
 	Game.select_truck("ridgehaul-crest")

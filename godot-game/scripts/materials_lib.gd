@@ -26,9 +26,13 @@ static func chrome() -> ShaderMaterial:
 
 
 static func rim(color: Color, metal: float, rough: float) -> StandardMaterial3D:
-	var coat := 0.25 if metal > 0.8 else 0.08
-	# A floor on the roughness so a polished rim reflects the bay instead of a hot spot.
-	var mat := _pbr(color, minf(metal, 0.92), maxf(rough, 0.22), coat, 0.2)
+	var coat := 0.2 if metal > 0.8 else 0.05
+	if Game.show_grime:
+		color = color.lerp(Color(0.42, 0.32, 0.24), 0.28)
+		rough = maxf(rough, 0.48)
+		metal *= 0.85
+	# Keep machined metal from mirroring the orange body into a solid copper disc.
+	var mat := _pbr(color, clampf(metal, 0.0, 1.0), clampf(maxf(rough, 0.42 if metal > 0.7 else rough), 0.12, 0.8), coat, 0.28)
 	mat.resource_name = "Rim"
 	return mat
 
