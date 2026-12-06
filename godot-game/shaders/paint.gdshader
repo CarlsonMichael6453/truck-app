@@ -22,6 +22,7 @@ uniform mat4 mesh_to_body = mat4(1.0);
 uniform vec3 shift_a = vec3(0.15, 0.45, 0.95);
 uniform vec3 shift_b = vec3(0.95, 0.25, 0.55);
 uniform float shift_on = 0.0;
+uniform float grime : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	float authored = 1.0 - smoothstep(0.2, 0.85, COLOR.b);
@@ -77,35 +78,28 @@ void fragment() {
 	}
 	base *= ao;
 	base = mix(base, base * vec3(0.72, 0.7, 0.66) + vec3(0.08, 0.07, 0.06), scratch);
+	// Orange peel. A fine roughness wobble keeps the clearcoat from a single white line.
+	float peel = fract(sin(dot(VERTEX.xy, vec2(127.1, 311.7))) * 43758.5);
+	float peel_b = fract(sin(dot(VERTEX.zy, vec2(269.5, 183.3))) * 12543.2);
+	rough_out = clamp(rough_out + (peel - 0.5) * 0.07 + (peel_b - 0.5) * 0.035, 0.18, 0.92);
+	// Road film on the rocker. `grime` is the settings toggle.
+	vec3 world_here = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float body_y = (inverse(MODEL_MATRIX) * vec4(world_here, 1.0)).y;
+	float dirt = (1.0 - clamp((body_y - 0.18) / 0.55, 0.0, 1.0)) * (0.4 + peel * 0.6) * grime;
+	base = mix(base, base * vec3(0.42, 0.36, 0.28) + vec3(0.04, 0.03, 0.02), dirt);
+	rough_out = mix(rough_out, min(rough_out + 0.28, 0.92), dirt);
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fresnel = pow(1.0 - ndv, 4.0);
 	base += vec3(0.08, 0.1, 0.12) * pearl * fresnel;
 	ALBEDO = base;
 	METALLIC = metal_out * (1.0 - scratch * 0.45);
 	float coat_mix = fresnel * coat_out;
-	// The coat only softens the lobe. It must not pull roughness low enough to clip.
-	float coat_floor = max(coat_rough, 0.24);
-	ROUGHNESS = mix(mix(rough_out, coat_floor, coat_mix * 0.35), min(rough_out + 0.55, 0.96), scratch);
-	SPECULAR = mix(0.5, 1.0, coat_out);
-	EMISSION = vec3(0.05, 0.055, 0.06) * fresnel * coat_out * (1.0 - scratch);
+	float coat_floor = max(coat_rough, 0.22);
+	ROUGHNESS = mix(mix(rough_out, coat_floor, coat_mix * 0.28), min(rough_out + 0.55, 0.96), scratch);
+	// Chrome stays reflective but the lobe is broad enough that it does not pin to white.
+	SPECULAR = mix(0.45, 0.72, coat_out) * (1.0 - metal_out * 0.25);
+	EMISSION = vec3(0.03, 0.034, 0.04) * fresnel * coat_out * (1.0 - scratch);
 	if (shift_on > 0.5) {
 		EMISSION += base * shift_mask * fresnel * 0.22;
 	}
-}
-
-void light() {
-	// Wrap the diffuse lobe so the beltline and rocker still read in a
-	// studio that only has a few lights. Mobile and Compatibility both run this.
-	float ndl = dot(NORMAL, LIGHT);
-	float wrap = clamp(ndl * 0.62 + 0.38, 0.0, 1.0);
-	float metal = METALLIC;
-	// Scale the direct lobe so stacked bay lights cannot pin the red channel at white.
-	DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * wrap * (1.0 - metal * 0.82) * 0.4;
-	vec3 half_vec = normalize(LIGHT + VIEW);
-	float spec_pow = mix(6.0, 14.0, clamp(1.0 - ROUGHNESS, 0.0, 1.0));
-	float spec = pow(clamp(dot(NORMAL, half_vec), 0.0, 1.0), spec_pow);
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
-	// A hard cap so a grazing fender line cannot blow out to white.
-	float lobe = spec * (0.05 + fres * 0.08) * (0.18 + metal * 0.22);
-	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * min(lobe, 0.16);
 }

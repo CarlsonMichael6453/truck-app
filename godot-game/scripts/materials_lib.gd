@@ -19,7 +19,8 @@ static func paint(color: Color, finish_id: String) -> ShaderMaterial:
 
 
 static func chrome() -> ShaderMaterial:
-	var mat := _paint_shader(Color.html("#d7dee6"), 1.0, 0.1, 0.45, 0.06, 0.0)
+	# Broad enough to pick up the studio sky without a pure-white mirror.
+	var mat := _paint_shader(Color.html("#c5ced6"), 1.0, 0.22, 0.15, 0.28, 0.0)
 	mat.resource_name = "Chrome"
 	return mat
 
@@ -31,8 +32,8 @@ static func rim(color: Color, metal: float, rough: float) -> StandardMaterial3D:
 	return mat
 
 
-static func rubber() -> StandardMaterial3D:
-	var mat := _pbr(Color.html("#16171a"), 0.04, 0.94, 0.0, 0.5)
+static func rubber() -> ShaderMaterial:
+	var mat := _paint_shader(Color.html("#141516"), 0.02, 0.88, 0.0, 0.55, 0.0)
 	mat.resource_name = "Rubber"
 	return mat
 
@@ -126,6 +127,7 @@ static func _paint_shader(color: Color, metal: float, rough: float, coat: float,
 	mat.set_shader_parameter("coat_rough", clampf(maxf(coat_rough, 0.18), 0.18, 0.96))
 	mat.set_shader_parameter("pearl", pearl)
 	mat.set_shader_parameter("ao_strength", 0.9 if compat else 0.82)
+	mat.set_shader_parameter("grime", 1.0 if Game.show_grime else 0.0)
 	return mat
 
 

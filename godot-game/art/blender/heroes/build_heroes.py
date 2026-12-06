@@ -117,7 +117,7 @@ def _style(spec: dict) -> dict:
 def build_sides(spec: dict, mats: dict, bounds) -> list:
     z0 = spec["tail"] + 0.04
     z1 = spec["nose"] - 0.015
-    zs = insert_seams(sample_zs(spec, z0, z1, 0.07 if spec["family"] == "modern" else 0.065), spec["door_seams"])
+    zs = insert_seams(sample_zs(spec, z0, z1, 0.078 if spec["family"] == "modern" else 0.072), spec["door_seams"])
     rows = [side_column(spec, z) for z in zs]
     door_channel(rows, zs, spec)
     # Crease the lip outer row (index 3) and the character row (index 6).
@@ -166,6 +166,11 @@ def build_hood(spec: dict, mats: dict, bounds):
             point = _hood_point(spec, z, x)
             if v < 0.1:
                 point.y -= 0.003 * (1.0 - v / 0.1)
+            # The outer loop falls onto the fender so the shut line does not face the key light.
+            edge_t = abs(x) / max(hw, 1e-4)
+            if edge_t > 0.78:
+                fall = smoothstep(0.78, 1.0, edge_t)
+                point.y = lerp(point.y, fender_top(spec, z) + 0.003, fall)
             row.append(point)
         rows.append(row)
     obj = emit_grid("Hood", rows, mats["paint"])
@@ -768,6 +773,19 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
     if plate:
         plate.parent = obj
         finish(plate, (0.0, 0.0, -1.0), thickness=0.003, bevel=0.0008, bounds=bounds)
+    recess = emit_grid(
+        "PlateRecess",
+        [
+            [V(-0.2, gate_h * 0.22, -0.006), V(0.2, gate_h * 0.22, -0.006)],
+            [V(-0.2, gate_h * 0.58, -0.006), V(0.2, gate_h * 0.58, -0.006)],
+        ],
+        mats["plastic"],
+    )
+    if recess:
+        for vert in recess.data.vertices:
+            pass
+        recess.parent = obj
+        finish(recess, (0.0, 0.0, -1.0), bounds=bounds)
     return obj
 
 
@@ -916,6 +934,17 @@ def build_details(spec, mats, bounds) -> list:
             3,
         )
         made.append(finish(blade, (0.0, 1.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
+    # Third brake lamp, high on the cab, fictional and unbranded.
+    lamp_z = spec["cab_rear"] + 0.02
+    lamp = emit_grid(
+        "BrakeLight",
+        [
+            [V(-0.18, spec["roof"] - 0.04, lamp_z), V(0.18, spec["roof"] - 0.04, lamp_z)],
+            [V(-0.18, spec["roof"] + 0.01, lamp_z - 0.02), V(0.18, spec["roof"] + 0.01, lamp_z - 0.02)],
+        ],
+        mats["tail"],
+    )
+    made.append(finish(lamp, (0.0, 0.4, -1.0), bounds=bounds))
     return [o for o in made if o]
 
 

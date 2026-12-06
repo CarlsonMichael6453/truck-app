@@ -431,14 +431,14 @@ func _build_room() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	# Compatibility is LDR and has no glow or clearcoat. Lift the studio so the
 	# paint still has a highlight and chrome has something to reflect.
-	env.tonemap_exposure = 1.35 if compat else 1.18
-	env.ambient_light_energy = 1.15 if compat else 0.95
-	env.background_energy_multiplier = 1.05 if compat else 0.82
+	env.tonemap_exposure = 1.05 if compat else 1.0
+	env.ambient_light_energy = 0.72 if compat else 0.62
+	env.background_energy_multiplier = 0.85 if compat else 0.7
 	env.glow_enabled = not compat
-	env.glow_intensity = 0.22
-	env.glow_strength = 0.4
-	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 1.35
+	env.glow_intensity = 0.35
+	env.glow_strength = 0.55
+	env.glow_bloom = 0.12
+	env.glow_hdr_threshold = 1.05
 	env.ssr_enabled = false
 	# Godot 4.5 enables SSAO on Forward+ only. Mobile and Compatibility keep the
 	# contact blob under the truck, which is what the phone and the web build use.
@@ -594,11 +594,10 @@ func _build_room() -> void:
 	add_child(cabinet)
 
 	# Key light is off to the side. A head-on key is what clipped the old windshield.
-	_sun(Vector3(6.2, 9.0, 3.4), Vector3(0, 0.85, 0.1), Color(1.0, 0.97, 0.92), 2.4 if compat else 2.15, true)
-	_sun(Vector3(-7.2, 4.2, 5.0), Vector3(0, 0.9, 0), Color(0.78, 0.86, 1.0), 1.55 if compat else 1.25, false)
-	_sun(Vector3(0.4, 3.2, -8.5), Vector3(0, 1.0, 0.2), Color(1.0, 0.9, 0.78), 1.15 if compat else 0.9, false)
-	_spot(Vector3(0.0, 7.6, 0.2), Vector3(0, 0.8, 0.1), Color(1, 0.98, 0.94), 3.2 if compat else 4.4)
-
+	_sun(Vector3(6.2, 9.0, 3.4), Vector3(0, 0.85, 0.1), Color(1.0, 0.97, 0.92), 1.35 if compat else 1.15, true)
+	_sun(Vector3(-7.2, 4.2, 5.0), Vector3(0, 0.9, 0), Color(0.78, 0.86, 1.0), 0.55 if compat else 0.45, false)
+	_sun(Vector3(0.4, 3.2, -8.5), Vector3(0, 1.0, 0.2), Color(1.0, 0.9, 0.78), 0.42 if compat else 0.32, false)
+	_spot(Vector3(0.0, 7.6, 0.2), Vector3(0, 0.8, 0.1), Color(1, 0.98, 0.94), 1.15 if compat else 1.6)
 	var probe := ReflectionProbe.new()
 	probe.size = Vector3(14, 7, 14)
 	probe.origin_offset = Vector3(0, 1.8, 0)

@@ -85,6 +85,7 @@ static func build(truck_id: String, loadout: Dictionary, with_damage := true, lo
 		if rim_node:
 			_assign(rim_node, slots, true)
 			spin.add_child(rim_node)
+		_brake(pivot, spin, radius, slots)
 		root.add_child(pivot)
 		pivots.append(pivot)
 		spins.append(spin)
@@ -269,6 +270,31 @@ static func _spawn(path: String) -> Node3D:
 		push_error("Missing model %s" % path)
 		return null
 	return (packed as PackedScene).instantiate() as Node3D
+
+
+static func _brake(pivot: Node3D, spin: Node3D, radius: float, slots: Dictionary) -> void:
+	var disc := CylinderMesh.new()
+	disc.top_radius = radius * 0.68
+	disc.bottom_radius = radius * 0.68
+	disc.height = 0.018
+	disc.radial_segments = 24
+	var rotor := MeshInstance3D.new()
+	rotor.name = "Rotor"
+	rotor.mesh = disc
+	rotor.rotation.z = PI * 0.5
+	rotor.position.x = 0.02 if pivot.position.x > 0.0 else -0.02
+	rotor.material_override = slots["rotor"]
+	rotor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spin.add_child(rotor)
+	var block := BoxMesh.new()
+	block.size = Vector3(0.04, 0.07, radius * 0.28)
+	var caliper := MeshInstance3D.new()
+	caliper.name = "Caliper"
+	caliper.mesh = block
+	caliper.position = Vector3(0.035 if pivot.position.x > 0.0 else -0.035, radius * 0.22, 0.0)
+	caliper.material_override = slots["caliper"]
+	caliper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pivot.add_child(caliper)
 
 
 static func _use_lod(root: Node, level: int) -> void:
