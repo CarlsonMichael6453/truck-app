@@ -29,6 +29,8 @@ var _modal_body: Label
 var _modal_actions: VBoxContainer
 var _garage: GarageWorld
 var _trail: TrailWorld
+var _lot: LotWorld
+var _lot_sheet: LotSheet
 var _tab := "garage"
 var _phase := "lobby"
 var _layout_key := ""
@@ -68,6 +70,7 @@ func _ready() -> void:
 	add_child(_sfx)
 	_build()
 	Game.changed.connect(_refresh_chrome)
+	Game.changed.connect(_on_game_changed)
 	Game.toast_emitted.connect(_push_toast)
 	_refresh_chrome()
 	if "--self-check" in OS.get_cmdline_user_args():
@@ -98,7 +101,10 @@ func _process(delta: float) -> void:
 		_sfx.engine(not _trail.paused and _trail.running() and _tab == "play", speed01)
 	else:
 		var revving := _tab == "garage" and _garage.revving()
-		_sfx.engine(revving, 0.85 if revving else 0.0)
+		if _tab == "lot" and _lot and _lot.active:
+			_sfx.engine(true, clampf(absf(_lot._speed) / 14.0, 0.0, 1.0))
+		else:
+			_sfx.engine(revving, 0.85 if revving else 0.0)
 		if revving:
 			pass
 		_sfx.ambience(_tab == "garage" and not _photo and (_front == null or not _front.visible))
@@ -119,6 +125,22 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		if _phase == "run" and _trail and _trail.running() and not _busy:
 			_set_paused(true)
+		if _lot and _lot.session:
+			_lot.session.note_suspended(true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_WM_WINDOW_FOCUS_IN or what == NOTIFICATION_APPLICATION_RESUMED:
+		if _lot and _lot.session:
+			_lot.session.note_suspended(false)
+
+
+func _input(event: InputEvent) -> void:
+	if _tab != "lot" or _lot == null or not _lot.active:
+		return
+	if _lot_sheet and _lot_sheet._menu.visible:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var drive := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_H, KEY_F, KEY_R, KEY_C]
+		if event.keycode in drive or (event.keycode >= KEY_1 and event.keycode <= KEY_8):
+			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -231,6 +253,13 @@ func _build() -> void:
 	_trail.finished.connect(_on_finished)
 	_trail.bumped.connect(_on_bumped)
 	_vp.add_child(_trail)
+	_lot = LotWorld.new()
+	_lot.name = "Lot"
+	_vp.add_child(_lot)
+	_lot_sheet = LotSheet.new()
+	_lot_sheet.bind_world(_lot)
+	_lot_sheet.toast.connect(_push_toast)
+	_view.add_child(_lot_sheet)
 	_sheet = PanelContainer.new()
 	_sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -259,10 +288,10 @@ func _build() -> void:
 	_store_sheet.buy_pressed.connect(_open_purchase)
 	_nav = HBoxContainer.new()
 	_nav.custom_minimum_size.y = 76
-	for id in ["garage", "play", "store"]:
+	for id in ["garage", "play", "lot", "store"]:
 		var btn := Button.new()
 		btn.pressed.connect(func(): _sfx.play("tap"))
-		btn.text = id.capitalize()
+		btn.text = "Lot" if id == "lot" else id.capitalize()
 		btn.focus_mode = Control.FOCUS_ALL
 		btn.add_theme_stylebox_override("focus", UiKit.focus_style(Color(0, 0, 0, 0)))
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -592,7 +621,7 @@ func _cycle_tab(dir: int) -> void:
 		return
 	if _front and _front.visible and _front._mode != "tutorial":
 		return
-	var tabs := ["garage", "play", "store"]
+	var tabs := ["garage", "play", "lot", "store"]
 	var index := tabs.find(_tab)
 	if index < 0:
 		index = 0
@@ -600,9 +629,14 @@ func _cycle_tab(dir: int) -> void:
 	_sfx.play("tap")
 
 
+func _on_game_changed() -> void:
+	if _lot and _tab == "lot":
+		_lot.refresh_build()
+
+
 func _refresh_hint() -> void:
 	if _hint:
-		_hint.text = InputRig.bay_hint()
+		_hint.text = InputRig.lot_hint() if _tab == "lot" else InputRig.bay_hint()
 
 
 func _apply_ui_scale() -> void:
@@ -674,6 +708,8 @@ func _show_tab(id: String) -> void:
 		_maybe_tip("play", "Trails pay coins. Claim the daily bay, finish the daily challenge, and check quests under the board.")
 	elif id == "store":
 		_maybe_tip("store", "Test register only. Confirming a purchase does not charge a card and does not contact Apple or Google.")
+	elif id == "lot":
+		_maybe_tip("lot", "The lot is a shared meetup. Honk, emote, and show the build. Coins stay in the garage.")
 
 
 func _start_run(id: String) -> void:
@@ -716,6 +752,7 @@ func _on_finished(payout: Dictionary) -> void:
 func _relayout() -> void:
 	var landscape := size.x > size.y + 40.0
 	var running := _tab == "play" and _phase == "run"
+	var lot_on := _tab == "lot"
 	var key := "%s|%s|%s|%d|%d" % [_tab, _phase, landscape, int(size.x), int(size.y)]
 	if key == _layout_key:
 		_sync_vp()
@@ -733,6 +770,8 @@ func _relayout() -> void:
 	_garage_sheet.visible = _tab == "garage"
 	_play_sheet.visible = _tab == "play" and not running
 	_store_sheet.visible = _tab == "store"
+	if _lot_sheet:
+		_lot_sheet.visible = lot_on
 	_park(_view)
 	_park(_sheet)
 	var horizontal := landscape and _tab != "store" and not running
@@ -750,10 +789,10 @@ func _relayout() -> void:
 	_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sheet.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	if running or _tab == "store":
+	if running or lot_on or _tab == "store":
 		_mid.add_child(_sheet if _tab == "store" else _view)
 		_sheet.visible = _tab == "store"
-		_view.visible = running or _tab != "store"
+		_view.visible = running or lot_on or _tab != "store"
 		if _tab == "store":
 			_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		else:
@@ -776,6 +815,8 @@ func _relayout() -> void:
 			_mid.add_child(_sheet)
 	_garage.set_active(_tab == "garage")
 	_trail.set_active(_tab == "play")
+	if _lot:
+		_lot.set_active(_tab == "lot")
 	if _tab == "play" and _phase == "lobby" and _trail.is_inside_tree():
 		_trail.preview(_play_sheet.track_id)
 	for child in _nav.get_children():
@@ -884,6 +925,8 @@ func _refresh_chrome() -> void:
 func _on_view_input(event: InputEvent) -> void:
 	if _tab == "garage":
 		_garage.handle(event)
+	elif _tab == "lot" and _lot:
+		_lot.handle_drag(event)
 	elif _tab == "play" and _phase == "run":
 		if _trail.paused:
 			return
@@ -1004,6 +1047,14 @@ func _run_capture(dir: String) -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	print("renderer ", RenderingServer.get_current_rendering_method())
 	var mode := _arg("--capture-mode")
+	if mode == "parts":
+		await _capture_parts(dir)
+		get_tree().quit()
+		return
+	if mode == "lot":
+		await _capture_lot(dir)
+		get_tree().quit()
+		return
 	if mode == "framing":
 		await _capture_framing(dir, _arg("--capture-label"))
 		get_tree().quit()
@@ -1132,7 +1183,7 @@ func _shot(path: String, window_size: Vector2i, setup: Callable) -> void:
 	for child in _toasts.get_children():
 		child.free()
 	_layout_key = ""
-	var frames := 10 if "bounce" in path else (32 if "bed" in path or "garage" in path else 12)
+	var frames := 6 if "part" in path or "lot" in path else (10 if "bounce" in path else (32 if "bed" in path or "garage" in path else 12))
 	for _i in frames:
 		_relayout()
 		await RenderingServer.frame_post_draw
@@ -1141,6 +1192,73 @@ func _shot(path: String, window_size: Vector2i, setup: Callable) -> void:
 		image.convert(Image.FORMAT_RGBA8)
 	var err := image.save_png(path)
 	print("captured %s %s %dx%d" % [path, error_string(err), image.get_width(), image.get_height()])
+
+
+func _capture_parts(dir: String) -> void:
+	Game.finish_tutorial()
+	var label := _arg("--capture-label")
+	if label == "":
+		label = "before"
+	var trucks := ["ridgehaul-summit", "ashfall-cairn", "kestrel-talon", "pebble-wren", "haulwright-twinline"]
+	for id in trucks:
+		Game.select_truck(id)
+		await _shot(dir.path_join("part-%s-%s-front.png" % [label, id]), Vector2i(1280, 720), func():
+			_phase = "lobby"
+			_show_tab("garage")
+			_garage.pose(0.22, 0.08, 4.15, 0.0)
+		)
+		await _shot(dir.path_join("part-%s-%s-side.png" % [label, id]), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.pose(1.35, 0.18, 4.4, 0.0)
+		)
+	for id in ["ridgehaul-summit", "ashfall-cairn", "pebble-wren"]:
+		_dress(id)
+		await _shot(dir.path_join("part-%s-%s-dressed.png" % [label, id]), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.pose(0.35, 0.12, 4.6, 0.0)
+		)
+	print("captured parts ", label)
+
+
+func _capture_lot(dir: String) -> void:
+	Game.finish_tutorial()
+	_lot.seed_showcase()
+	await _shot(dir.path_join("lot-trucks.png"), Vector2i(1280, 720), func():
+		_phase = "lobby"
+		_show_tab("lot")
+		_lot.seed_showcase()
+		var show_a := _lot._remotes["show-a"]["truck"] as Node3D
+		var show_b := _lot._remotes["show-b"]["truck"] as Node3D
+		show_a.position = Vector3(-3.1, 0.02, 0.2)
+		show_a.rotation.y = 0.45
+		show_b.position = Vector3(2.7, 0.02, -0.3)
+		show_b.rotation.y = -0.35
+		_lot._rig.position = Vector3(0.1, 0.02, 3.5)
+		_lot._yaw = 0.2
+		_lot.hold_camera = true
+		_lot._camera.position = Vector3(0.2, 3.0, 9.4)
+		_lot._camera.look_at(Vector3(0.0, 1.05, 0.6), Vector3.UP)
+	)
+	await _shot(dir.path_join("lot-emotes.png"), Vector2i(1280, 720), func():
+		_show_tab("lot")
+		_lot_sheet.open_wheel(true)
+	)
+	await _shot(dir.path_join("lot-report.png"), Vector2i(1280, 720), func():
+		_show_tab("lot")
+		_lot.seed_showcase()
+		_lot.report("show-b")
+		_lot_sheet.open_menu(true)
+		_lot_sheet._selected = "show-b"
+		_lot_sheet._fill_roster()
+	)
+	print("captured lot")
+
+
+func _dress(id: String) -> void:
+	Game.select_truck(id)
+	for part_id in ["wh-blade", "ti-mud", "lf-6", "bp-pre", "lt-dual", "ex-stack", "sp-wing", "wr-circuit"]:
+		Game.debug_own(part_id)
+		Game.equip(part_id)
 
 
 func _capture_framing(dir: String, label: String) -> void:

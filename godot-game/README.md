@@ -18,7 +18,7 @@ godot --path godot-game --rendering-method mobile
 
 The project file already asks for the Mobile renderer. Pass the flag on the command line as well. A plain `godot --path` launch on this 4.5.2 build came up in Forward+ unless the flag was set. The editor's Play button follows the project setting.
 
-Drag to orbit the turntable. Pinch, or the mouse wheel, zooms. Lists (parts, paint, trucks, the store, quests, trails) scroll by dragging a finger anywhere on them, including on a button or card. A short tap still presses. A drag in a list does not orbit the truck, and a drag on the truck does not scroll the list. The bottom bar is Garage, Play, and Store. Switchback is open immediately. Gulch opens after one finish. On a trail, a short 3-2-1 count starts the run. Tap the left or right half of the screen, swipe left or right, or press A and D to change lanes. Three hits ends the run. **Pause** (or Esc, P, Space) stops the run, and leaving the app or the browser tab pauses it on its own. The pause card can pull off and bank the coins so far.
+Drag to orbit the turntable. Pinch, or the mouse wheel, zooms. Lists (parts, paint, trucks, the store, quests, trails) scroll by dragging a finger anywhere on them, including on a button or card. A short tap still presses. A drag in a list does not orbit the truck, and a drag on the truck does not scroll the list. The bottom bar is Garage, Play, Lot, and Store. Lot is a night parking meetup: drive in, honk, and show the build to other drivers over Supabase Realtime. It does not spend coins. If the socket is down the garage still opens and the lot says it is unavailable. Switchback is open immediately. Gulch opens after one finish. On a trail, a short 3-2-1 count starts the run. Tap the left or right half of the screen, swipe left or right, or press A and D to change lanes. Three hits ends the run. **Pause** (or Esc, P, Space) stops the run, and leaving the app or the browser tab pauses it on its own. The pause card can pull off and bank the coins so far.
 
 Sound is synthesized in `scripts/sfx.gd`, so there are no audio files: coin, hit, mud, boost, lane change, countdown, finish, and an engine note that rises with speed. It is on by default and toggles from the trail board or the pause card. A browser keeps audio silent until the first tap.
 
@@ -32,7 +32,7 @@ godot --headless --path godot-game -- --self-check
 godot --headless --path godot-game --quit-after 90
 ```
 
-`SELF_CHECK_OK` means the four trucks assemble, the glass shader is on the windshield, the trail steps, and the test register refuses anything that is not the mock.
+`SELF_CHECK_OK` means the trucks assemble, every swappable mount and the mirrors, lamps, snorkel, and wheels sit within about 2 cm of the body, the glass shader is on the windshield, the trail steps, and the test register refuses anything that is not the mock.
 
 Frames for the bay, a customized truck, the store, and a trail:
 

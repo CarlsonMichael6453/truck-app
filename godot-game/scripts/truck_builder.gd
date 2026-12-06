@@ -1,13 +1,15 @@
 class_name TruckBuilder
 extends RefCounted
 
+const PartFit := preload("res://scripts/part_fit.gd")
+
 ## Body plus bolt-on GLBs. Axes stay Y-up and +Z forward, wheel axle along +X.
 ## Models live in res://models so an iOS or Android export packs them.
 
 static var _cache := {}
 
 
-static func build(truck_id: String, loadout: Dictionary) -> Node3D:
+static func build(truck_id: String, loadout: Dictionary, with_damage := true) -> Node3D:
 	var spec := Catalog.truck(truck_id)
 	if spec.is_empty():
 		spec = Catalog.TRUCKS[0]
@@ -90,6 +92,7 @@ static func build(truck_id: String, loadout: Dictionary) -> Node3D:
 	root.set_meta("tire_radius", radius)
 	root.set_meta("wheel_count", pivots.size())
 	var stats := TruckStats.evaluate(spec, loadout)
+	PartFit.seat(root)
 	root.setup(body, pivots, spins, stats)
 	root.set_meta("stats", stats)
 	root.set_meta("hollow_bed", _find_named(body, "bedfloor") != null)
@@ -99,7 +102,8 @@ static func build(truck_id: String, loadout: Dictionary) -> Node3D:
 	damage.name = "Damage"
 	root.add_child(damage)
 	damage.bind(root)
-	damage.replay(Game.impacts_for(str(spec["id"])))
+	if with_damage:
+		damage.replay(Game.impacts_for(str(spec["id"])))
 	return root
 
 
@@ -149,6 +153,7 @@ static func _mount(body: Node3D, node_name: String, pos: Vector3, part_id: Strin
 	mount.name = node_name
 	mount.position = pos
 	mount.rotation.y = yaw
+	mount.set_meta("part_id", part_id)
 	mount.add_child(glb)
 	body.add_child(mount)
 
