@@ -10,6 +10,7 @@ import math
 import sys
 from pathlib import Path
 
+import bmesh
 import bpy
 from mathutils import Vector
 
@@ -39,74 +40,63 @@ def _letter():
 
 
 def _profile(width: float, radius: float) -> list[tuple[float, float]]:
-    """Closed cross-section in (axial x, radial r). The inner run is the bead seat."""
-    bead = radius * 0.48
-    shoulder = radius * 0.9
+    """Open cross-section in (axial x, radial r). Sidewall bulges, bead is a clean seat, no inner spike."""
+    bead = radius * 0.52
     half = width * 0.5
-    pts = [
-        (-0.012, bead),
-        (-0.028, bead + 0.012),
-        (-half * 0.92, radius * 0.62),
-        (-half, radius * 0.74),
-        (-half * 0.78, shoulder),
-        (-half * 0.42, radius * 0.985),
+    return [
+        (-0.004, bead),
+        (-0.02, bead + 0.012),
+        (-half * 0.72, radius * 0.64),
+        (-half * 1.04, radius * 0.78),
+        (-half * 0.96, radius * 0.90),
+        (-half * 0.55, radius * 0.975),
+        (-half * 0.22, radius * 0.995),
         (0.0, radius),
-        (half * 0.42, radius * 0.985),
-        (half * 0.78, shoulder),
-        (half, radius * 0.74),
-        (half * 0.92, radius * 0.62),
-        (0.028, bead + 0.012),
-        (0.012, bead),
-        (0.0, bead - 0.01),
-        (-0.012, bead),
+        (half * 0.22, radius * 0.995),
+        (half * 0.55, radius * 0.975),
+        (half * 0.96, radius * 0.90),
+        (half * 1.04, radius * 0.78),
+        (half * 0.72, radius * 0.64),
+        (0.02, bead + 0.012),
+        (0.004, bead),
     ]
-    return pts
 
 
-def _tread(kind: str, ang: float, x: float, width: float) -> float:
-    u = (ang % math.tau) / math.tau
-    nx = x / max(width * 0.5, 1e-4)
-    if kind == "street":
-        rib = 0.0 if abs(math.sin(nx * math.pi * 4.0)) < 0.35 else 1.0
-        return 0.006 + rib * 0.008
-    if kind == "slick":
-        return 0.004
-    if kind == "at":
-        block = (int(u * 32) + int((nx + 1.2) * 4)) % 2
-        return 0.02 if block else 0.004
+def _tread(kind: str, seg: int, segments: int, x: float, width: float) -> float:
+    """Block height aligned to the segment count so each lug is a flat ring of quads, not a torn fringe."""
+    nx = abs(x) / max(width * 0.5, 1e-4)
+    if kind in ("street", "slick"):
+        # Circumferential ribs only. The contact patch stays a clean circle.
+        rib = 0.007 if abs(math.sin(nx * math.pi * 3.0)) > 0.45 else 0.003
+        return 0.004 if kind == "slick" else rib
+    blocks = 16 if kind == "at" else 12 if kind == "mud" else 10
+    seg_per = max(1, segments // blocks)
+    local = seg % seg_per
+    groove = local == 0 or local == seg_per - 1
+    stagger = 1 if (seg // seg_per) % 2 == 0 else 0
     if kind == "mud":
-        lug = 1.0 if (int(u * 14) % 2 == 0 and abs(nx) > 0.12) else 0.0
-        if int(u * 14) % 2 == 1 and abs(nx) < 0.35:
-            lug = 0.85
-        return 0.006 + lug * 0.034
-    scoop = 1.0 if math.sin(u * math.tau * 10.0) > 0.2 else 0.0
-    return 0.005 + scoop * 0.04 * (0.35 + 0.65 * abs(nx))
-
-
-def _sidewall(ang: float, x: float, radius: float, width: float, r: float) -> float:
-    if not (radius * 0.58 < r < radius * 0.86):
-        return 0.0
-    if abs(x) < width * 0.28:
-        return 0.0
-    band = abs(math.sin(ang * 9.0))
-    ridge = 0.0035 if band > 0.72 else 0.0
-    ring = 0.002 * max(0.0, 1.0 - abs(r - radius * 0.7) / 0.02)
-    return ridge + ring
+        if nx < 0.18:
+            return 0.008 if not groove else 0.003
+        if stagger == (1 if nx > 0.55 else 0) and not groove:
+            return 0.03
+        return 0.006
+    if kind == "paddle":
+        return 0.006 if groove or nx < 0.25 else 0.034
+    # All-terrain: staggered blocks, grooves on the segment boundary.
+    if groove or (stagger == 0 and nx > 0.72):
+        return 0.004
+    return 0.016
 
 
 def build_tire(kind: str, radius: float, width: float, mat) -> bpy.types.Object | None:
     profile = _profile(width, radius)
-    segments = 96
+    segments = 80 if kind in ("street", "slick") else 64
     n = len(profile)
     verts: list[Vector] = []
     for i in range(segments):
         ang = math.tau * i / segments
         for x, rad in profile:
-            lift = 0.0
-            if rad > radius * 0.9:
-                lift = _tread(kind, ang, x, width)
-            else:
-                lift = _sidewall(ang, x, radius, width, rad)
+            lift = _tread(kind, i, segments, x, width) if rad > radius * 0.96 else 0.0
             rr = rad + lift
             verts.append(Vector((x, math.cos(ang) * rr, math.sin(ang) * rr)))
     faces = []
@@ -119,7 +109,25 @@ def build_tire(kind: str, radius: float, width: float, mat) -> bpy.types.Object 
             d = i2 * n + k
             faces.append((a, d, c, b))
     obj = new_mesh("Rubber", verts, faces, mat)
+    if obj is not None:
+        _sharpen_tread(obj)
     return finish(obj, (0.0, 1.0, 0.0), bevel_width=0.0)
+
+
+def _sharpen_tread(obj) -> None:
+    """Keep lug edges crisp so the contact patch reads as blocks, not a frayed fringe."""
+    mesh = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    for edge in bm.edges:
+        v0, v1 = edge.verts
+        r0 = math.hypot(v0.co.y, v0.co.z)
+        r1 = math.hypot(v1.co.y, v1.co.z)
+        if abs(r0 - r1) > 0.006:
+            edge.smooth = False
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
 
 
 def _annulus(name, mat, x0, x1, r0, r1, segments=40):

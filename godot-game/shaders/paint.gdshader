@@ -83,7 +83,9 @@ void fragment() {
 	ALBEDO = base;
 	METALLIC = metal_out * (1.0 - scratch * 0.45);
 	float coat_mix = fresnel * coat_out;
-	ROUGHNESS = mix(mix(rough_out, coat_rough, coat_mix), min(rough_out + 0.55, 0.96), scratch);
+	// The coat only softens the lobe. It must not pull roughness low enough to clip.
+	float coat_floor = max(coat_rough, 0.24);
+	ROUGHNESS = mix(mix(rough_out, coat_floor, coat_mix * 0.35), min(rough_out + 0.55, 0.96), scratch);
 	SPECULAR = mix(0.5, 1.0, coat_out);
 	EMISSION = vec3(0.05, 0.055, 0.06) * fresnel * coat_out * (1.0 - scratch);
 	if (shift_on > 0.5) {
@@ -97,10 +99,13 @@ void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	float wrap = clamp(ndl * 0.62 + 0.38, 0.0, 1.0);
 	float metal = METALLIC;
-	DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * wrap * (1.0 - metal * 0.82);
+	// Scale the direct lobe so stacked bay lights cannot pin the red channel at white.
+	DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * ATTENUATION * wrap * (1.0 - metal * 0.82) * 0.4;
 	vec3 half_vec = normalize(LIGHT + VIEW);
-	float spec_pow = mix(10.0, 72.0, clamp(1.0 - ROUGHNESS, 0.0, 1.0));
+	float spec_pow = mix(6.0, 14.0, clamp(1.0 - ROUGHNESS, 0.0, 1.0));
 	float spec = pow(clamp(dot(NORMAL, half_vec), 0.0, 1.0), spec_pow);
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec * (0.25 + fres * 0.75) * (0.35 + metal);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
+	// A hard cap so a grazing fender line cannot blow out to white.
+	float lobe = spec * (0.05 + fres * 0.08) * (0.18 + metal * 0.22);
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * min(lobe, 0.16);
 }

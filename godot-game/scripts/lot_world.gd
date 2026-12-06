@@ -377,7 +377,7 @@ func _spawn_local() -> void:
 	if _rig:
 		_rig.queue_free()
 		_rig = null
-	var built := TruckBuilder.build(Game.truck_id, Game.loadout())
+	var built := TruckBuilder.build(Game.truck_id, Game.loadout(), true, 0)
 	built.position = Vector3(0.0, 0.02, 8.0)
 	add_child(built)
 	_rig = built
@@ -405,7 +405,7 @@ func _add_remote(id: String, who: String, blob: String) -> void:
 		var old: Node = _remotes[id].get("truck")
 		if old:
 			old.queue_free()
-	var truck := TruckBuilder.build(str(decoded["truck_id"]), decoded["loadout"], false)
+	var truck := TruckBuilder.build(str(decoded["truck_id"]), decoded["loadout"], false, 0)
 	if truck is SuspensionRig:
 		(truck as SuspensionRig).set_physics_process(false)
 	add_child(truck)

@@ -121,9 +121,9 @@ static func _paint_shader(color: Color, metal: float, rough: float, coat: float,
 	# Compatibility has no separate clearcoat lobe. The shader fakes the coat
 	# with a fresnel roughness dip, and a slightly tighter base roughness keeps
 	# gloss from going flat on the web build.
-	mat.set_shader_parameter("roughness", clampf(rough * (0.82 if compat else 1.0), 0.04, 0.96))
-	mat.set_shader_parameter("coat", coat * (0.65 if compat else 1.0))
-	mat.set_shader_parameter("coat_rough", coat_rough)
+	mat.set_shader_parameter("roughness", clampf(rough * (0.94 if compat else 1.0), 0.22 if compat else 0.16, 0.96))
+	mat.set_shader_parameter("coat", coat * (0.45 if compat else 0.85))
+	mat.set_shader_parameter("coat_rough", clampf(maxf(coat_rough, 0.18), 0.18, 0.96))
 	mat.set_shader_parameter("pearl", pearl)
 	mat.set_shader_parameter("ao_strength", 0.9 if compat else 0.82)
 	return mat
