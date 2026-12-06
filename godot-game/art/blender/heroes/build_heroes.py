@@ -140,38 +140,52 @@ def _hood_point(spec: dict, z: float, x: float) -> Vector:
     z0 = spec["cab_front"] + 0.02
     z1 = spec["nose"] - 0.07
     t = smoothstep(z0, z1, z)
-    edge = lerp(spec["belt"] + 0.015, spec["clearance"] + (0.64 if spec["family"] == "modern" else 0.58), t)
-    hw = max(0.05, half_width(spec, z, 0.0) - 0.03)
+    edge = lerp(spec["belt"] + 0.004, spec["clearance"] + (0.64 if spec["family"] == "modern" else 0.58) + 0.004, t)
+    hw = max(0.05, half_width(spec, z, 0.0) - 0.014)
     nx = clamp(x / hw, -1.0, 1.0)
     crown = float(spec["crown"]) * (1.0 - nx * nx)
     bulge_z = lerp(z0, z1, 0.58)
     bulge = float(spec["bulge"]) * math.exp(-((z - bulge_z) / 0.30) ** 2) * (1.0 - nx * nx)
-    # The hood clears the fender by a few millimetres. No extra valley here.
-    return V(x, edge + crown + bulge + 0.006, z)
+    # The edge sits about 4 mm above the fender. The crown stays in the middle.
+    return V(x, edge + crown + bulge, z)
 
 
 def build_hood(spec: dict, mats: dict, bounds):
-    # The rear of the hood tucks under the cowl so the shut line is a lap, not a valley.
-    z0 = spec["cab_front"] - 0.02
+    # The rear of the hood tucks under the cowl. The side edge stops 6 mm inside the fender.
+    z0 = spec["cab_front"] - 0.012
     z1 = spec["nose"] - 0.055
     nu, nv = 22, 16
     rows = []
     for j in range(nv):
         v = j / (nv - 1)
         z = lerp(z0, z1, v)
-        hw = max(0.2, half_width(spec, z, 0.0) - 0.045)
+        hw = max(0.2, half_width(spec, z, 0.0) - 0.014)
         row = []
         for i in range(nu):
             x = lerp(-hw, hw, i / (nu - 1))
             point = _hood_point(spec, z, x)
-            # Roll the outer edge down onto the fender so the shut line does not catch a hard highlight.
-            edge = abs(x) / hw
-            if edge > 0.78:
-                point.y -= 0.016 * smoothstep(0.78, 1.0, edge)
+            if v < 0.1:
+                point.y -= 0.003 * (1.0 - v / 0.1)
             row.append(point)
         rows.append(row)
     obj = emit_grid("Hood", rows, mats["paint"])
-    return finish(obj, (0.0, 1.0, 0.2), smooth=1, bounds=bounds)
+    made = [finish(obj, (0.0, 1.0, 0.2), smooth=1, bounds=bounds)]
+    # Dark 6 mm gutter in the shut line, so the gap reads as a shadow instead of a hole.
+    for side, tag in ((1.0, "R"), (-1.0, "L")):
+        band = []
+        steps = 18
+        for j in range(2):
+            row = []
+            for i in range(steps):
+                z = lerp(z0 + 0.01, z1 - 0.02, i / (steps - 1))
+                edge = half_width(spec, z, 0.0) - 0.014
+                x = side * (edge + j * 0.006)
+                y = _hood_point(spec, z, 0.0).y - 0.006 - j * 0.003
+                row.append(V(x, y, z))
+            band.append(row)
+        gutter = emit_grid(f"HoodGutter{tag}", band, mats["rubber"])
+        made.append(finish(gutter, (0.0, 1.0, 0.0), bounds=bounds))
+    return [item for item in made if item]
 
 
 def build_roof(spec: dict, mats: dict, bounds):
@@ -367,8 +381,8 @@ def build_glass(spec: dict, mats: dict, bounds) -> list:
     cowl = []
     for j in range(4):
         v = j / 3
-        y = lerp(spec["belt"] + 0.005, y_base + 0.012, v)
-        z = lerp(spec["cab_front"] + 0.02, spec["cab_front"] - 0.12, v)
+        y = lerp(spec["belt"] + 0.012, y_base + 0.012, v)
+        z = lerp(spec["cab_front"] + 0.028, spec["cab_front"] - 0.08, v)
         hw = half_width(spec, spec["cab_front"], 0.0) * 0.94
         cowl.append([V(-hw, y, z), V(hw, y, z)])
     made.append(finish(emit_grid("Cowl", cowl, mats["paint"]), (0.0, 0.5, 1.0), smooth=1, bounds=bounds))
@@ -730,6 +744,9 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
     # object, not the verts, parks the closed gate on the fender's rear edge.
     hinge = V(0.0, floor_y, spec["tail"] + 0.055)
     obj.location = hinge
+    # The solidify shell's cavity was dark enough to read as a second panel. Both
+    # faces stay body paint.
+    _lift_cavity(obj, 0.9)
     latch = tube(
         "Latch",
         [(0.0, gate_h * 0.82, -0.02), (0.0, gate_h * 0.82, -0.038)],
@@ -752,6 +769,17 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
         plate.parent = obj
         finish(plate, (0.0, 0.0, -1.0), thickness=0.003, bevel=0.0008, bounds=bounds)
     return obj
+
+
+def _lift_cavity(obj, floor: float) -> None:
+    if obj is None or obj.type != "MESH":
+        return
+    attr = obj.data.color_attributes.get("Col")
+    if attr is None:
+        return
+    for item in attr.data:
+        shade = max(float(item.color[0]), floor)
+        item.color = (shade, 0.0, 0.0, 1.0)
 
 
 def build_tails(spec, mats, bounds) -> list:
@@ -1014,7 +1042,7 @@ def build_hero(raw: dict) -> list:
     )
     objects = []
     objects.extend(build_sides(spec, mats, rough))
-    objects.append(build_hood(spec, mats, rough))
+    objects.extend(build_hood(spec, mats, rough))
     objects.append(build_roof(spec, mats, rough))
     objects.extend(build_greenhouse(spec, mats, rough))
     objects.extend(build_doors(spec, mats, rough))

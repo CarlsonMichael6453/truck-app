@@ -279,6 +279,7 @@ static func run() -> int:
 	var cfg: Variant = JSON.parse_string(cfg_text)
 	var cfg_ok := cfg is Dictionary and str(cfg.get("url", "")).begins_with("https://saxnfrqinxsoaoljfxsq") and str(cfg.get("publishable_key", "")).begins_with("sb_publishable_")
 	failed = _expect(cfg_ok, "realtime config") or failed
+	failed = _lot_lods() or failed
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	Game._apply_dict(backup)
 	Game.autosave = true
@@ -287,6 +288,111 @@ static func run() -> int:
 		return 1
 	print("SELF_CHECK_OK")
 	return 0
+
+
+static func _lot_lods() -> bool:
+	# Every catalog truck, heroes included, must survive the lot blob and keep
+	# a real body at LOD1 and LOD2, close enough that the wheels stay in the arches.
+	var failed := false
+	for spec in Catalog.TRUCKS:
+		var id := str(spec["id"])
+		var loadout := Catalog.starter_loadout(spec)
+		var decoded: Dictionary = LotBuild.decode(LotBuild.encode(id, loadout))
+		failed = _expect(str(decoded.get("truck_id", "")) == id, "%s lot blob keeps the truck id" % id) or failed
+		for level in [1, 2]:
+			var truck := TruckBuilder.build(id, decoded.get("loadout", loadout), false, level)
+			var tris := _visible_body_tris(truck)
+			failed = _expect(tris > 0, "%s lod%d body tris %d" % [id, level, tris]) or failed
+			var gap := _body_wheel_gap(truck)
+			failed = _expect(gap <= 0.02, "%s lod%d body-to-wheel %.3fm" % [id, level, gap]) or failed
+			truck.free()
+	return failed
+
+
+static func _visible_body_tris(node: Node) -> int:
+	var low := node.name.to_lower()
+	if low.begins_with("wheel") or low == "spin":
+		return 0
+	var total := 0
+	if node is MeshInstance3D and node.visible:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh != null:
+			for surface in mesh_node.mesh.get_surface_count():
+				var arrays := mesh_node.mesh.surface_get_arrays(surface)
+				var indices = arrays[Mesh.ARRAY_INDEX]
+				if indices is PackedInt32Array and (indices as PackedInt32Array).size() > 0:
+					total += (indices as PackedInt32Array).size() / 3
+				else:
+					var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+					total += verts.size() / 3
+	for child in node.get_children():
+		total += _visible_body_tris(child)
+	return total
+
+
+static func _body_wheel_gap(truck: Node3D) -> float:
+	var found: Array = _collect_aabb(truck, true)
+	if not bool(found[0]):
+		return 1.0
+	var body: AABB = found[1]
+	var worst := 0.0
+	var saw := false
+	for child in truck.get_children():
+		if not (child is Node3D) or not str(child.name).begins_with("Wheel"):
+			continue
+		var wheel_found: Array = _collect_aabb(child, false)
+		if not bool(wheel_found[0]):
+			continue
+		saw = true
+		worst = maxf(worst, _gap_xz(wheel_found[1], body))
+	return worst if saw else 1.0
+
+
+static func _collect_aabb(node: Node, skip_wheels: bool) -> Array:
+	var box := AABB()
+	var started := false
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var current: Node = stack.pop_back()
+		var low := current.name.to_lower()
+		if skip_wheels and current != node and (low.begins_with("wheel") or low == "spin"):
+			continue
+		if current is MeshInstance3D and current.visible:
+			var mesh_node := current as MeshInstance3D
+			if mesh_node.mesh != null:
+				var world := mesh_node.global_transform * mesh_node.get_aabb()
+				box = world if not started else box.merge(world)
+				started = true
+		for child in current.get_children():
+			stack.append(child)
+	return [started, box]
+
+
+static func _gap_xz(part: AABB, body: AABB) -> float:
+	var y0 := minf(part.position.y, body.position.y)
+	var y1 := maxf(part.position.y + part.size.y, body.position.y + body.size.y)
+	part.position.y = y0
+	body.position.y = y0
+	part.size.y = maxf(0.01, y1 - y0)
+	body.size.y = part.size.y
+	if part.size == Vector3.ZERO or body.size == Vector3.ZERO:
+		return 1.0
+	var sum := 0.0
+	var apart := false
+	for axis in 3:
+		var a0 := part.position[axis]
+		var a1 := a0 + part.size[axis]
+		var b0 := body.position[axis]
+		var b1 := b0 + body.size[axis]
+		if a1 < b0:
+			var d := b0 - a1
+			sum += d * d
+			apart = true
+		elif b1 < a0:
+			var d := a0 - b1
+			sum += d * d
+			apart = true
+	return sqrt(sum) if apart else 0.0
 
 
 static func _hero(hero_id: String) -> bool:

@@ -1330,7 +1330,7 @@ func _capture_heroes(dir: String) -> void:
 			_show_tab("garage")
 			_garage.pose(0.22, 0.16, 5.8, 0.0)
 		)
-	# Real lot, both heroes on LOD2, PartFit already seated inside the builder.
+	# Real lot. Full bodies, both heroes in front of the showcase trucks.
 	Game.mark_tip("lot")
 	Game.select_truck("ridgehaul-crest")
 	await _shot(dir.path_join("lot-heroes.png"), Vector2i(1280, 720), func():
@@ -1339,17 +1339,17 @@ func _capture_heroes(dir: String) -> void:
 		if _tip:
 			_tip.visible = false
 		_lot.seed_showcase()
-		var guest := TruckBuilder.build("fieldstone-ledger", Catalog.starter_loadout(Catalog.truck("fieldstone-ledger")), false, 2)
+		var guest := TruckBuilder.build("fieldstone-ledger", Catalog.starter_loadout(Catalog.truck("fieldstone-ledger")), false, 0)
 		guest.name = "LotGuest"
-		guest.position = Vector3(2.6, 0.02, 1.4)
-		guest.rotation.y = -0.45
+		guest.position = Vector3(2.4, 0.02, 3.6)
+		guest.rotation.y = -0.4
 		_lot.add_child(guest)
 		if _lot._rig:
-			_lot._rig.position = Vector3(-2.4, 0.02, 2.2)
-			_lot._yaw = 0.55
+			_lot._rig.position = Vector3(-2.6, 0.02, 3.8)
+			_lot._yaw = 0.45
 		_lot.hold_camera = true
-		_lot._camera.position = Vector3(0.4, 3.4, 10.2)
-		_lot._camera.look_at(Vector3(0.2, 1.05, 1.2), Vector3.UP)
+		_lot._camera.position = Vector3(0.2, 4.6, 13.6)
+		_lot._camera.look_at(Vector3(0.2, 0.9, 1.2), Vector3.UP)
 	)
 	print("captured heroes")
 

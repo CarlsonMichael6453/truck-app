@@ -93,8 +93,8 @@ static func build(truck_id: String, loadout: Dictionary, with_damage := true, lo
 	root.set_meta("wheel_count", pivots.size())
 	var stats := TruckStats.evaluate(spec, loadout)
 	PartFit.seat(root)
-	if lod >= 2 and body_glb:
-		_use_lod(body_glb, 2)
+	if lod >= 1 and body_glb:
+		_use_lod(body_glb, lod)
 	root.setup(body, pivots, spins, stats)
 	root.set_meta("stats", stats)
 	root.set_meta("hollow_bed", _find_named(body, "bedfloor") != null)
@@ -272,13 +272,58 @@ static func _spawn(path: String) -> Node3D:
 
 
 static func _use_lod(root: Node, level: int) -> void:
-	# The lot draws the coarse body. Bolt-on wheels stay on their own nodes.
+	# Show the coarse body only when it actually covers the full shell.
+	# Generated trucks have no lod meshes, and a collapsed decimate must not
+	# replace the body with a box or leave the wheels on a bare frame.
 	var meshes: Array[MeshInstance3D] = []
 	_collect(root, meshes)
 	var token := "lod%d" % level
+	var full := AABB()
+	var coarse := AABB()
+	var have_full := false
+	var have_coarse := false
+	var coarse_tris := 0
 	for mesh_node in meshes:
+		if mesh_node.mesh == null:
+			continue
 		var node_name := mesh_node.name.to_lower()
-		mesh_node.visible = token in node_name
+		var world := mesh_node.global_transform * mesh_node.get_aabb()
+		if token in node_name:
+			var count := _mesh_tris(mesh_node)
+			if count <= 0:
+				continue
+			coarse_tris += count
+			coarse = world if not have_coarse else coarse.merge(world)
+			have_coarse = true
+		elif not ("lod" in node_name):
+			full = world if not have_full else full.merge(world)
+			have_full = true
+	if not have_coarse or not have_full or coarse_tris < 200:
+		return
+	for axis in 3:
+		if full.position[axis] < coarse.position[axis] - 0.02:
+			return
+		var full_end := full.position[axis] + full.size[axis]
+		var coarse_end := coarse.position[axis] + coarse.size[axis]
+		if full_end > coarse_end + 0.02:
+			return
+	for mesh_node in meshes:
+		mesh_node.visible = token in mesh_node.name.to_lower()
+
+
+static func _mesh_tris(mesh_node: MeshInstance3D) -> int:
+	if mesh_node.mesh == null:
+		return 0
+	var total := 0
+	for surface in mesh_node.mesh.get_surface_count():
+		var arrays := mesh_node.mesh.surface_get_arrays(surface)
+		var indices = arrays[Mesh.ARRAY_INDEX]
+		if indices is PackedInt32Array and (indices as PackedInt32Array).size() > 0:
+			total += (indices as PackedInt32Array).size() / 3
+		else:
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			total += verts.size() / 3
+	return total
 
 
 static func _assign(root: Node, slots: Dictionary, is_wheel: bool) -> void:

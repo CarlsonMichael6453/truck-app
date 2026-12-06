@@ -509,11 +509,10 @@ def side_column(spec: dict, z: float) -> list[Vector]:
         y1 = y0 + 0.08
     flare = (float(spec["flare"]) if spec["family"] == "modern" else 0.028) * w
     proud = 0.01 if spec["family"] == "modern" else 0.006
-    # The hood and nose taper. A full wheel-arch lip there folds into a pinch after subsurf.
+    # Ahead of the cab the skin is a smooth taper. A lip here pinches the front fender.
     if z > spec["cab_front"]:
-        fade = 1.0 - smoothstep(spec["cab_front"], spec["cab_front"] + 0.42, z)
-        flare *= fade
-        proud *= 0.35 + 0.65 * fade
+        flare = 0.0
+        proud = 0.0
     char = clamp((float(spec["belt"]) - 0.16 - y0) / max(0.05, y1 - y0), 0.35, 0.82)
     # The rolled lip is spread over more of the panel so the edge stays a curve, not a crinkle.
     steps = [
@@ -538,6 +537,16 @@ def side_column(spec: dict, z: float) -> list[Vector]:
         points.append(V(x, y, z))
         if crease:
             crease_at.append(index)
+    # A short inward shelf under the hood, so the shut line is a 5 mm lap instead of a hole.
+    x_top = points[-1].x
+    y_top = points[-1].y
+    if z > spec["cab_front"] - 0.04:
+        inner = max(0.16, half_width(spec, z, 0.0) - 0.022)
+        points.append(V(x_top - 0.004, y_top - 0.004, z))
+        points.append(V(inner, y_top - 0.007, z))
+    else:
+        points.append(V(x_top - 0.002, y_top - 0.001, z))
+        points.append(V(x_top - 0.004, y_top - 0.002, z))
     return points
 
 
