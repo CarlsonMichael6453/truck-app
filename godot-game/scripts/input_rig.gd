@@ -31,6 +31,20 @@ func _input(event: InputEvent) -> void:
 	device_changed.emit(device)
 
 
+func lot_hint() -> String:
+	match device:
+		"touch":
+			return "Gas and brake on the right  ·  Steer on the left  ·  Horn, lights, rev, emotes"
+		"xbox":
+			return "RT gas  ·  LT brake  ·  LS steer  ·  RB horn  ·  Y lights  ·  X rev  ·  D-pad up emotes"
+		"playstation":
+			return "R2 gas  ·  L2 brake  ·  L stick steer  ·  R1 horn  ·  Triangle lights  ·  Square rev  ·  D-pad up emotes"
+		"generic":
+			return "R2 gas  ·  L2 brake  ·  L stick steer  ·  R bumper horn  ·  North lights  ·  West rev  ·  D-pad up emotes"
+		_:
+			return "WASD drive  ·  H horn  ·  F lights  ·  R rev  ·  C emotes  ·  1–8 quick chat  ·  Right stick camera"
+
+
 func bay_hint() -> String:
 	match device:
 		"touch":
@@ -100,6 +114,12 @@ func _install_map() -> void:
 	_rebind("zoom_in", [_key(KEY_EQUAL), _key(KEY_KP_ADD), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)])
 	_rebind("zoom_out", [_key(KEY_MINUS), _key(KEY_KP_SUBTRACT), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)])
 	_rebind("pause_game", [_key(KEY_P), _key(KEY_SPACE), _joy(JOY_BUTTON_START)])
+	_rebind("lot_horn", [_key(KEY_H), _joy(JOY_BUTTON_RIGHT_SHOULDER)])
+	_rebind("lot_flash", [_key(KEY_F), _joy(JOY_BUTTON_Y)])
+	_rebind("lot_rev", [_key(KEY_R), _joy(JOY_BUTTON_X)])
+	_rebind("lot_emote", [_key(KEY_C), _joy(JOY_BUTTON_DPAD_UP)])
+	for i in 8:
+		_rebind("lot_quick_%d" % (i + 1), [_key(KEY_1 + i)])
 
 
 func _rebind(action: String, events: Array) -> void:

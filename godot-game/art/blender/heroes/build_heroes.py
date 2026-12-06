@@ -45,7 +45,6 @@ from lib_hero import (  # noqa: E402
     prepare,
     reset_scene,
     sample_zs,
-    set_origin,
     side_column,
     smoothstep,
 )
@@ -125,7 +124,7 @@ def build_sides(spec: dict, mats: dict, bounds) -> list:
     made = []
     for side, name in ((1.0, "FenderR"), (-1.0, "FenderL")):
         grid = rows if side > 0 else mirror_x(rows)
-        obj = emit_grid(name, _transpose(grid), mats["paint"], crease_rows=(2, 6))
+        obj = emit_grid(name, _transpose(grid), mats["paint"], crease_rows=())
         made.append(finish(obj, (side, 0.2, 0.0), smooth=1, bounds=bounds))
     return [o for o in made if o]
 
@@ -147,29 +146,31 @@ def _hood_point(spec: dict, z: float, x: float) -> Vector:
     crown = float(spec["crown"]) * (1.0 - nx * nx)
     bulge_z = lerp(z0, z1, 0.58)
     bulge = float(spec["bulge"]) * math.exp(-((z - bulge_z) / 0.30) ** 2) * (1.0 - nx * nx)
-    # A shut gap: the hood sits a hair above the fender crown.
-    return V(x, edge + crown + bulge + 0.012, z)
+    # The hood clears the fender by a few millimetres. No extra valley here.
+    return V(x, edge + crown + bulge + 0.006, z)
 
 
 def build_hood(spec: dict, mats: dict, bounds):
-    z0 = spec["cab_front"] + 0.015
+    # The rear of the hood tucks under the cowl so the shut line is a lap, not a valley.
+    z0 = spec["cab_front"] - 0.02
     z1 = spec["nose"] - 0.055
     nu, nv = 22, 16
     rows = []
     for j in range(nv):
         v = j / (nv - 1)
         z = lerp(z0, z1, v)
-        # Pull the cowl down into a wiper valley on the first rows.
         hw = max(0.2, half_width(spec, z, 0.0) - 0.045)
         row = []
         for i in range(nu):
             x = lerp(-hw, hw, i / (nu - 1))
             point = _hood_point(spec, z, x)
-            if v < 0.12:
-                point.y -= 0.02 * (1.0 - v / 0.12) * (1.0 - abs(x) / hw)
+            # Roll the outer edge down onto the fender so the shut line does not catch a hard highlight.
+            edge = abs(x) / hw
+            if edge > 0.78:
+                point.y -= 0.016 * smoothstep(0.78, 1.0, edge)
             row.append(point)
         rows.append(row)
-    obj = emit_grid("Hood", rows, mats["paint"], crease_rows=(1,))
+    obj = emit_grid("Hood", rows, mats["paint"])
     return finish(obj, (0.0, 1.0, 0.2), smooth=1, bounds=bounds)
 
 
@@ -200,7 +201,7 @@ def build_greenhouse(spec: dict, mats: dict, bounds) -> list:
     """Cab sides from the belt to the roof, with a thick A-pillar and an open window."""
     made = []
     rake = float(spec["rake"]) * (spec["roof"] - spec["belt"])
-    z0 = spec["cab_rear"] + 0.02
+    z0 = spec["cab_rear"] - 0.01
     z1 = spec["cab_front"] - 0.02
     y0 = spec["belt"] - 0.01
     y1 = spec["roof"]
@@ -236,7 +237,7 @@ def build_greenhouse(spec: dict, mats: dict, bounds) -> list:
             z = lerp(z0, z1, u)
             return z_win0 + 0.04 < z < z_win1 - 0.04 and y_win0 < y < y_win1
 
-        obj = emit_grid(f"CabSide{tag}", rows, mats["paint"], skip=_window, crease_rows=(0, nv - 2))
+        obj = emit_grid(f"Cab{tag}", rows, mats["paint"], skip=_window, crease_rows=(0, nv - 2))
         made.append(finish(obj, (side, 0.3, 0.2), smooth=1, bounds=bounds))
     wall = []
     z = spec["cab_rear"] + 0.015
@@ -331,35 +332,44 @@ def build_glass(spec: dict, mats: dict, bounds) -> list:
     rows = []
     y_base = spec["belt"] + 0.03
     y_top = spec["roof"] - 0.05
+    skin = half_width(spec, spec["cab_front"] - 0.02, 0.0)
     for j in range(nv):
         v = j / (nv - 1)
         y = lerp(y_base, y_top, v)
-        z = lerp(spec["cab_front"] - 0.02, spec["cab_front"] - rake * 0.9, v)
-        hw = spec["half"] * lerp(0.72, 0.60, v)
-        bow = 0.018 * (1.0 - ((0.0) ** 2))
+        # Follow the cab's rake and stay a few centimetres behind the front skin.
+        lean = v * rake * 0.8
+        # Sit the pane well behind the cab skin. The center bows back, not forward.
+        z = spec["cab_front"] - 0.09 - lean
+        hw = skin * lerp(0.82, 0.66, v)
         row = []
         for i in range(nu):
             x = lerp(-hw, hw, i / (nu - 1))
             nx = 1.0 - (x / max(hw, 1e-4)) ** 2
-            row.append(V(x, y, z + bow * nx * 0.35))
+            row.append(V(x, y, z - 0.01 * nx))
         rows.append(row)
     made.append(finish(emit_grid("GlassWindshield", rows, mats["glass"]), (0.0, 0.2, 1.0), bounds=bounds))
-    # A-pillars and a header share the glass corners so the pane sits in a frame.
+    # Pillars run from inside the glass to the cab skin, and sit in front of the pane.
     for side, tag in ((-1.0, "L"), (1.0, "R")):
         band = []
         for row in rows:
             point = row[0] if side < 0.0 else row[-1]
-            outer = V(point.x + side * 0.05, point.y, point.z - 0.015)
-            band.append([V(point.x, point.y, point.z - 0.004), outer])
-        made.append(finish(emit_grid(f"Apillar{tag}", band, mats["paint"]), (side, 0.2, 0.5), smooth=1, bounds=bounds))
-    made.append(finish(emit_grid("Header", [rows[-2], rows[-1]], mats["paint"]), (0.0, 1.0, -0.2), bounds=bounds))
+            v = 0.0 if abs(rows[-1][0].y - rows[0][0].y) < 1e-4 else (point.y - rows[0][0].y) / (rows[-1][0].y - rows[0][0].y)
+            cab_x = side * skin * lerp(0.99, 0.80, v)
+            inner = V(point.x - side * 0.03, point.y, point.z + 0.02)
+            outer = V(cab_x, point.y, point.z + 0.05)
+            band.append([inner, outer])
+        made.append(finish(emit_grid(f"Apillar{tag}", band, mats["paint"]), (side, 0.2, 0.6), smooth=1, bounds=bounds))
+    header = []
+    for row in (rows[-3], rows[-1]):
+        header.append([V(p.x, p.y + 0.016, p.z + 0.045) for p in row])
+    made.append(finish(emit_grid("Header", header, mats["paint"]), (0.0, 1.0, 0.4), bounds=bounds))
     # Cowl bridges the hood shut to the glass, so the windshield is seated instead of floating.
     cowl = []
     for j in range(4):
         v = j / 3
-        y = lerp(spec["belt"] + 0.01, y_base, v)
-        z = lerp(spec["cab_front"] + 0.03, spec["cab_front"] - 0.02, v)
-        hw = spec["half"] * 0.78
+        y = lerp(spec["belt"] + 0.005, y_base + 0.012, v)
+        z = lerp(spec["cab_front"] + 0.02, spec["cab_front"] - 0.12, v)
+        hw = half_width(spec, spec["cab_front"], 0.0) * 0.94
         cowl.append([V(-hw, y, z), V(hw, y, z)])
     made.append(finish(emit_grid("Cowl", cowl, mats["paint"]), (0.0, 0.5, 1.0), smooth=1, bounds=bounds))
     # Gasket, a hair larger, sitting on the body side of the glass.
@@ -392,8 +402,8 @@ def build_glass(spec: dict, mats: dict, bounds) -> list:
             y = lerp(y_win0, y_win1, j / 5)
             row = []
             for i in range(10):
-                z = lerp(z0 + 0.06, z1 - 0.05, i / 9)
-                row.append(V(side * (hx + 0.004), y, z))
+                z = lerp(z0 + 0.035, z1 - 0.03, i / 9)
+                row.append(V(side * (hx - 0.006), y, z))
             glass.append(row)
         made.append(finish(emit_grid(f"GlassDoor{tag}", glass, mats["glass"]), (side, 0.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
     return [o for o in made if o]
@@ -555,10 +565,10 @@ def _lamps(spec, mats, face_z, hw, bounds) -> list:
     for side, tag in ((-1.0, "L"), (1.0, "R")):
         origin = V(side * hw * (0.70 if spec["family"] == "modern" else 0.66), y, face_z - 0.02)
         if spec["family"] == "modern":
-            bucket = _bucket_rect(f"HeadlampBucket{tag}", origin, 0.16, 0.055, 0.07, mats["chrome"])
+            bucket = _bucket_rect(f"Headlamp{tag}", origin, 0.16, 0.055, 0.07, mats["chrome"])
             lens = _bucket_rect(f"HeadlampLens{tag}", origin + V(0, 0, 0.012), 0.135, 0.042, 0.012, mats["glass"])
         else:
-            bucket = _bucket_round(f"HeadlampBucket{tag}", origin, 0.07, 0.06, mats["chrome"])
+            bucket = _bucket_round(f"Headlamp{tag}", origin, 0.07, 0.06, mats["chrome"])
             lens = _bucket_round(f"HeadlampLens{tag}", origin + V(0, 0, 0.01), 0.055, 0.012, mats["glass"])
         bulb = _bucket_round(f"HeadlampBulb{tag}", origin + V(0, 0, -0.015), 0.02, 0.012, mats["light"])
         for piece, aim in ((bucket, (0.0, 0.0, 1.0)), (lens, (0.0, 0.0, 1.0)), (bulb, (0.0, 0.0, 1.0))):
@@ -622,8 +632,9 @@ def new_mesh_safe(name, verts, faces, mat):
 def build_bed(spec: dict, mats: dict, bounds) -> list:
     made = []
     floor_y = spec["bed_floor"]
-    z_front = spec["cab_rear"] - 0.02
-    z_rear = spec["tail"] + 0.08
+    z_front = spec["cab_rear"] + 0.012
+    # The floor runs back to the closed tailgate so the bed does not end short of the gate.
+    z_rear = spec["tail"] + 0.05
     inner = spec["inner_half"]
     # Floor, with a pair of wheel-well cutouts left as raised humps rather than holes.
     nu, nv = 16, 12
@@ -701,24 +712,24 @@ def build_bed(spec: dict, mats: dict, bounds) -> list:
 
 
 def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
-    gate_h = spec["belt"] - floor_y - 0.02
+    gate_h = spec["belt"] - floor_y - 0.01
+    # Closed gate: local +Y is up, local -Z is the rear face. Hinge is the bottom edge.
     nu, nv = 14, 8
     rows = []
     for j in range(nv):
-        y = lerp(0.01, gate_h, j / (nv - 1))
+        y = lerp(0.0, gate_h, j / (nv - 1))
         row = []
         for i in range(nu):
-            x = lerp(-inner + 0.04, inner - 0.04, i / (nu - 1))
-            z = -0.012
-            if j in (3, 4):
-                z -= 0.004
-            row.append(V(x, y, z))
+            x = lerp(-(inner - 0.02), inner - 0.02, i / (nu - 1))
+            row.append(V(x, y, -0.016))
         rows.append(row)
-    obj = emit_grid("Tailgate", rows, mats["paint"], crease_rows=(3,))
-    obj = finish(obj, (0.0, 0.0, -1.0), thickness=0.01, bevel=0.0016, bounds=bounds)
-    hinge = V(0.0, floor_y, z_rear)
-    set_origin(obj, hinge)
-    # Latch on the outside face, parented by being in the same object space after origin move.
+    obj = emit_grid("Tailgate", rows, mats["paint"])
+    # A few millimetres of thickness, growing into the bed, so the side view shows a closed gate.
+    obj = finish(obj, (0.0, 0.0, -1.0), thickness=0.008, bounds=bounds)
+    # Verts stay in hinge space (local +Y up, local -Z the rear face). Moving the
+    # object, not the verts, parks the closed gate on the fender's rear edge.
+    hinge = V(0.0, floor_y, spec["tail"] + 0.055)
+    obj.location = hinge
     latch = tube(
         "Latch",
         [(0.0, gate_h * 0.82, -0.02), (0.0, gate_h * 0.82, -0.038)],
@@ -727,8 +738,6 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
         5,
     )
     if latch:
-        for vert in latch.data.vertices:
-            vert.co -= hinge
         latch.parent = obj
         finish(latch, (0.0, 0.0, -1.0), thickness=0.0, bevel=0.0, bounds=bounds)
     plate = emit_grid(
@@ -740,8 +749,6 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
         mats["plate"],
     )
     if plate:
-        for vert in plate.data.vertices:
-            vert.co -= hinge
         plate.parent = obj
         finish(plate, (0.0, 0.0, -1.0), thickness=0.003, bevel=0.0008, bounds=bounds)
     return obj
@@ -773,11 +780,23 @@ def build_tails(spec, mats, bounds) -> list:
             )
             made.append(finish(lens, (0.0, 0.0, -1.0), thickness=0.0, bevel=0.0, bounds=bounds))
         else:
-            origin = V(side * x, y, z)
-            housing = lathe(f"Taillamp{tag}", [(0.055, 0.01), (0.06, 0.0), (0.04, 0.02), (0.0, 0.03)], 16, origin, mats["chrome"], axis_z=-1.0)
-            made.append(finish(housing, (0.0, 0.0, -1.0), thickness=0.0, bevel=0.001, bounds=bounds))
-            lens = lathe(f"TaillampLens{tag}", [(0.0, -0.004), (0.042, -0.01), (0.0, -0.016)], 16, origin, mats["tail"], axis_z=1.0)
-            made.append(finish(lens, (0.0, 0.0, -1.0), thickness=0.0, bevel=0.0, bounds=bounds))
+            # A rear-facing lamp on the bed corner, not a disc stuck in the arch.
+            origin = V(side * float(spec["inner_half"]) * 0.72, spec["belt"] - 0.14, spec["tail"] + 0.01)
+            rings = [
+                _rounded_rect(origin, 0.07, 0.04, 0.012, 5),
+                _rounded_rect(origin + V(0, 0, 0.02), 0.05, 0.028, 0.01, 5),
+            ]
+            housing = _loft_rings(f"Taillamp{tag}", rings, mats["chrome"])
+            made.append(finish(housing, (0.0, 0.0, -1.0), bounds=bounds))
+            lens = emit_grid(
+                f"TaillampLens{tag}",
+                [
+                    [origin + V(-0.045, -0.022, -0.004), origin + V(0.045, -0.022, -0.004)],
+                    [origin + V(-0.045, 0.022, -0.004), origin + V(0.045, 0.022, -0.004)],
+                ],
+                mats["tail"],
+            )
+            made.append(finish(lens, (0.0, 0.0, -1.0), bounds=bounds))
     return [o for o in made if o]
 
 
@@ -788,7 +807,7 @@ def build_mirrors(spec, mats, bounds) -> list:
     y = spec["belt"] + 0.16
     for side, tag in ((1.0, "R"), (-1.0, "L")):
         hx = half_width(spec, z, 0.0)
-        base = V(side * (hx - 0.01), y, z)
+        base = V(side * (hx - 0.028), y, z)
         tip = V(side * (hx + 0.18), y + 0.05, z + 0.02)
         arm = tube(f"Mirror{tag}", [tuple(base), tuple(tip)], 0.011, mats["plastic"], 4)
         # Housing is a small beveled shell on the arm. Glass faces outward.
@@ -1007,6 +1026,8 @@ def build_hero(raw: dict) -> list:
     objects.extend(build_chassis(spec, mats, rough))
     objects.extend(build_interior(spec, mats, rough))
     objects = [obj for obj in objects if obj is not None]
+    # The tailgate lives on a moved origin. Refresh matrices before bounds, UVs, and LODs.
+    bpy.context.view_layer.update()
     # Rewrite UVs with the real body bounds so wraps track the truck, not the estimate.
     real = bounds_of(objects)
     for obj in objects:
@@ -1080,7 +1101,10 @@ def render_hero(raw: dict, preview: Path) -> None:
         if "lod" in obj.name.lower():
             obj.hide_render = True
             obj.hide_set(True)
+    wanted = {name for name in os.environ.get("HERO_VIEWS", "").split(",") if name}
     for view, (loc, look, lens) in views.items():
+        if wanted and view not in wanted:
+            continue
         cam = _camera(loc, look, lens)
         scene.camera = cam
         scene.render.filepath = str(preview / f"{raw['id']}-{view}.png")

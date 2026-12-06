@@ -51,7 +51,7 @@ def palette() -> dict:
         if "Coat Weight" in coat.inputs:
             coat.inputs["Coat Weight"].default_value = 1.0
         if "Coat Roughness" in coat.inputs:
-            coat.inputs["Coat Roughness"].default_value = 0.05
+            coat.inputs["Coat Roughness"].default_value = 0.22
         if "Coat IOR" in coat.inputs:
             coat.inputs["Coat IOR"].default_value = 1.5
     glass = mats["glass"].node_tree.nodes.get("Principled BSDF")
@@ -111,7 +111,7 @@ def _mark_creases(obj: bpy.types.Object, keys=None) -> None:
         pair = tuple(sorted((edge.verts[0].index, edge.verts[1].index)))
         if pair in wanted:
             edge.smooth = False
-            edge[crease] = 0.78
+            edge[crease] = 0.28
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
@@ -230,10 +230,12 @@ def write_uvs(obj: bpy.types.Object, bounds: tuple[Vector, Vector]) -> None:
     uv = mesh.uv_layers["UVMap"]
     bmin, bmax = bounds
     span = Vector((max(bmax.x - bmin.x, 1e-4), max(bmax.y - bmin.y, 1e-4), max(bmax.z - bmin.z, 1e-4)))
+    world = obj.matrix_world
+    normal_m = world.to_3x3()
     for poly in mesh.polygons:
-        n = poly.normal
+        n = (normal_m @ poly.normal).normalized()
         for li in poly.loop_indices:
-            co = mesh.vertices[mesh.loops[li].vertex_index].co
+            co = world @ mesh.vertices[mesh.loops[li].vertex_index].co
             uvw = Vector((
                 clamp((co.x - bmin.x) / span.x, 0.0, 1.0),
                 clamp((co.y - bmin.y) / span.y, 0.0, 1.0),
@@ -409,9 +411,15 @@ def build_lod(sources, level: int, target: int) -> list:
             obj = bucket[0]
         obj.name = f"Lod{level}{obj.data.materials[0].name if obj.data.materials else 'Part'}"
         obj.data.name = obj.name
+        if len(obj.data.polygons) < 8:
+            bpy.data.objects.remove(obj, do_unlink=True)
+            continue
         mod = obj.modifiers.new("Decimate", "DECIMATE")
         mod.ratio = ratio
         _apply(obj, mod.name)
+        if len(obj.data.vertices) < 3 or len(obj.data.polygons) < 1 or obj.dimensions.length < 0.02:
+            bpy.data.objects.remove(obj, do_unlink=True)
+            continue
         made.append(obj)
     return made
 
@@ -501,19 +509,24 @@ def side_column(spec: dict, z: float) -> list[Vector]:
         y1 = y0 + 0.08
     flare = (float(spec["flare"]) if spec["family"] == "modern" else 0.028) * w
     proud = 0.01 if spec["family"] == "modern" else 0.006
+    # The hood and nose taper. A full wheel-arch lip there folds into a pinch after subsurf.
+    if z > spec["cab_front"]:
+        fade = 1.0 - smoothstep(spec["cab_front"], spec["cab_front"] + 0.42, z)
+        flare *= fade
+        proud *= 0.35 + 0.65 * fade
     char = clamp((float(spec["belt"]) - 0.16 - y0) / max(0.05, y1 - y0), 0.35, 0.82)
-    # Fractions up the panel. The lip occupies the first few, the character line sits near `char`.
+    # The rolled lip is spread over more of the panel so the edge stays a curve, not a crinkle.
     steps = [
-        (0.00, hx - 0.02, 0.0),
-        (0.02, hx + flare * 0.35, 0.0),
-        (0.045, hx + flare, 1.0),
-        (0.09, hx + flare * 0.15, 0.0),
-        (max(0.16, char - 0.08), hx, 0.0),
-        (max(0.22, char - 0.025), hx + proud * 0.3, 0.0),
-        (max(0.28, char), hx + proud, 1.0),
-        (max(0.36, char + 0.04), hx + proud * 0.25, 0.0),
-        (0.68, hx - 0.004, 0.0),
-        (1.00, hx - 0.01, 0.0),
+        (0.00, hx - 0.012, 0.0),
+        (0.06, hx + flare * 0.22, 0.0),
+        (0.12, hx + flare * 0.28, 0.0),
+        (0.20, hx + flare * 0.08, 0.0),
+        (max(0.28, char - 0.06), hx, 0.0),
+        (max(0.34, char - 0.02), hx + proud * 0.35, 0.0),
+        (max(0.40, char), hx + proud, 1.0),
+        (max(0.48, char + 0.05), hx + proud * 0.3, 0.0),
+        (0.74, hx - 0.004, 0.0),
+        (1.00, hx - 0.008, 0.0),
     ]
     points = []
     last_y = -1e9
@@ -536,7 +549,7 @@ def door_channel(rows: list[list[Vector]], zs: list[float], spec: dict) -> None:
         for i, z in enumerate(zs):
             if abs(z - seam) > 0.009:
                 continue
-            depth = 0.02 if abs(z - seam) < 0.004 else 0.008
+            depth = 0.01 if abs(z - seam) < 0.004 else 0.004
             for point in rows[i]:
                 if y_lo < point.y < y_hi:
                     point.x -= depth
