@@ -541,9 +541,10 @@ def side_column(spec: dict, z: float) -> list[Vector]:
     x_top = points[-1].x
     y_top = points[-1].y
     if z > spec["cab_front"] - 0.04:
-        inner = max(0.16, half_width(spec, z, 0.0) - 0.022)
-        points.append(V(x_top - 0.004, y_top - 0.004, z))
-        points.append(V(inner, y_top - 0.007, z))
+        # Stop the fender 5 mm short of the hood edge. The opening is a real gap.
+        inner = max(0.16, half_width(spec, z, 0.0) - 0.009)
+        points.append(V(x_top - 0.003, y_top - 0.004, z))
+        points.append(V(inner, y_top - 0.008, z))
     else:
         points.append(V(x_top - 0.002, y_top - 0.001, z))
         points.append(V(x_top - 0.004, y_top - 0.002, z))
