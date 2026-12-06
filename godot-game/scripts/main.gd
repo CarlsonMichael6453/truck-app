@@ -205,6 +205,7 @@ func _build() -> void:
 	# build keeps 2x MSAA. The web canvas is already hidpi, so edges stay fine.
 	_vp.msaa_3d = Viewport.MSAA_DISABLED if OS.has_feature("web") else Viewport.MSAA_2X
 	_vp.positional_shadow_atlas_size = 1024
+	_vp.audio_listener_enable_3d = true
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_vp.size = Vector2i(1080, 1200)
 	_vp_host.add_child(_vp)
@@ -549,6 +550,19 @@ func _on_garage_action(action: String) -> void:
 			_garage.set_articulate(_articulate)
 		"tailgate":
 			_garage.toggle_tailgate()
+			_sfx.play("tailgate")
+		"bed":
+			_garage.look_into_bed()
+		"reset":
+			_garage.reset_view()
+		"crash":
+			_garage.crash_test(16.0)
+		"repair":
+			var note := Game.repair_truck()
+			if note != "":
+				_push_toast(note)
+		"horn":
+			_sfx.horn()
 		"photo":
 			_set_photo(true)
 		"save":
@@ -980,6 +994,48 @@ func _run_capture(dir: String) -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	print("renderer ", RenderingServer.get_current_rendering_method())
 	var mode := _arg("--capture-mode")
+	if mode == "framing":
+		await _capture_framing(dir, _arg("--capture-label"))
+		get_tree().quit()
+		return
+	if mode == "studio":
+		Game.finish_tutorial()
+		for spec in Catalog.TRUCKS:
+			var id := str(spec["id"])
+			Game.select_truck(id)
+			var length := float(spec["wheelbase"]) + float(spec["front_over"]) + float(spec["rear_over"])
+			var dist := clampf(length * 1.42, 8.2, 16.5)
+			await _shot(dir.path_join("godot-%s-front.png" % id), Vector2i(1280, 720), func():
+				_phase = "lobby"
+				_show_tab("garage")
+				_garage.pose(0.95, 0.34, dist, 0.0)
+			)
+			await _shot(dir.path_join("godot-%s-rear.png" % id), Vector2i(1280, 720), func():
+				_show_tab("garage")
+				_garage.pose(0.95 + PI, 0.36, dist, 0.0)
+			)
+			await _shot(dir.path_join("godot-%s-bed.png" % id), Vector2i(1280, 720), func():
+				_show_tab("garage")
+				_garage.look_into_bed()
+				_garage.open_tailgate(true)
+			)
+		get_tree().quit()
+		return
+	if mode == "crash":
+		Game.finish_tutorial()
+		Game.select_truck("ridgehaul-summit")
+		await _shot(dir.path_join("crash-before.png"), Vector2i(1280, 720), func():
+			_phase = "lobby"
+			_show_tab("garage")
+			_garage.pose(0.7, 0.32, 8.4, 0.05)
+		)
+		_garage.crash_test(18.0)
+		await _shot(dir.path_join("crash-after.png"), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.pose(0.7, 0.32, 8.4, 0.05)
+		)
+		get_tree().quit()
+		return
 	if mode == "beds":
 		for spec in Catalog.TRUCKS:
 			var id := str(spec["id"])
@@ -1048,6 +1104,27 @@ func _shot(path: String, window_size: Vector2i, setup: Callable) -> void:
 		image.convert(Image.FORMAT_RGBA8)
 	var err := image.save_png(path)
 	print("captured %s %s %dx%d" % [path, error_string(err), image.get_width(), image.get_height()])
+
+
+func _capture_framing(dir: String, label: String) -> void:
+	# Default fit, no posed override, so the shot is the framing a player gets.
+	if label == "":
+		label = "before"
+	Game.finish_tutorial()
+	var views := [
+		["phone-portrait", Vector2i(1080, 1920)],
+		["phone-landscape", Vector2i(2400, 1080)],
+		["desktop", Vector2i(1920, 1080)],
+	]
+	for spec in [Catalog.truck("ridgehaul-summit"), Catalog.truck("haulwright-twinline"), Catalog.truck("hexline-sextant")]:
+		Game.select_truck(str(spec["id"]))
+		for view in views:
+			await _shot(dir.path_join("%s-%s-%s.png" % [label, spec["id"], view[0]]), view[1], func():
+				_phase = "lobby"
+				_photo = false
+				_show_tab("garage")
+			)
+	print("captured framing ", label)
 
 
 func _capture_trucks(dir: String, mode: String) -> void:

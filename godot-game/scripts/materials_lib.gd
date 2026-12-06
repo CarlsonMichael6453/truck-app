@@ -6,23 +6,20 @@ extends RefCounted
 ## is what blew the windshield out in the earlier showroom.
 
 const GLASS_SHADER := preload("res://shaders/windshield.gdshader")
+const PAINT_SHADER := preload("res://shaders/paint.gdshader")
 
 
-static func paint(color: Color, finish_id: String) -> StandardMaterial3D:
+static func paint(color: Color, finish_id: String) -> ShaderMaterial:
 	var finish: Dictionary = Catalog.finish(finish_id)
 	if finish.is_empty():
 		finish = Catalog.FINISHES[0]
-	var mat := _pbr(color, float(finish["metal"]), float(finish["rough"]), float(finish["coat"]), float(finish["coat_rough"]))
+	var mat := _paint_shader(color, float(finish["metal"]), float(finish["rough"]), float(finish["coat"]), float(finish["coat_rough"]), float(finish.get("iridescence", 0.0)))
 	mat.resource_name = "Paint"
-	if float(finish.get("iridescence", 0.0)) > 0.5:
-		mat.rim_enabled = true
-		mat.rim = 0.32
-		mat.rim_tint = 0.55
 	return mat
 
 
-static func chrome() -> StandardMaterial3D:
-	var mat := _pbr(Color.html("#d5dde6"), 1.0, 0.16, 0.35, 0.12)
+static func chrome() -> ShaderMaterial:
+	var mat := _paint_shader(Color.html("#d7dee6"), 1.0, 0.1, 0.45, 0.06, 0.0)
 	mat.resource_name = "Chrome"
 	return mat
 
@@ -40,8 +37,14 @@ static func rubber() -> StandardMaterial3D:
 	return mat
 
 
-static func plastic() -> StandardMaterial3D:
-	var mat := _pbr(Color.html("#23262c"), 0.18, 0.62, 0.08, 0.4)
+static func plastic() -> ShaderMaterial:
+	var mat := _paint_shader(Color.html("#2a2c30"), 0.08, 0.72, 0.04, 0.4, 0.0)
+	mat.resource_name = "Plastic"
+	return mat
+
+
+static func liner() -> ShaderMaterial:
+	var mat := _paint_shader(Color.html("#2c2e28"), 0.02, 0.88, 0.0, 0.5, 0.0)
 	mat.resource_name = "Plastic"
 	return mat
 
@@ -107,6 +110,23 @@ static func emissive(color: Color, energy: float) -> StandardMaterial3D:
 
 static func compatibility_renderer() -> bool:
 	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
+
+static func _paint_shader(color: Color, metal: float, rough: float, coat: float, coat_rough: float, pearl: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = PAINT_SHADER
+	var compat := compatibility_renderer()
+	mat.set_shader_parameter("paint_color", Color(color.r, color.g, color.b, 1.0))
+	mat.set_shader_parameter("metallic", metal)
+	# Compatibility has no separate clearcoat lobe. The shader fakes the coat
+	# with a fresnel roughness dip, and a slightly tighter base roughness keeps
+	# gloss from going flat on the web build.
+	mat.set_shader_parameter("roughness", clampf(rough * (0.82 if compat else 1.0), 0.04, 0.96))
+	mat.set_shader_parameter("coat", coat * (0.65 if compat else 1.0))
+	mat.set_shader_parameter("coat_rough", coat_rough)
+	mat.set_shader_parameter("pearl", pearl)
+	mat.set_shader_parameter("ao_strength", 0.9 if compat else 0.82)
+	return mat
 
 
 static func _pbr(color: Color, metal: float, rough: float, coat: float, coat_rough: float) -> StandardMaterial3D:

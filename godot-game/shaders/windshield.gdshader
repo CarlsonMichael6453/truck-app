@@ -9,6 +9,8 @@ uniform float alpha : hint_range(0.05, 0.8) = 0.30;
 uniform float fresnel_power : hint_range(0.5, 6.0) = 2.4;
 uniform float edge : hint_range(0.0, 1.0) = 0.62;
 uniform float cap : hint_range(0.05, 0.7) = 0.40;
+uniform float crack : hint_range(0.0, 1.0) = 0.0;
+uniform vec2 crack_at = vec2(0.42, 0.48);
 
 void fragment() {
 	float facing = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
@@ -17,6 +19,17 @@ void fragment() {
 	vec3 sheen = vec3(0.30, 0.36, 0.40);
 	vec3 color = mix(body, sheen, fresnel * edge);
 	color = min(color, vec3(cap));
+	vec2 uv = UV;
+	if (uv.x + uv.y < 0.001) {
+		uv = FRAGCOORD.xy / vec2(1280.0, 720.0);
+	}
+	vec2 delta = uv - crack_at;
+	float ang = atan(delta.y, delta.x);
+	float rays = abs(fract(ang * 1.15) - 0.5);
+	float spoke = smoothstep(0.07, 0.0, rays);
+	float reach = smoothstep(0.85, 0.05, length(delta));
+	float line = spoke * reach * crack;
+	color = mix(color, vec3(0.02, 0.025, 0.03), line);
 	ALBEDO = color;
-	ALPHA = clamp(mix(alpha, alpha + 0.18, fresnel), 0.12, 0.58);
+	ALPHA = clamp(mix(alpha, min(alpha + 0.45, 0.86), line) + fresnel * 0.18, 0.12, 0.72);
 }

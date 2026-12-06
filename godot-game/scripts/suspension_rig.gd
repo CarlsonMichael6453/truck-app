@@ -27,6 +27,7 @@ var _tail_rest := 0.0
 var _tail_target := 0.0
 var _time := 0.0
 var _tail_open := false
+var _bottom_at := -1.0
 
 
 func setup(body: Node3D, wheels: Array, spins: Array, stats_in: Dictionary) -> void:
@@ -110,6 +111,11 @@ func step(delta: float) -> void:
 		_vel[i] += accel * delta
 		_comp[i] += _vel[i] * delta
 		_comp[i] = clampf(_comp[i], -travel, travel * 0.55)
+		if _time - _bottom_at > 0.45 and absf(_comp[i]) >= travel * 0.96 and absf(_vel[i]) > 0.45:
+			_bottom_at = _time
+			var host := get_tree().get_first_node_in_group("sfx") if get_tree() else null
+			if host and host.has_method("bottom"):
+				host.bottom(absf(_vel[i]))
 		sum += _comp[i]
 		peak_motion = maxf(peak_motion, absf(_comp[i]))
 	var average := sum / float(count)

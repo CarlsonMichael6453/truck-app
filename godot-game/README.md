@@ -46,14 +46,14 @@ godot-game/tools/render_shots.sh --xvfb
 
 Paint and finish are free. Gloss, metallic, matte, and satin are clearcoat `StandardMaterial3D`. Pearl adds a rim so it reads without a second shader. Parts use the same prices, rarities, and blurbs as the web catalog, including the four sleek rims: Aero Lattice, Vector Blade, Split Dish, and Monoblock.
 
-Meshes are copies of `src/assets/models` so an export packs them. After `blender --background --python tools/build_trucks.py`, copy the new files:
+The Godot bodies are rebuilt from `godot-game/art/blender/` (Blender 4.5 LTS). One script per truck lives in `trucks/`, and `lib_geom.py` / `lib_truck.py` are the shared mesh helpers. Panels are quad grids with a bevel or one subdivision level applied, plus weighted normals and vertex-color cavity shading so the Compatibility renderer still has contact darkening.
 
 ```bash
-cp src/assets/models/trucks/*.glb godot-game/models/trucks/
-cp src/assets/models/parts/*.glb godot-game/models/parts/
+blender --background --python godot-game/art/blender/build_fleet.py
+blender --background --python godot-game/art/blender/build_fleet.py -- ridgehaul-summit
 ```
 
-Anchors match `src/content/fit.ts`.
+That writes `godot-game/models/trucks/<id>.glb`. Swappable wheels, tires, bumpers, lights, exhaust, and spoilers stay in `godot-game/models/parts/`. Anchors are empties named `anchor_bumper_front` and the same set the bay already uses. Vehicle sounds are synthesized by `godot-game/assets/audio/synthesize.py` and credited in `assets/audio/CREDITS.md`.
 
 ## Store
 

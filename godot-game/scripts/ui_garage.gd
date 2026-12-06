@@ -126,7 +126,7 @@ func _action_row() -> Control:
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 8)
 	flow.add_theme_constant_override("v_separation", 8)
-	for pair in [["Bump", "bump"], ["Rev", "rev"], ["Articulate", "articulate"], ["Tailgate", "tailgate"], ["Photo", "photo"], ["Save build", "save"]]:
+	for pair in [["Bump", "bump"], ["Rev", "rev"], ["Articulate", "articulate"], ["Tailgate", "tailgate"], ["Bed view", "bed"], ["Reset view", "reset"], ["Crash test", "crash"], ["Repair", "repair"], ["Horn", "horn"], ["Photo", "photo"], ["Save build", "save"]]:
 		var btn := UiKit.button(str(pair[0]), "panel")
 		btn.pressed.connect(_emit_action.bind(str(pair[1])))
 		flow.add_child(btn)
