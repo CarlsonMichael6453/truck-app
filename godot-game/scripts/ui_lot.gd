@@ -83,48 +83,48 @@ func _build_controls() -> void:
 	var gas := _hold("Gas", Vector2(1, 1))
 	gas.position = Vector2(0, 0)
 	gas.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	gas.offset_left = -168
-	gas.offset_top = -168
-	gas.offset_right = -24
-	gas.offset_bottom = -88
+	gas.offset_left = -156
+	gas.offset_top = -210
+	gas.offset_right = -20
+	gas.offset_bottom = -122
 	gas.button_down.connect(func(): _throttle = 1.0)
 	gas.button_up.connect(func(): _throttle = 0.0)
 	add_child(gas)
 	var brake := _hold("Brake", Vector2(1, 1))
 	brake.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	brake.offset_left = -168
-	brake.offset_top = -80
-	brake.offset_right = -24
-	brake.offset_bottom = -16
+	brake.offset_left = -156
+	brake.offset_top = -112
+	brake.offset_right = -20
+	brake.offset_bottom = -24
 	brake.button_down.connect(func(): _throttle = -1.0)
 	brake.button_up.connect(func(): _throttle = 0.0)
 	add_child(brake)
 	var left := _hold("Left", Vector2(1, 1))
 	left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	left.offset_left = 16
-	left.offset_top = -120
-	left.offset_right = 110
+	left.offset_top = -118
+	left.offset_right = 132
 	left.offset_bottom = -24
 	left.button_down.connect(func(): _steer = -1.0)
 	left.button_up.connect(func(): _steer = 0.0)
 	add_child(left)
 	var right := _hold("Right", Vector2(1, 1))
 	right.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	right.offset_left = 118
-	right.offset_top = -120
-	right.offset_right = 212
+	right.offset_left = 140
+	right.offset_top = -118
+	right.offset_right = 256
 	right.offset_bottom = -24
 	right.button_down.connect(func(): _steer = 1.0)
 	right.button_up.connect(func(): _steer = 0.0)
 	add_child(right)
 	var row := HBoxContainer.new()
 	row.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	row.offset_left = -520
+	row.offset_left = -700
 	row.offset_top = 12
 	row.offset_right = -12
 	row.offset_bottom = 68
 	row.add_theme_constant_override("separation", 8)
-	for spec in [["Horn", "horn"], ["Lights", "flash"], ["Rev", "rev"], ["Emotes", "emote"], ["Drivers", "menu"]]:
+	for spec in [["Horn", "horn"], ["Lights", "flash"], ["Rev", "rev"], ["Emotes", "emote"], ["Names", "names"], ["Drivers", "menu"]]:
 		var btn := UiKit.button(spec[0], "ghost")
 		btn.custom_minimum_size = Vector2(88, 48)
 		var action := str(spec[1])
@@ -145,6 +145,8 @@ func _tap(action: String) -> void:
 			world.rev()
 		"emote":
 			open_wheel(not _wheel.visible)
+		"names":
+			world.toggle_names()
 		"menu":
 			open_menu(not _menu.visible)
 
@@ -276,7 +278,22 @@ func _refresh_hint(_kind: String) -> void:
 
 
 func _hold(text: String, _anchor: Vector2) -> Button:
-	var btn := UiKit.button(text, "copper")
+	var btn := Button.new()
+	btn.text = text
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.custom_minimum_size = Vector2(88, 56)
+	btn.custom_minimum_size = Vector2(112, 76)
+	btn.add_theme_font_size_override("font_size", 18)
+	btn.add_theme_color_override("font_color", Color("f3efe6"))
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(1.0, 0.54, 0.24, 0.38)
+	normal.corner_radius_top_left = 18
+	normal.corner_radius_top_right = 18
+	normal.corner_radius_bottom_left = 18
+	normal.corner_radius_bottom_right = 18
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(1.0, 0.54, 0.24, 0.62)
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", normal)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("focus", normal)
 	return btn

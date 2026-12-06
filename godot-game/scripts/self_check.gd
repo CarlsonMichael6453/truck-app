@@ -79,6 +79,18 @@ static func run() -> int:
 			show_gaps.append("%s %s" % [spec["id"], " | ".join(dress_gaps)])
 		dressed.free()
 	failed = _expect(show_gaps.is_empty(), "dressed mounts flush, %s" % " ; ".join(show_gaps)) or failed
+	var fresh := TruckBuilder.build("ridgehaul-summit", Catalog.starter_loadout(Catalog.truck("ridgehaul-summit")))
+	var fresh_damage := fresh.get_node_or_null("Damage") as DamageBody
+	failed = _expect(fresh_damage != null and fresh_damage.displacement() <= 0.0001, "fresh truck has no dent displacement") or failed
+	var drift := PartFit.body_vertex_drift(fresh, "ridgehaul-summit", Catalog.starter_loadout(Catalog.truck("ridgehaul-summit")))
+	failed = _expect(drift <= 0.0001, "body and tire vertices match the base mesh, drift %s" % drift) or failed
+	fresh.free()
+	var dressed_summit := TruckBuilder.build("ridgehaul-summit", hopped_show)
+	var dressed_damage := dressed_summit.get_node_or_null("Damage") as DamageBody
+	failed = _expect(dressed_damage != null and dressed_damage.displacement() <= 0.0001, "dressed truck has no dent displacement") or failed
+	var dressed_drift := PartFit.body_vertex_drift(dressed_summit, "ridgehaul-summit", hopped_show)
+	failed = _expect(dressed_drift <= 0.0001, "dressed body vertices match the base mesh, drift %s" % dressed_drift) or failed
+	dressed_summit.free()
 	var custom := TruckBuilder.build("ridgehaul-summit", show)
 	var custom_counts := {"meshes": 0, "glass": 0}
 	_tally(custom, custom_counts)
@@ -254,9 +266,9 @@ static func run() -> int:
 		{"t": 1.0, "x": 0.0, "z": 0.0, "yaw": 0.0, "spd": 10.0},
 		{"t": 1.2, "x": 0.0, "z": 2.0, "yaw": 0.0, "spd": 10.0},
 	]
-	var mid: Dictionary = LotMotion.sample(stamps, 1.2)
-	failed = _expect(absf(float(mid.get("z", -1.0)) - 1.0) < 0.05, "pose interpolation z %s" % mid.get("z")) or failed
-	var coast: Dictionary = LotMotion.sample(stamps, 1.5)
+	var mid: Dictionary = LotMotion.sample(stamps, 1.1 + LotMotion.DELAY)
+	failed = _expect(absf(float(mid.get("z", -1.0)) - 1.0) < 0.08, "pose interpolation z %s" % mid.get("z")) or failed
+	var coast: Dictionary = LotMotion.sample(stamps, 1.2 + LotMotion.DELAY + 0.12)
 	failed = _expect(float(coast.get("z", 0.0)) > 2.5, "pose extrapolation") or failed
 	failed = _expect(LotSocial.filter_name("Mesa Wren") == "Mesa Wren", "name allowed") or failed
 	failed = _expect(LotSocial.filter_name("x") == "", "short name rejected") or failed

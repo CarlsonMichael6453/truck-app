@@ -118,12 +118,50 @@ try {
 
   send(a, topic, "phx_leave", {}, ref++)
   send(b, topic, "phx_leave", {}, ref++)
-  await new Promise((r) => setTimeout(r, 400))
+  await new Promise((r) => setTimeout(r, 300))
   a.close()
   b.close()
   clearInterval(beat)
   result.left = true
-  result.ok = result.presence && result.position && result.left
+
+  const crowdTopic = "realtime:truck-lot-qa-rate"
+  const bots = []
+  for (let i = 0; i < 6; i++)
+    bots.push(await connect(`bot${i}`))
+  const ear = await connect("ear")
+  let got = 0
+  listen(ear, (m) => {
+    if (m.event === "broadcast" && m.payload?.event === "pose")
+      got += 1
+  })
+  let refc = 1
+  bots.forEach((ws, i) => send(ws, crowdTopic, "phx_join", join(`bot-${i}`), refc++))
+  send(ear, crowdTopic, "phx_join", join("ear"), refc++)
+  await new Promise((r) => setTimeout(r, 700))
+  const started = Date.now()
+  const pump = setInterval(() => {
+    const t = Date.now()
+    bots.forEach((ws, i) => {
+      send(ws, crowdTopic, "broadcast", {
+        type: "broadcast",
+        event: "pose",
+        payload: { id: `bot-${i}`, x: Math.sin(t / 400 + i) * 3, z: i * 1.5, yaw: 0.2, spd: 4.2, t: t / 1000 },
+      }, refc++)
+    })
+  }, 200)
+  await new Promise((r) => setTimeout(r, 2400))
+  clearInterval(pump)
+  await new Promise((r) => setTimeout(r, 400))
+  const seconds = (Date.now() - started) / 1000
+  result.bots = bots.length
+  result.pose_messages = got
+  result.seconds = Number(seconds.toFixed(2))
+  result.msg_per_sec = Number((got / seconds).toFixed(2))
+  result.rate_ok = result.msg_per_sec < 40 && result.msg_per_sec > 10
+  bots.forEach((ws) => ws.close())
+  ear.close()
+  result.notes.push(`${bots.length} bots at 5 Hz measured ${result.msg_per_sec} msg/s`)
+  result.ok = result.presence && result.position && result.left && result.rate_ok
 } catch (err) {
   result.errors.push(String(err && err.stack ? err.message : err))
   result.ok = false

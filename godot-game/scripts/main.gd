@@ -649,6 +649,12 @@ func _maybe_tip(id: String, text: String) -> void:
 		return
 	Game.mark_tip(id)
 	_tip_label.text = text
+	var compact := id == "lot"
+	_tip.offset_left = -168 if compact else -240
+	_tip.offset_right = 168 if compact else 240
+	_tip.offset_top = 58 if compact else 86
+	_tip.offset_bottom = 148 if compact else 190
+	_tip_label.add_theme_font_size_override("font_size", 13 if compact else 16)
 	_tip.visible = true
 
 
@@ -1205,17 +1211,17 @@ func _capture_parts(dir: String) -> void:
 		await _shot(dir.path_join("part-%s-%s-front.png" % [label, id]), Vector2i(1280, 720), func():
 			_phase = "lobby"
 			_show_tab("garage")
-			_garage.pose(0.22, 0.08, 4.15, 0.0)
+			_garage.pose(0.68, 0.3, 9.4, 0.0)
 		)
 		await _shot(dir.path_join("part-%s-%s-side.png" % [label, id]), Vector2i(1280, 720), func():
 			_show_tab("garage")
-			_garage.pose(1.35, 0.18, 4.4, 0.0)
+			_garage.pose(1.25, 0.26, 10.2, 0.0)
 		)
 	for id in ["ridgehaul-summit", "ashfall-cairn", "pebble-wren"]:
 		_dress(id)
 		await _shot(dir.path_join("part-%s-%s-dressed.png" % [label, id]), Vector2i(1280, 720), func():
 			_show_tab("garage")
-			_garage.pose(0.35, 0.12, 4.6, 0.0)
+			_garage.pose(0.58, 0.28, 9.6, 0.0)
 		)
 	print("captured parts ", label)
 
@@ -1227,17 +1233,11 @@ func _capture_lot(dir: String) -> void:
 		_phase = "lobby"
 		_show_tab("lot")
 		_lot.seed_showcase()
-		var show_a := _lot._remotes["show-a"]["truck"] as Node3D
-		var show_b := _lot._remotes["show-b"]["truck"] as Node3D
-		show_a.position = Vector3(-3.1, 0.02, 0.2)
-		show_a.rotation.y = 0.45
-		show_b.position = Vector3(2.7, 0.02, -0.3)
-		show_b.rotation.y = -0.35
-		_lot._rig.position = Vector3(0.1, 0.02, 3.5)
-		_lot._yaw = 0.2
+		_lot._rig.position = Vector3(0.2, 0.02, 6.4)
+		_lot._yaw = 0.15
 		_lot.hold_camera = true
-		_lot._camera.position = Vector3(0.2, 3.0, 9.4)
-		_lot._camera.look_at(Vector3(0.0, 1.05, 0.6), Vector3.UP)
+		_lot._camera.position = Vector3(0.6, 3.6, 12.8)
+		_lot._camera.look_at(Vector3(0.4, 1.1, 0.2), Vector3.UP)
 	)
 	await _shot(dir.path_join("lot-emotes.png"), Vector2i(1280, 720), func():
 		_show_tab("lot")

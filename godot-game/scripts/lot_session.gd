@@ -11,9 +11,9 @@ signal peer_build(id: String, blob: String, who: String)
 signal peer_event(id: String, event_name: String, data: Dictionary)
 signal peer_left(id: String)
 
-const ROOM_CAP := 24
-const SEND_DT := 0.1
-const MAX_ROOM := 8
+const ROOM_CAP := 16
+const ROOM_BUDGET := 30.0
+const MAX_ROOM := 6
 
 var player_id := ""
 var room := 0
@@ -31,6 +31,8 @@ var _suspended := false
 var _build := ""
 var _name := ""
 var _probing := false
+var _motion := 0.0
+var _keepalive := 0.0
 
 
 func start(who: String, build_blob: String) -> void:
@@ -71,15 +73,26 @@ func set_driver(who: String) -> void:
 
 
 func send_pose(pose: Dictionary) -> void:
+	var speed := absf(float(pose.get("spd", 0.0)))
+	_motion = speed
 	if not _joined or _suspended:
+		return
+	if speed < 0.2:
 		return
 	_send_wait -= get_process_delta_time()
 	if _send_wait > 0.0:
 		return
-	_send_wait = SEND_DT
+	_send_wait = _interval(speed)
 	var packet := pose.duplicate()
 	packet["id"] = player_id
 	_client.broadcast(_topic, "pose", packet)
+
+
+func _interval(speed: float) -> float:
+	var drivers := maxi(1, peers.size() + 1)
+	var share := ROOM_BUDGET / float(drivers)
+	var want := 5.0 if speed >= 1.2 else 1.0
+	return 1.0 / maxf(minf(want, share), 0.2)
 
 
 func send_event(event_name: String, data: Dictionary) -> void:
@@ -109,6 +122,11 @@ func _ensure_client() -> void:
 
 
 func _process(delta: float) -> void:
+	if _joined and _motion < 0.2 and not _suspended:
+		_keepalive -= delta
+		if _keepalive <= 0.0:
+			_keepalive = 2.0
+			_track()
 	if not _want or connected or _client == null:
 		return
 	if _client._sock != null:
@@ -172,6 +190,7 @@ func _on_message(message: Dictionary) -> void:
 			_joined = true
 			_track()
 		elif status != "ok" and _want:
+			status_changed.emit("Lot busy, try another room")
 			_advance_room()
 		return
 	if event == "presence_state":
@@ -232,7 +251,7 @@ func _advance_room() -> void:
 	room += 1
 	if room > MAX_ROOM:
 		connected = false
-		status_changed.emit("Lot unavailable")
+		status_changed.emit("Lot busy, try another room")
 		return
 	_join_current()
 

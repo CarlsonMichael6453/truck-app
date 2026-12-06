@@ -125,6 +125,28 @@ func max_travel() -> float:
 	return MAX_TRAVEL
 
 
+func displacement() -> float:
+	var worst := 0.0
+	for panel in _panels:
+		var surfaces: Array = panel["surfaces"]
+		var original: Array = panel["original"]
+		for surface in mini(surfaces.size(), original.size()):
+			var live: Array = surfaces[surface]
+			var base: Array = original[surface]
+			if live.size() <= Mesh.ARRAY_VERTEX or base.size() <= Mesh.ARRAY_VERTEX:
+				continue
+			var left: PackedVector3Array = live[Mesh.ARRAY_VERTEX]
+			var right: PackedVector3Array = base[Mesh.ARRAY_VERTEX]
+			if left.size() != right.size():
+				return 1.0
+			var index := 0
+			var step := 1 if left.size() < 600 else 4
+			while index < left.size():
+				worst = maxf(worst, left[index].distance_to(right[index]))
+				index += step
+	return worst
+
+
 static func falloff(dist: float, radius: float) -> float:
 	if dist >= radius or radius <= 0.0:
 		return 0.0

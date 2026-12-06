@@ -34,7 +34,6 @@ static func seat(truck: Node3D) -> void:
 	_seat_lights(truck, fascia, valence, roof, cab)
 	_seat_exhaust(truck, chassis, bed, cab, fenders)
 	_seat_spoiler(truck, tail, bed)
-	_seat_wheels(truck, fenders)
 
 
 static func audit(truck: Node3D) -> Array:
@@ -143,7 +142,6 @@ static func _seat_mirrors(nodes: Array, skin_verts: PackedVector3Array) -> void:
 		if gap > 0.012:
 			var right := low.ends_with("r")
 			mirror.position.x += (-gap + EMBED) if right else (gap - EMBED)
-		_hug_side(mirror, skin_verts)
 
 
 static func _seat_snorkel(nodes: Array, skin_verts: PackedVector3Array) -> void:
@@ -155,7 +153,6 @@ static func _seat_snorkel(nodes: Array, skin_verts: PackedVector3Array) -> void:
 	if gap > 0.012:
 		var right := _aabb_of(mesh).get_center().x > 0.0
 		mesh.position.x += (-gap + EMBED) if right else (gap - EMBED)
-	_hug_side(mesh, skin_verts)
 
 
 static func _seat_fuel(nodes: Array, fenders: Array, cab: Array) -> void:
@@ -370,88 +367,74 @@ static func _rear_axle(truck: Node3D) -> float:
 	return z
 
 
-static func _hug_side(node: Node, body: PackedVector3Array) -> void:
-	if body.is_empty():
-		return
-	if not (node is MeshInstance3D):
-		for child in node.get_children():
-			_hug_side(child, body)
-		return
-	var mesh_node := node as MeshInstance3D
-	if mesh_node.mesh == null:
-		return
-	var source := mesh_node.mesh
-	var xf := _xform(mesh_node)
-	var inv := xf.affine_inverse()
-	var built := ArrayMesh.new()
-	for surface in source.get_surface_count():
-		var arrays: Array = source.surface_get_arrays(surface)
-		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		if verts.is_empty():
-			built.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-			built.surface_set_material(surface, source.surface_get_material(surface))
+static func body_vertex_drift(truck: Node, truck_id: String, loadout: Dictionary) -> float:
+	## Local vertex positions of body panels and tires versus the untouched GLB.
+	var worst := 0.0
+	var packed := load("res://models/trucks/%s.glb" % truck_id) as PackedScene
+	if packed == null:
+		return 1.0
+	var raw := packed.instantiate()
+	worst = maxf(worst, _named_drift(truck, raw, true))
+	raw.free()
+	for slot in ["tire", "wheel"]:
+		var part_id := str(loadout.get(slot, ""))
+		if part_id == "":
 			continue
-		var world := PackedVector3Array()
-		world.resize(verts.size())
-		var y0 := 1e9
-		var y1 := -1e9
-		for i in verts.size():
-			var point: Vector3 = xf * verts[i]
-			world[i] = point
-			y0 = minf(y0, point.y)
-			y1 = maxf(y1, point.y)
-		var bands := 8
-		var deltas: Array[float] = []
-		var right := false
-		for point in world:
-			if point.x > 0.05:
-				right = true
-				break
-		for band in bands:
-			var lo := y0 + (y1 - y0) * float(band) / float(bands)
-			var hi := y0 + (y1 - y0) * float(band + 1) / float(bands)
-			var inner := 1e9 if right else -1e9
-			var mid_z := 0.0
-			var count := 0
-			for point in world:
-				if point.y < lo or point.y > hi + 0.0001:
-					continue
-				count += 1
-				mid_z += point.z
-				inner = minf(inner, point.x) if right else maxf(inner, point.x)
-			if count == 0 or y1 <= y0:
-				deltas.append(0.0)
-				continue
-			var skin := _skin_x(body, (lo + hi) * 0.5, mid_z / float(count), right)
-			if skin > 500.0:
-				deltas.append(0.0)
-				continue
-			var target := skin - 0.006 if right else skin + 0.006
-			deltas.append(clampf(target - inner, -0.2, 0.2))
-		var local := PackedVector3Array()
-		local.resize(verts.size())
-		for i in world.size():
-			var point: Vector3 = world[i]
-			var band := 0
-			if y1 > y0:
-				band = clampi(int((point.y - y0) / (y1 - y0) * float(bands)), 0, bands - 1)
-			point.x += deltas[band]
-			local[i] = inv * point
-		arrays[Mesh.ARRAY_VERTEX] = local
-		built.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		built.surface_set_material(built.get_surface_count() - 1, source.surface_get_material(surface))
-	mesh_node.mesh = built
+		var part_scene := load("res://models/parts/%s.glb" % part_id) as PackedScene
+		if part_scene == null:
+			continue
+		var part := part_scene.instantiate()
+		for wheel in _wheel_nodes(truck):
+			worst = maxf(worst, _named_drift(wheel, part, false))
+		part.free()
+	return worst
 
 
-static func _skin_x(body: PackedVector3Array, y: float, z: float, right: bool) -> float:
-	var best := -1e9 if right else 1e9
-	var found := false
-	for point in body:
-		if absf(point.y - y) > 0.14 or absf(point.z - z) > 0.16:
+static func _named_drift(built: Node, raw: Node, body_only: bool) -> float:
+	var source := {}
+	for node in _all(raw):
+		if node is MeshInstance3D:
+			source[str(node.name)] = node
+	var worst := 0.0
+	for node in _all(built):
+		if not (node is MeshInstance3D):
 			continue
-		found = true
-		best = maxf(best, point.x) if right else minf(best, point.x)
-	return best if found else 999.0
+		if body_only and not _protected_body(str(node.name)):
+			continue
+		if not source.has(str(node.name)):
+			continue
+		worst = maxf(worst, _mesh_delta(node as MeshInstance3D, source[str(node.name)] as MeshInstance3D))
+	return worst
+
+
+static func _protected_body(name: String) -> bool:
+	var low := name.to_lower()
+	if "handle" in low or "mirror" in low or "lod" in low:
+		return false
+	for key in ["fender", "hood", "cabl", "cabr", "cabroof", "door", "bed", "fascia", "grille", "tailgate", "pontoon", "bumpervalence", "glass", "chassis"]:
+		if key in low:
+			return true
+	return false
+
+
+static func _mesh_delta(built: MeshInstance3D, raw: MeshInstance3D) -> float:
+	if built.mesh == null or raw.mesh == null:
+		return 0.0
+	var count := mini(built.mesh.get_surface_count(), raw.mesh.get_surface_count())
+	if built.mesh.get_surface_count() != raw.mesh.get_surface_count():
+		return 1.0
+	var worst := 0.0
+	for surface in count:
+		var left: PackedVector3Array = built.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		var right: PackedVector3Array = raw.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		if left.size() != right.size():
+			return 1.0
+		var step := 1 if left.size() < 800 else 3
+		var index := 0
+		while index < left.size():
+			worst = maxf(worst, left[index].distance_to(right[index]))
+			index += step
+	return worst
 
 
 static func _world_verts(nodes: Array) -> PackedVector3Array:
