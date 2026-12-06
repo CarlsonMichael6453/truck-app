@@ -1,6 +1,11 @@
 class_name SelfCheck
 extends RefCounted
 
+const PartFit := preload("res://scripts/part_fit.gd")
+const LotBuild := preload("res://scripts/lot_build.gd")
+const LotMotion := preload("res://scripts/lot_motion.gd")
+const LotSocial := preload("res://scripts/lot_social.gd")
+
 ## Headless checks for the catalog, the truck assembler, the trail, and the test register.
 
 
@@ -39,6 +44,8 @@ static func run() -> int:
 		failed = _expect("bedfloor" in joined, "%s hollow bed floor" % spec["id"]) or failed
 		failed = _expect("tailgate" in joined, "%s tailgate" % spec["id"]) or failed
 		failed = _expect(wheels == expected_wheels, "%s wheels %d" % [spec["id"], wheels]) or failed
+		var gaps: Array = PartFit.audit(truck)
+		failed = _expect(gaps.is_empty(), "%s mounts flush, %s" % [spec["id"], " | ".join(gaps)]) or failed
 		if truck is SuspensionRig:
 			var rig := truck as SuspensionRig
 			var before := absf(rig.compression())
@@ -61,6 +68,29 @@ static func run() -> int:
 		"paint": "sea", "finish": "metallic", "wheel": "wh-blade", "tire": "ti-mud", "lift": "lf-4",
 		"bumper": "bp-pre", "light": "lt-dual", "exhaust": "ex-stack", "spoiler": "sp-wing", "wrap": "wr-circuit",
 	}
+	var hopped_show := show.duplicate()
+	hopped_show["lift"] = "lf-6"
+	hopped_show["tire"] = "ti-paddle"
+	var show_gaps := PackedStringArray()
+	for spec in Catalog.TRUCKS:
+		var dressed := TruckBuilder.build(str(spec["id"]), hopped_show)
+		var dress_gaps: Array = PartFit.audit(dressed)
+		if not dress_gaps.is_empty():
+			show_gaps.append("%s %s" % [spec["id"], " | ".join(dress_gaps)])
+		dressed.free()
+	failed = _expect(show_gaps.is_empty(), "dressed mounts flush, %s" % " ; ".join(show_gaps)) or failed
+	var fresh := TruckBuilder.build("ridgehaul-summit", Catalog.starter_loadout(Catalog.truck("ridgehaul-summit")))
+	var fresh_damage := fresh.get_node_or_null("Damage") as DamageBody
+	failed = _expect(fresh_damage != null and fresh_damage.displacement() <= 0.0001, "fresh truck has no dent displacement") or failed
+	var drift := PartFit.body_vertex_drift(fresh, "ridgehaul-summit", Catalog.starter_loadout(Catalog.truck("ridgehaul-summit")))
+	failed = _expect(drift <= 0.0001, "body and tire vertices match the base mesh, drift %s" % drift) or failed
+	fresh.free()
+	var dressed_summit := TruckBuilder.build("ridgehaul-summit", hopped_show)
+	var dressed_damage := dressed_summit.get_node_or_null("Damage") as DamageBody
+	failed = _expect(dressed_damage != null and dressed_damage.displacement() <= 0.0001, "dressed truck has no dent displacement") or failed
+	var dressed_drift := PartFit.body_vertex_drift(dressed_summit, "ridgehaul-summit", hopped_show)
+	failed = _expect(dressed_drift <= 0.0001, "dressed body vertices match the base mesh, drift %s" % dressed_drift) or failed
+	dressed_summit.free()
 	var custom := TruckBuilder.build("ridgehaul-summit", show)
 	var custom_counts := {"meshes": 0, "glass": 0}
 	_tally(custom, custom_counts)
@@ -221,6 +251,32 @@ static func run() -> int:
 	failed = _expect(str(Game.stats.get("challenge_day", "")) == "" or Catalog.challenge_for(Game.today()).get("need") != "paint" or str(Game.stats.get("challenge_day", "")) == Game.today(), "paint challenge hook") or failed
 	var forced := Catalog.challenge_for(today)
 	failed = _expect(not forced.is_empty(), "challenge for a date") or failed
+	var sample := Catalog.starter_loadout(Catalog.truck("kestrel-talon"))
+	sample["paint"] = "violet"
+	sample["wheel"] = "wh-blade"
+	sample["livery"] = {"layers": [LiveryCatalog.make_layer("lv-st-dual"), LiveryCatalog.make_layer("lv-dc-koi-word")]}
+	var blob := LotBuild.encode("kestrel-talon", sample)
+	failed = _expect("coins" not in blob and "cores" not in blob, "lot blob skips coins") or failed
+	var back: Dictionary = LotBuild.decode(blob)
+	failed = _expect(str(back["truck_id"]) == "kestrel-talon", "lot truck id") or failed
+	failed = _expect(str(back["loadout"]["wheel"]) == "wh-blade", "lot wheels") or failed
+	failed = _expect(back["loadout"]["livery"]["layers"].size() == 2, "lot livery layers") or failed
+	failed = _expect(str(LotBuild.decode("{\"t\":\"nope-truck\"}")["truck_id"]) == "ridgehaul-summit", "unknown truck falls back") or failed
+	var stamps: Array = [
+		{"t": 1.0, "x": 0.0, "z": 0.0, "yaw": 0.0, "spd": 10.0},
+		{"t": 1.2, "x": 0.0, "z": 2.0, "yaw": 0.0, "spd": 10.0},
+	]
+	var mid: Dictionary = LotMotion.sample(stamps, 1.1 + LotMotion.DELAY)
+	failed = _expect(absf(float(mid.get("z", -1.0)) - 1.0) < 0.08, "pose interpolation z %s" % mid.get("z")) or failed
+	var coast: Dictionary = LotMotion.sample(stamps, 1.2 + LotMotion.DELAY + 0.12)
+	failed = _expect(float(coast.get("z", 0.0)) > 2.5, "pose extrapolation") or failed
+	failed = _expect(LotSocial.filter_name("Mesa Wren") == "Mesa Wren", "name allowed") or failed
+	failed = _expect(LotSocial.filter_name("x") == "", "short name rejected") or failed
+	failed = _expect(LotSocial.filter_name("shithead") == "", "name filtered") or failed
+	var cfg_text := FileAccess.get_file_as_string("res://config/realtime.json")
+	var cfg: Variant = JSON.parse_string(cfg_text)
+	var cfg_ok := cfg is Dictionary and str(cfg.get("url", "")).begins_with("https://saxnfrqinxsoaoljfxsq") and str(cfg.get("publishable_key", "")).begins_with("sb_publishable_")
+	failed = _expect(cfg_ok, "realtime config") or failed
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	Game._apply_dict(backup)
 	Game.autosave = true

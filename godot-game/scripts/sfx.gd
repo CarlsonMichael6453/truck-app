@@ -115,11 +115,31 @@ func impact(kind: String, at: Vector3, speed: float, host: Node) -> void:
 
 
 func horn() -> void:
+	horn_for("")
+
+
+func horn_for(truck_id: String) -> void:
+	var pitches := {
+		"ridgehaul-summit": 1.0,
+		"veldt-meridian": 0.84,
+		"northline-harbor": 1.12,
+		"kestrel-talon": 1.28,
+		"fieldstone-quarry": 0.78,
+		"halcyon-broadside": 0.92,
+		"pebble-wren": 1.36,
+		"ashfall-cairn": 0.74,
+		"vesper-lowline": 1.22,
+		"haulwright-twinline": 0.68,
+		"marigold-sundial": 0.96,
+		"keel-deckhand": 0.88,
+		"hexline-sextant": 0.62,
+	}
 	var clip := _load_wav("horn", false)
+	var pitch := float(pitches.get(truck_id, 1.0))
 	if clip:
-		play_stream(clip, randf_range(0.97, 1.03))
+		play_stream(clip, pitch)
 	else:
-		play("rev", 1.4)
+		play("rev", pitch)
 
 
 func bottom(force: float) -> void:
