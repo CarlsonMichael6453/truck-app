@@ -3,10 +3,9 @@
     blender --background --python godot-game/art/blender/heroes/build_heroes.py
     blender --background --python godot-game/art/blender/heroes/build_heroes.py -- ridgehaul-crest
 
-Ridgehaul Crest is the long-hood half-ton beside the generated Summit.
-Fieldstone Ledger is the square-body stepside beside the generated Quarry.
-Both keep the original wheelbase, track, and overhangs so the bolt-ons land
-on the same sockets.
+Ridgehaul Crest follows a modern full-size crew-cab half-ton. Fieldstone
+Ledger follows a 1973–87 square-body stepside. Dimensions are the class
+targets in art/REFERENCES.md. Grilles, lamps, and badges are original.
 """
 
 from __future__ import annotations
@@ -56,42 +55,42 @@ OUT = REPO / "godot-game" / "models" / "trucks"
 CREST = {
     "id": "ridgehaul-crest",
     "family": "modern",
-    "wheelbase": 3.4,
-    "track": 1.56,
-    "front_over": 0.78,
-    "rear_over": 0.78,
-    "width": 1.86,
-    "clearance": 0.26,
-    "belt": 0.96,
-    "roof": 1.58,
-    "cab_front": 1.18,
-    "cab_rear": -0.42,
+    "wheelbase": 3.69,
+    "track": 1.70,
+    "front_over": 0.96,
+    "rear_over": 1.20,
+    "width": 2.02,
+    "clearance": 0.23,
+    "belt": 1.08,
+    "roof": 1.86,
+    "cab_front": 1.28,
+    "cab_rear": -1.10,
     "nose_scale": 0.98,
-    "flare": 0.075,
-    "crown": 0.036,
-    "bulge": 0.032,
-    "rake": 0.46,
+    "flare": 0.08,
+    "crown": 0.055,
+    "bulge": 0.028,
+    "rake": 0.52,
     "bed": "styleside",
 }
 
 LEDGER = {
     "id": "fieldstone-ledger",
     "family": "square",
-    "wheelbase": 2.92,
-    "track": 1.48,
-    "front_over": 0.62,
-    "rear_over": 0.88,
-    "width": 1.78,
-    "clearance": 0.24,
-    "belt": 1.0,
-    "roof": 1.56,
-    "cab_front": 0.7,
-    "cab_rear": -0.55,
+    "wheelbase": 2.98,
+    "track": 1.62,
+    "front_over": 0.74,
+    "rear_over": 1.05,
+    "width": 1.98,
+    "clearance": 0.22,
+    "belt": 1.10,
+    "roof": 1.74,
+    "cab_front": 1.12,
+    "cab_rear": -0.62,
     "nose_scale": 0.99,
-    "flare": 0.04,
-    "crown": 0.012,
-    "bulge": 0.006,
-    "rake": 0.14,
+    "flare": 0.035,
+    "crown": 0.016,
+    "bulge": 0.004,
+    "rake": 0.12,
     "bed": "stepside",
 }
 
@@ -117,7 +116,7 @@ def _style(spec: dict) -> dict:
 def build_sides(spec: dict, mats: dict, bounds) -> list:
     z0 = spec["tail"] + 0.04
     z1 = spec["nose"] - 0.015
-    zs = insert_seams(sample_zs(spec, z0, z1, 0.092 if spec["family"] == "modern" else 0.086), spec["door_seams"])
+    zs = insert_seams(sample_zs(spec, z0, z1, 0.105 if spec["family"] == "modern" else 0.098), spec["door_seams"])
     rows = [side_column(spec, z) for z in zs]
     door_channel(rows, zs, spec)
     # Crease the lip outer row (index 3) and the character row (index 6).
