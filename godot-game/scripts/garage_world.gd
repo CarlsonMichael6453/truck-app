@@ -431,7 +431,7 @@ func _build_room() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	# Compatibility is LDR and has no glow or clearcoat. Lift the studio so the
 	# paint still has a highlight and chrome has something to reflect.
-	env.tonemap_exposure = 1.05 if compat else 1.0
+	env.tonemap_exposure = 0.92 if compat else 0.86
 	env.ambient_light_energy = 0.72 if compat else 0.62
 	env.background_energy_multiplier = 0.85 if compat else 0.7
 	env.glow_enabled = not compat
@@ -479,7 +479,7 @@ func _build_room() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(48, 48)
 	floor.mesh = plane
-	floor.material_override = MaterialsLib.concrete(concrete, 0.32, 0.14, Color(0.84, 0.85, 0.88))
+	floor.material_override = MaterialsLib.concrete(concrete, 0.72, 0.02, Color(0.34, 0.35, 0.37))
 	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(floor)
 
@@ -494,7 +494,7 @@ func _build_room() -> void:
 	cyl.radial_segments = 64
 	disc.mesh = cyl
 	disc.position.y = 0.02
-	var disc_mat := MaterialsLib.concrete(null, 0.28, 0.35, Color(0.55, 0.57, 0.6))
+	var disc_mat := MaterialsLib.concrete(null, 0.62, 0.08, Color(0.26, 0.27, 0.29))
 	disc.material_override = disc_mat
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_table.add_child(disc)
@@ -510,9 +510,7 @@ func _build_room() -> void:
 	ring_mat.albedo_color = Color.html("#8a4a28")
 	ring_mat.metallic = 0.85
 	ring_mat.roughness = 0.32
-	ring_mat.emission_enabled = true
-	ring_mat.emission = Color.html("#ff8a3d")
-	ring_mat.emission_energy_multiplier = 0.18
+	ring_mat.emission_enabled = false
 	ring.material_override = ring_mat
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_table.add_child(ring)

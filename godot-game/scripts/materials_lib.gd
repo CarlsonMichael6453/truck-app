@@ -26,8 +26,9 @@ static func chrome() -> ShaderMaterial:
 
 
 static func rim(color: Color, metal: float, rough: float) -> StandardMaterial3D:
-	var coat := 0.4 if metal > 0.8 else 0.1
-	var mat := _pbr(color, metal, rough, coat, 0.12)
+	var coat := 0.25 if metal > 0.8 else 0.08
+	# A floor on the roughness so a polished rim reflects the bay instead of a hot spot.
+	var mat := _pbr(color, minf(metal, 0.92), maxf(rough, 0.22), coat, 0.2)
 	mat.resource_name = "Rim"
 	return mat
 
