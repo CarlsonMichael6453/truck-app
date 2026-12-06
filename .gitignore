@@ -11,6 +11,10 @@ node_modules
 dist
 dist-ssr
 tools/previews
+godot-game/art/blender/previews
+godot-game/art/blender/__pycache__
+**/__pycache__/
+godot-game/.godot
 *.local
 .env
 .env.*

@@ -1,4 +1,5 @@
 .godot/
+art/blender/previews/
 build/
 export/
 *.translation

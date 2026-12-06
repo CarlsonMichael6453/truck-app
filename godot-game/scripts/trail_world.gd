@@ -192,6 +192,7 @@ func _process(delta: float) -> void:
 			bumped.emit(str(event))
 			if event == "hit" or event == "crash":
 				_shake = 0.45 if event == "hit" else 0.8
+				_dent(9.0 if event == "hit" else 16.0)
 		_place(run.z, run.lane_pos)
 		_spin(delta)
 		_pose_truck(delta, run.lane_pos)
@@ -265,6 +266,23 @@ func _pose_truck(delta: float, lane_pos: float) -> void:
 		_truck.visible = int(run.invuln * 14.0) % 2 == 0
 	else:
 		_truck.visible = true
+
+
+func _dent(speed: float) -> void:
+	if _truck == null:
+		return
+	var damage := _truck.get_node_or_null("Damage") as DamageBody
+	if damage == null:
+		return
+	var side := 1.0 if randf() > 0.5 else -1.0
+	var local := Vector3(side * 0.72, 0.72, 1.15 if speed > 12.0 else 0.35)
+	var into := Vector3(-side * 0.8, 0.12, -0.35).normalized()
+	var point := _truck.global_transform * local
+	damage.impact(point, _truck.global_transform.basis * into, speed, true)
+	Game.record_impact(local, into, speed)
+	var host := get_tree().get_first_node_in_group("sfx") if get_tree() else null
+	if host and host.has_method("impact"):
+		host.impact("crunch" if speed > 12.0 else "metal", point, speed, self)
 
 
 func _dust_follow(on: bool) -> void:

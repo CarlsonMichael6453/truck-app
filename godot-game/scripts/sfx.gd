@@ -11,6 +11,7 @@ var _players: Array[AudioStreamPlayer] = []
 var _next := 0
 var _streams := {}
 var _engine: AudioStreamPlayer
+var _engine_high: AudioStreamPlayer
 var _engine_on := false
 
 
@@ -20,6 +21,7 @@ var _ui_names := ["tap", "purchase", "equip", "tick"]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group("sfx")
 	_ensure_buses()
 	_streams["coin"] = _tone([1318.5, 1760.0], 0.11, 0.32, "square")
 	_streams["hit"] = _thud()
@@ -40,10 +42,18 @@ func _ready() -> void:
 		add_child(player)
 		_players.append(player)
 	_engine = AudioStreamPlayer.new()
-	_engine.stream = _engine_loop()
+	var idle := _load_wav("engine_idle", true)
+	_engine.stream = idle if idle else _engine_loop()
 	_engine.volume_db = -12.0
 	_engine.bus = _bus("SFX")
 	add_child(_engine)
+	var high := _load_wav("engine_high", true)
+	if high:
+		_engine_high = AudioStreamPlayer.new()
+		_engine_high.stream = high
+		_engine_high.volume_db = -28.0
+		_engine_high.bus = _bus("SFX")
+		add_child(_engine_high)
 	_ambience = AudioStreamPlayer.new()
 	_ambience.stream = _room_loop()
 	_ambience.volume_db = -18.0
@@ -87,8 +97,99 @@ func _on_click(kind: String) -> void:
 	play(kind if _streams.has(kind) else "tap")
 
 
+func impact(kind: String, at: Vector3, speed: float, host: Node) -> void:
+	var bank := "metal_light"
+	if kind == "crunch" or speed > 13.0:
+		bank = "crunch" if speed > 11.0 else "metal_heavy"
+	elif kind == "glass":
+		bank = "glass"
+	elif kind == "scrape":
+		bank = "scrape"
+	elif speed > 8.0:
+		bank = "metal_mid"
+	var clip := _variant(bank)
+	if clip == null:
+		play("crash", clampf(0.7 + speed / 40.0, 0.6, 1.3))
+		return
+	_play_3d(clip, at, host, randf_range(0.92, 1.08), clampf(-6.0 + speed * 0.15, -8.0, -1.0))
+
+
+func horn() -> void:
+	var clip := _load_wav("horn", false)
+	if clip:
+		play_stream(clip, randf_range(0.97, 1.03))
+	else:
+		play("rev", 1.4)
+
+
+func bottom(force: float) -> void:
+	var clip := _variant("thud")
+	if clip == null:
+		play("hit", 0.8)
+		return
+	play_stream(clip, randf_range(0.9, 1.08))
+
+
+func play_stream(stream: AudioStream, pitch: float) -> void:
+	if not Game.sound or stream == null:
+		return
+	var player := _players[_next]
+	_next = (_next + 1) % _players.size()
+	player.bus = _bus("SFX")
+	player.stream = stream
+	player.pitch_scale = pitch
+	player.play()
+
+
+func _variant(bank: String) -> AudioStream:
+	var options: Array[String] = []
+	for suffix in ["a", "b", "c"]:
+		var path := "res://assets/audio/%s_%s.wav" % [bank, suffix]
+		if ResourceLoader.exists(path):
+			options.append(path)
+	var bare := "res://assets/audio/%s.wav" % bank
+	if options.is_empty() and ResourceLoader.exists(bare):
+		options.append(bare)
+	if options.is_empty():
+		return null
+	return _load_wav(options[randi() % options.size()].get_file().get_basename(), false)
+
+
+func _load_wav(name: String, loop: bool) -> AudioStream:
+	var path := "res://assets/audio/%s.wav" % name
+	if not ResourceLoader.exists(path):
+		return null
+	var stream := load(path)
+	if stream is AudioStreamWAV and loop:
+		var copy := (stream as AudioStreamWAV).duplicate() as AudioStreamWAV
+		copy.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		return copy
+	return stream
+
+
+func _play_3d(stream: AudioStream, at: Vector3, host: Node, pitch: float, volume_db: float) -> void:
+	if not Game.sound or stream == null or host == null:
+		return
+	var player := AudioStreamPlayer3D.new()
+	player.bus = _bus("SFX")
+	player.stream = stream
+	player.pitch_scale = pitch
+	player.volume_db = volume_db
+	player.max_distance = 28.0
+	player.unit_size = 2.4
+	host.add_child(player)
+	player.global_position = at
+	player.finished.connect(player.queue_free)
+	player.play()
+
+
 func play(name: String, pitch: float = 1.0) -> void:
-	if not Game.sound or not _streams.has(name):
+	if not Game.sound:
+		return
+	if not _streams.has(name):
+		var clip := _load_wav(name, false)
+		if clip:
+			play_stream(clip, pitch * randf_range(0.96, 1.05))
 		return
 	var player := _players[_next]
 	_next = (_next + 1) % _players.size()
@@ -104,11 +205,18 @@ func engine(on: bool, speed01: float = 0.5) -> void:
 	if not on or not Game.sound:
 		if _engine.playing:
 			_engine.stop()
+		if _engine_high and _engine_high.playing:
+			_engine_high.stop()
 		return
 	if not _engine.playing:
 		_engine.play()
-	_engine.pitch_scale = lerpf(0.75, 1.65, clampf(speed01, 0.0, 1.0))
-	_engine.volume_db = lerpf(-15.0, -9.0, clampf(speed01, 0.0, 1.0))
+	_engine.pitch_scale = lerpf(0.82, 1.55, clampf(speed01, 0.0, 1.0))
+	_engine.volume_db = lerpf(-14.0, -8.0, clampf(speed01, 0.0, 1.0))
+	if _engine_high:
+		if not _engine_high.playing:
+			_engine_high.play()
+		_engine_high.pitch_scale = lerpf(0.7, 1.75, clampf(speed01, 0.0, 1.0))
+		_engine_high.volume_db = lerpf(-26.0, -7.0, clampf(speed01, 0.0, 1.0))
 
 
 func _on_game() -> void:
@@ -116,6 +224,8 @@ func _on_game() -> void:
 	if not Game.sound:
 		if _engine.playing:
 			_engine.stop()
+		if _engine_high and _engine_high.playing:
+			_engine_high.stop()
 		if _ambience and _ambience.playing:
 			_ambience.stop()
 

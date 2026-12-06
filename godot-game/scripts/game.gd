@@ -30,6 +30,8 @@ var ui_scale := 1.0
 var builds: Array = []
 var window_mode := "windowed"
 var resolution := "1600x900"
+## Cosmetic dents, per truck. Parts the player bought are not changed.
+var damage := {}
 
 
 func _ready() -> void:
@@ -402,6 +404,58 @@ func challenge_view() -> Dictionary:
 	}
 
 
+func impacts_for(id: String) -> Array:
+	var raw = damage.get(id, [])
+	return raw if raw is Array else []
+
+
+func record_impact(point: Vector3, dir: Vector3, speed: float) -> void:
+	var list: Array = impacts_for(truck_id).duplicate()
+	if list.size() >= 14:
+		list.pop_front()
+	list.append({
+		"p": [point.x, point.y, point.z],
+		"d": [dir.x, dir.y, dir.z],
+		"s": speed,
+	})
+	damage[truck_id] = list
+	if autosave:
+		save_save()
+
+
+func damage_severity(id := "") -> float:
+	var which := id if id != "" else truck_id
+	var sum := 0.0
+	for item in impacts_for(which):
+		if item is Dictionary:
+			sum += float(item.get("s", 0.0))
+	return clampf(sum / 36.0, 0.0, 1.0)
+
+
+func repair_quote() -> int:
+	var severity := damage_severity()
+	if severity <= 0.001:
+		return 0
+	if severity < 0.18:
+		return 0
+	return int(round(140.0 + severity * 760.0))
+
+
+func repair_truck() -> String:
+	if damage_severity() <= 0.001:
+		return "The panels are already straight."
+	var cost := repair_quote()
+	if cost > coins:
+		return "Not enough coins to repair the panels."
+	coins -= cost
+	damage[truck_id] = []
+	var note := "The panels are straight again."
+	if cost > 0:
+		note = "Repair was %s coins. The panels are straight again." % Catalog.commas(cost)
+	_commit([note])
+	return ""
+
+
 func toggle_sound() -> void:
 	sound = not sound
 	_commit([])
@@ -427,6 +481,7 @@ func to_dict() -> Dictionary:
 		"vol_ui": vol_ui,
 		"ui_scale": ui_scale,
 		"builds": builds.duplicate(true),
+		"damage": damage.duplicate(true),
 		"window_mode": window_mode,
 		"resolution": resolution,
 	}
@@ -486,6 +541,7 @@ func _apply_default() -> void:
 	vol_ui = 1.0
 	ui_scale = 1.0
 	builds = []
+	damage = {}
 	window_mode = "windowed"
 	resolution = "1600x900"
 
@@ -559,6 +615,20 @@ func _apply_dict(data: Dictionary) -> void:
 			})
 		if builds.size() > 6:
 			builds = builds.slice(builds.size() - 6)
+	damage = {}
+	if data.get("damage") is Dictionary:
+		for id in data["damage"].keys():
+			if Catalog.truck(str(id)).is_empty():
+				continue
+			var list: Array = []
+			var raw = data["damage"][id]
+			if raw is Array:
+				for item in raw:
+					if item is Dictionary and item.get("p") is Array and item.get("d") is Array:
+						list.append(item)
+			if list.size() > 14:
+				list = list.slice(list.size() - 14)
+			damage[str(id)] = list
 
 
 func _clean_loadout(candidate, fallback: Dictionary) -> Dictionary:

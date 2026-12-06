@@ -65,6 +65,28 @@ static func run() -> int:
 	_tally(custom, custom_counts)
 	custom.free()
 	failed = _expect(int(custom_counts["glass"]) > 0, "custom truck glass") or failed
+	var dented := TruckBuilder.build("ridgehaul-summit", Catalog.starter_loadout(Catalog.truck("ridgehaul-summit")))
+	var damage := dented.get_node_or_null("Damage") as DamageBody
+	failed = _expect(damage != null, "damage rig") or failed
+	if damage:
+		var moved := damage.impact(Vector3(0.1, 0.7, 2.2), Vector3(0, 0.1, -1), 15.0, false)
+		failed = _expect(moved > 8, "impact moves panel vertices, got %d" % moved) or failed
+		failed = _expect(is_equal_approx(DamageBody.falloff(0.0, 1.0), 1.0), "falloff at the impact") or failed
+		failed = _expect(DamageBody.falloff(2.0, 1.0) == 0.0, "falloff dies outside the radius") or failed
+		failed = _expect(DamageBody.region_scale("bumpervalence") > DamageBody.region_scale("cabroof"), "bumper crumples more than the cab") or failed
+		failed = _expect(damage.max_travel() <= 0.22, "dents stay capped") or failed
+	dented.free()
+	Game._apply_default()
+	var owned_before := Game.owned.duplicate()
+	Game.record_impact(Vector3(0.0, 0.6, 1.4), Vector3(0, 0, -1), 14.0)
+	var quote := Game.repair_quote()
+	failed = _expect(quote > 0, "a real hit quotes a repair") or failed
+	var repair_note := Game.repair_truck()
+	failed = _expect(repair_note == "", "repair goes through, %s" % repair_note) or failed
+	failed = _expect(Game.damage_severity() <= 0.001, "repair clears the dents") or failed
+	failed = _expect(Game.owned == owned_before, "repair does not take bought parts") or failed
+	for sound_name in ["metal_heavy_a", "crunch_a", "glass_a", "tire_screech_a", "engine_idle", "horn", "thud_a"]:
+		failed = _expect(ResourceLoader.exists("res://assets/audio/%s.wav" % sound_name), "sound %s" % sound_name) or failed
 	for item in Catalog.PARTS:
 		if not Catalog.mesh_part(str(item["id"])):
 			continue
@@ -174,7 +196,7 @@ static func _tally(node: Node, counts: Dictionary) -> void:
 			counts["meshes"] = int(counts["meshes"]) + 1
 			for surface in mesh.get_surface_count():
 				var mat := (node as MeshInstance3D).get_surface_override_material(surface)
-				if mat is ShaderMaterial:
+				if mat is ShaderMaterial and "glass" in str(mat.resource_name).to_lower():
 					counts["glass"] = int(counts["glass"]) + 1
 	for child in node.get_children():
 		_tally(child, counts)
