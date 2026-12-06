@@ -44,6 +44,14 @@ var _hud_flash: ColorRect
 var _pause_btn: Button
 var _pause: Control
 var _pause_sound: Button
+var _front: FrontDoor
+var _settings: SettingsSheet
+var _hint: Label
+var _tip: PanelContainer
+var _tip_label: Label
+var _photo := false
+var _photo_bar: Control
+var _articulate := false
 var _touch_start := Vector2.ZERO
 var _touch_down := false
 var _touch_swiped := false
@@ -88,7 +96,16 @@ func _process(delta: float) -> void:
 		var speed01 := 0.15 if _trail.phase == "count" else (1.0 if boost else (0.2 if mud else 0.6))
 		_sfx.engine(not _trail.paused and _trail.running() and _tab == "play", speed01)
 	else:
-		_sfx.engine(false)
+		var revving := _tab == "garage" and _garage.revving()
+		_sfx.engine(revving, 0.85 if revving else 0.0)
+		if revving:
+			pass
+		_sfx.ambience(_tab == "garage" and not _photo and (_front == null or not _front.visible))
+	if _tab == "garage" and _garage and (_front == null or not _front.visible or _front._mode == "tutorial"):
+		var look := Input.get_vector("camera_left", "camera_right", "camera_up", "camera_down")
+		var zoom := Input.get_action_strength("zoom_in") - Input.get_action_strength("zoom_out")
+		if look.length() > 0.08 or absf(zoom) > 0.05:
+			_garage.orbit_stick(look, zoom, delta)
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 2.6)
 	_hud_flash.color = Color(UiKit.DANGER, _flash * 0.45)
@@ -102,6 +119,31 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _front and _front.visible and _front._mode != "tutorial":
+		return
+	if _settings and _settings.visible:
+		return
+	if event.is_action_pressed("tab_next"):
+		_cycle_tab(1)
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("tab_prev"):
+		_cycle_tab(-1)
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("ui_cancel"):
+		if _photo:
+			_set_photo(false)
+			get_viewport().set_input_as_handled()
+			return
+		if _modal.visible:
+			_modal.visible = false
+			get_viewport().set_input_as_handled()
+			return
+	if _tab == "play" and _phase == "run" and event.is_action_pressed("pause_game"):
+		_set_paused(not _trail.paused)
+		get_viewport().set_input_as_handled()
+		return
 	if _tab == "play" and _phase == "run" and event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_A or event.keycode == KEY_LEFT:
 			_trail.nudge(-1)
@@ -126,7 +168,10 @@ func _build() -> void:
 	var brand := VBoxContainer.new()
 	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	brand.add_child(UiKit.label("TRUCK APP", 28, UiKit.CREAM, true))
-	brand.add_child(UiKit.label("OMNIPRESENT GAMES", 12, UiKit.MUTED))
+	brand.add_child(UiKit.label("KOIFLAME STUDIOS", 12, UiKit.MUTED))
+	_hint = UiKit.label("", 13, UiKit.MUTED)
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	brand.add_child(_hint)
 	_top.add_child(brand)
 	var pills := HBoxContainer.new()
 	pills.add_theme_constant_override("separation", 8)
@@ -135,6 +180,9 @@ func _build() -> void:
 	pills.add_child(_pill(_coins_label))
 	pills.add_child(_pill(_cores_label))
 	_top.add_child(pills)
+	var gear := UiKit.button("Settings", "ghost")
+	gear.pressed.connect(_open_settings)
+	_top.add_child(gear)
 	_vbox.add_child(_top)
 	_mid = VBoxContainer.new()
 	_mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -199,6 +247,7 @@ func _build() -> void:
 		sheet.offset_bottom = -10
 		_sheet_stack.add_child(sheet)
 	_garage_sheet.open_store.connect(func(): _show_tab("store"))
+	_garage_sheet.garage_action.connect(_on_garage_action)
 	_play_sheet.start_run.connect(_start_run)
 	_play_sheet.back_to_board.connect(func(): _phase = "lobby")
 	_store_sheet.buy_pressed.connect(_open_purchase)
@@ -208,7 +257,8 @@ func _build() -> void:
 		var btn := Button.new()
 		btn.pressed.connect(func(): _sfx.play("tap"))
 		btn.text = id.capitalize()
-		btn.focus_mode = Control.FOCUS_NONE
+		btn.focus_mode = Control.FOCUS_ALL
+		btn.add_theme_stylebox_override("focus", UiKit.focus_style(Color(0, 0, 0, 0)))
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.custom_minimum_size.y = 64
 		btn.set_meta("tab", id)
@@ -226,6 +276,23 @@ func _build() -> void:
 	add_child(_toasts)
 	_build_modal()
 	_show_tab("garage")
+	_front = FrontDoor.new()
+	_front.finished.connect(_on_front_finished)
+	add_child(_front)
+	_settings = SettingsSheet.new()
+	_settings.replay_tutorial.connect(func():
+		_photo = false
+		_front.show_tutorial(0)
+	)
+	add_child(_settings)
+	_build_tip()
+	_build_photo_bar()
+	_apply_ui_scale()
+	if not OS.has_feature("web") and not OS.has_feature("mobile"):
+		_settings._apply_window()
+	_refresh_hint()
+	if not InputRig.device_changed.is_connected(_refresh_hint):
+		InputRig.device_changed.connect(func(_kind): _refresh_hint())
 
 
 func _pill(text: Label) -> PanelContainer:
@@ -458,6 +525,118 @@ func _build_modal() -> void:
 	add_child(_modal)
 
 
+func _on_front_finished() -> void:
+	_maybe_tip("garage", "Drag to orbit the truck. Pinch or scroll to zoom. The list under it is parts, paint, and the dyno.")
+
+
+func _open_settings() -> void:
+	if _settings == null:
+		return
+	_settings.open_panel()
+	_maybe_tip("settings", "Master, music, effects, and UI each have a slider. Replay tutorial is here.")
+
+
+func _on_garage_action(action: String) -> void:
+	match action:
+		"bump":
+			_garage.nudge()
+		"rev":
+			_garage.rev_burst()
+			_sfx.play("rev")
+			_maybe_tip("dyno", "Rev squats the truck and spins the wheels. A stronger mill squats harder. Articulate shows travel, and lifted trucks travel further.")
+		"articulate":
+			_articulate = not _articulate
+			_garage.set_articulate(_articulate)
+		"tailgate":
+			_garage.toggle_tailgate()
+		"photo":
+			_set_photo(true)
+		"save":
+			Game.save_build("Bay %d" % (Game.builds.size() + 1))
+
+
+func _set_photo(on: bool) -> void:
+	_photo = on
+	_layout_key = ""
+	if on:
+		_maybe_tip("photo", "Photo mode hides the bay UI. Orbit, then leave with Done or Esc.")
+	_relayout()
+
+
+func _cycle_tab(dir: int) -> void:
+	if _phase == "run" or _photo:
+		return
+	if _front and _front.visible and _front._mode != "tutorial":
+		return
+	var tabs := ["garage", "play", "store"]
+	var index := tabs.find(_tab)
+	if index < 0:
+		index = 0
+	_show_tab(tabs[(index + dir + tabs.size()) % tabs.size()])
+	_sfx.play("tap")
+
+
+func _refresh_hint() -> void:
+	if _hint:
+		_hint.text = InputRig.bay_hint()
+
+
+func _apply_ui_scale() -> void:
+	if get_tree() and get_tree().root:
+		get_tree().root.content_scale_factor = Game.ui_scale
+
+
+func _maybe_tip(id: String, text: String) -> void:
+	if not Game.tutorial_done or Game.tip_seen(id) or _tip == null:
+		return
+	Game.mark_tip(id)
+	_tip_label.text = text
+	_tip.visible = true
+
+
+func _build_tip() -> void:
+	_tip = PanelContainer.new()
+	_tip.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_tip.offset_left = -240
+	_tip.offset_right = 240
+	_tip.offset_top = 86
+	_tip.offset_bottom = 190
+	_tip.z_index = 25
+	_tip.visible = false
+	_tip.add_theme_stylebox_override("panel", UiKit.box(Color(UiKit.INK, 0.94), 18, UiKit.COPPER))
+	var box := VBoxContainer.new()
+	box.add_child(UiKit.label("FIRST LOOK", 12, UiKit.COPPER))
+	_tip_label = UiKit.label("", 16, UiKit.CREAM)
+	_tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_tip_label)
+	var dismiss := UiKit.button("Got it", "copper")
+	dismiss.pressed.connect(func(): _tip.visible = false)
+	box.add_child(dismiss)
+	_tip.add_child(box)
+	add_child(_tip)
+
+
+func _build_photo_bar() -> void:
+	_photo_bar = PanelContainer.new()
+	_photo_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_photo_bar.offset_left = 16
+	_photo_bar.offset_right = -16
+	_photo_bar.offset_top = -88
+	_photo_bar.offset_bottom = -16
+	_photo_bar.visible = false
+	_photo_bar.z_index = 12
+	_photo_bar.add_theme_stylebox_override("panel", UiKit.box(Color(UiKit.INK, 0.9), 18))
+	var row := HBoxContainer.new()
+	var label := UiKit.label("Photo  ·  %s" % InputRig.prompt("orbit"), 16, UiKit.CREAM)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var done := UiKit.button("Done", "copper")
+	done.pressed.connect(func(): _set_photo(false))
+	row.add_child(done)
+	_photo_bar.add_child(row)
+	add_child(_photo_bar)
+
+
 func _show_tab(id: String) -> void:
 	if _phase == "run" and id != "play":
 		_bail()
@@ -467,6 +646,10 @@ func _show_tab(id: String) -> void:
 	_layout_key = ""
 	_relayout()
 	_refresh_chrome()
+	if id == "play":
+		_maybe_tip("play", "Trails pay coins. Claim the daily bay, finish the daily challenge, and check quests under the board.")
+	elif id == "store":
+		_maybe_tip("store", "Test register only. Confirming a purchase does not charge a card and does not contact Apple or Google.")
 
 
 func _start_run(id: String) -> void:
@@ -522,7 +705,7 @@ func _relayout() -> void:
 	_top.visible = not running
 	_nav.visible = not running
 	_hud.visible = running
-	_intro.visible = not Game.seen_intro and _tab == "garage" and not running
+	_intro.visible = false
 	_garage_sheet.visible = _tab == "garage"
 	_play_sheet.visible = _tab == "play" and not running
 	_store_sheet.visible = _tab == "store"
@@ -577,6 +760,16 @@ func _relayout() -> void:
 		child.add_theme_stylebox_override("normal", UiKit.box(Color(0, 0, 0, 0), 0))
 		child.add_theme_stylebox_override("hover", UiKit.box(Color(0, 0, 0, 0), 0))
 		child.add_theme_stylebox_override("pressed", UiKit.box(Color(0, 0, 0, 0), 0))
+		child.add_theme_stylebox_override("focus", UiKit.focus_style(Color(0, 0, 0, 0)))
+	if _photo:
+		_top.visible = false
+		_nav.visible = false
+		_sheet.visible = false
+		_view.visible = true
+		if _photo_bar:
+			_photo_bar.visible = true
+	elif _photo_bar:
+		_photo_bar.visible = false
 	_sync_vp()
 
 
@@ -654,7 +847,14 @@ func _web_css_insets() -> Vector4:
 func _refresh_chrome() -> void:
 	_coins_label.text = Catalog.commas(Game.coins)
 	_cores_label.text = "%s Cores" % Catalog.commas(Game.cores)
-	_intro.visible = not Game.seen_intro and _tab == "garage" and _phase != "run"
+	_intro.visible = false
+	_apply_ui_scale()
+	if _photo_bar:
+		_photo_bar.visible = _photo
+	if _photo:
+		_top.visible = false
+		_nav.visible = false
+		_sheet.visible = false
 
 
 func _on_view_input(event: InputEvent) -> void:
@@ -779,6 +979,26 @@ func _run_capture(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	print("renderer ", RenderingServer.get_current_rendering_method())
+	var mode := _arg("--capture-mode")
+	if mode == "beds":
+		for spec in Catalog.TRUCKS:
+			var id := str(spec["id"])
+			Game.select_truck(id)
+			await _shot(dir.path_join("after-%s-bed.png" % id), Vector2i(1280, 720), func():
+				_show_tab("garage")
+				_garage.look_into_bed()
+				_garage.open_tailgate(true)
+			)
+		get_tree().quit()
+		return
+	if mode == "trucks" or mode == "before" or mode == "after":
+		await _capture_trucks(dir, mode)
+		get_tree().quit()
+		return
+	if mode == "ui":
+		await _capture_ui(dir)
+		get_tree().quit()
+		return
 	# Beauty camera stays on the lit side (+Z). That is the nose after import.
 	await _shot(dir.path_join("01-garage.png"), Vector2i(1080, 1920), func():
 		_show_tab("garage")
@@ -819,7 +1039,7 @@ func _shot(path: String, window_size: Vector2i, setup: Callable) -> void:
 	for child in _toasts.get_children():
 		child.free()
 	_layout_key = ""
-	var frames := 40 if path.ends_with("01-garage.png") else 16
+	var frames := 10 if "bounce" in path else (32 if "bed" in path or "garage" in path else 12)
 	for _i in frames:
 		_relayout()
 		await RenderingServer.frame_post_draw
@@ -828,6 +1048,70 @@ func _shot(path: String, window_size: Vector2i, setup: Callable) -> void:
 		image.convert(Image.FORMAT_RGBA8)
 	var err := image.save_png(path)
 	print("captured %s %s %dx%d" % [path, error_string(err), image.get_width(), image.get_height()])
+
+
+func _capture_trucks(dir: String, mode: String) -> void:
+	for spec in Catalog.TRUCKS:
+		var id := str(spec["id"])
+		Game.select_truck(id)
+		await _shot(dir.path_join("%s-%s-garage.png" % [mode, id]), Vector2i(1280, 720), func():
+			_phase = "lobby"
+			_show_tab("garage")
+			_garage.pose(0.62, 0.28, 6.6, 0.0)
+		)
+		await _shot(dir.path_join("%s-%s-bed.png" % [mode, id]), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			# High angle over the tailgate, into the bed.
+			_garage.look_into_bed()
+			_garage.open_tailgate(true)
+		)
+	if mode == "after":
+		Game.select_truck("ridgehaul-summit")
+		await _shot(dir.path_join("after-ridgehaul-summit-bounce.png"), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.pose(0.7, 0.32, 6.4, 0.2)
+			_garage.nudge()
+		)
+	print("captured trucks ", mode, " ", Catalog.TRUCKS.size())
+
+
+func _capture_ui(dir: String) -> void:
+	Game.tutorial_done = false
+	_front.show_splash()
+	await _shot(dir.path_join("ui-splash.png"), Vector2i(1280, 720), func():
+		_front.show_splash()
+	)
+	await _shot(dir.path_join("ui-title.png"), Vector2i(1280, 720), func():
+		_front.show_title()
+	)
+	await _shot(dir.path_join("ui-tutorial.png"), Vector2i(1280, 720), func():
+		_front.show_tutorial(0)
+	)
+	_front.skip_all()
+	Game.finish_tutorial()
+	await _shot(dir.path_join("ui-focus.png"), Vector2i(1280, 720), func():
+		_phase = "lobby"
+		_show_tab("garage")
+		if _nav.get_child_count() > 0:
+			var btn := _nav.get_child(0) as Control
+			btn.grab_focus()
+	)
+	await _shot(dir.path_join("ui-settings.png"), Vector2i(1280, 720), func():
+		_settings.open_panel()
+	)
+	_settings.visible = false
+	await _shot(dir.path_join("ui-play.png"), Vector2i(1080, 1920), func():
+		_show_tab("play")
+	)
+	await _shot(dir.path_join("ui-garage-phone.png"), Vector2i(1080, 1920), func():
+		_show_tab("garage")
+		_garage.pose(0.7, 0.28, 6.8, 0.15)
+	)
+	await _shot(dir.path_join("ui-garage-desktop.png"), Vector2i(1920, 1080), func():
+		_show_tab("garage")
+		_garage.pose(0.75, 0.26, 7.2, 0.1)
+	)
+	print("captured ui")
 
 
 func _apply_show_loadout() -> void:

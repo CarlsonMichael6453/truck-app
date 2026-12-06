@@ -8,6 +8,30 @@
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 		<meta name="theme-color" content="#0c0e12">
 		<title>$GODOT_PROJECT_NAME</title>
+		<script>
+		// iOS Safari will not emit sound until a user gesture resumes the
+		// Web Audio context. The title screen calls this, and the listeners
+		// below cover the gesture even if the engine keeps the context private.
+		window.truckUnlockAudio = function () {
+			try {
+				var ctx = window.GodotAudio && window.GodotAudio.ctx;
+				if (ctx && ctx.resume) {
+					var pending = ctx.resume();
+					if (pending && pending.catch) {
+						pending.catch(function () {});
+					}
+				}
+				return ctx ? ctx.state : "no-context";
+			} catch (err) {
+				return "error";
+			}
+		};
+		function truckResumeAudio() {
+			window.truckUnlockAudio();
+		}
+		document.addEventListener("touchend", truckResumeAudio, { passive: true });
+		document.addEventListener("click", truckResumeAudio);
+		</script>
 		<!-- truck-touch-scroll -->
 		<style>
 html, body, #canvas {

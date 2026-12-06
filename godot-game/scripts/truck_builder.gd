@@ -34,7 +34,7 @@ static func build(truck_id: String, loadout: Dictionary) -> Node3D:
 		"lamp": MaterialsLib.lamp(),
 		"tail": MaterialsLib.tail(),
 	}
-	var root := Node3D.new()
+	var root := SuspensionRig.new()
 	root.name = "Truck"
 	var body := Node3D.new()
 	body.name = "Body"
@@ -53,7 +53,9 @@ static func build(truck_id: String, loadout: Dictionary) -> Node3D:
 	if str(spoiler.get("look", {}).get("kind", "none")) != "none":
 		_mount(body, "Spoiler", anchors["spoiler"], str(spoiler.get("id", "")), slots, false, 0.0)
 	_wrap(body, spec, anchors, loadout)
+	_decals(body, spec, anchors, loadout)
 	var spins: Array[Node3D] = []
+	var pivots: Array[Node3D] = []
 	for pos in anchors["wheels"]:
 		var wheel_pos: Vector3 = pos
 		var pivot := Node3D.new()
@@ -63,6 +65,7 @@ static func build(truck_id: String, loadout: Dictionary) -> Node3D:
 			pivot.rotation.y = PI
 		var spin := Node3D.new()
 		spin.name = "Spin"
+		spin.set_meta("spin_sign", -1.0 if wheel_pos.x < 0.0 else 1.0)
 		pivot.add_child(spin)
 		var tire_node := _spawn("res://models/parts/%s.glb" % str(loadout.get("tire", "ti-hwy")))
 		var rim_node := _spawn("res://models/parts/%s.glb" % str(loadout.get("wheel", "wh-five")))
@@ -73,10 +76,51 @@ static func build(truck_id: String, loadout: Dictionary) -> Node3D:
 			_assign(rim_node, slots, true)
 			spin.add_child(rim_node)
 		root.add_child(pivot)
+		pivots.append(pivot)
 		spins.append(spin)
 	root.set_meta("spins", spins)
 	root.set_meta("tire_radius", radius)
+	root.set_meta("wheel_count", pivots.size())
+	var stats := TruckStats.evaluate(spec, loadout)
+	root.setup(body, pivots, spins, stats)
+	root.set_meta("stats", stats)
+	root.set_meta("hollow_bed", _find_named(body, "bedfloor") != null)
 	return root
+
+
+static func wheel_points(spec: Dictionary) -> Array[Vector3]:
+	var front := float(spec["wheelbase"]) * 0.5
+	var rear := -front
+	var half := float(spec["track"]) * 0.5
+	var tandem := float(spec.get("tandem", 0.0))
+	var dual := float(spec.get("dual_gap", 0.0))
+	var zs: Array[float] = [front]
+	if tandem > 0.0:
+		zs.append(rear + tandem * 0.5)
+		zs.append(rear - tandem * 0.5)
+	else:
+		zs.append(rear)
+	var points: Array[Vector3] = []
+	for index in zs.size():
+		var z := zs[index]
+		if index > 0 and dual > 0.0:
+			for side in [-1.0, 1.0]:
+				for offset in [-dual * 0.5, dual * 0.5]:
+					points.append(Vector3(side * half + side * offset, 0.38, z))
+		else:
+			for side in [-1.0, 1.0]:
+				points.append(Vector3(side * half, 0.38, z))
+	return points
+
+
+static func _find_named(node: Node, needle: String) -> Node:
+	if needle in node.name.to_lower():
+		return node
+	for child in node.get_children():
+		var found := _find_named(child, needle)
+		if found:
+			return found
+	return null
 
 
 static func _mount(body: Node3D, node_name: String, pos: Vector3, part_id: String, slots: Dictionary, is_wheel: bool, yaw: float) -> void:
@@ -101,12 +145,7 @@ static func _anchors(spec: Dictionary) -> Dictionary:
 	var front_z := front + float(spec["front_over"])
 	var rear_z := rear - float(spec["rear_over"])
 	return {
-		"wheels": [
-			Vector3(-half, 0.38, front),
-			Vector3(half, 0.38, front),
-			Vector3(-half, 0.38, rear),
-			Vector3(half, 0.38, rear),
-		],
+		"wheels": wheel_points(spec),
 		"bumper_front": Vector3(0, float(spec["clearance"]) + 0.18, front_z - 0.02),
 		"bumper_rear": Vector3(0, float(spec["clearance"]) + 0.2, rear_z + 0.04),
 		"lightbar": Vector3(0, float(spec["roof"]) + 0.04, float(spec["cab_front"]) - 0.05),
@@ -148,6 +187,44 @@ static func _wrap(body: Node3D, spec: Dictionary, anchors: Dictionary, loadout: 
 			fade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			fade.albedo_color.a = 0.85
 			_decal(body, Vector3(0.012, 0.42, 1.3), Vector3(side * (side_x + 0.01), y, z), Vector3.ZERO, fade)
+
+
+static func _decals(body: Node3D, spec: Dictionary, anchors: Dictionary, loadout: Dictionary) -> void:
+	var decal := Catalog.part(str(loadout.get("decal", "dc-none")))
+	var look: Dictionary = decal.get("look", {})
+	var kind := str(look.get("kind", "none"))
+	if kind == "none" or kind == "":
+		return
+	var accent := Color.html(str(look.get("accent", "#f2c56e")))
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = accent
+	mat.roughness = 0.42
+	mat.metallic = 0.15
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var hood_z := float(spec["cab_front"]) + float(spec["front_over"]) * 0.35
+	var belt := float(spec["belt"])
+	var side_x := float(spec["width"]) * 0.49
+	if kind == "spear":
+		_decal(body, Vector3(0.08, 0.012, 0.9), Vector3(0, belt + 0.02, hood_z), Vector3.ZERO, mat)
+	elif kind == "number":
+		for side in [-1.0, 1.0]:
+			var mark := Label3D.new()
+			mark.text = "04"
+			mark.font = load("res://fonts/Oswald.ttf")
+			mark.font_size = 96
+			mark.pixel_size = 0.0022
+			mark.modulate = accent
+			mark.position = Vector3(side * (side_x + 0.01), belt + 0.08, float(spec["cab_front"]) * 0.15)
+			mark.rotation.y = PI * 0.5 if side > 0.0 else -PI * 0.5
+			mark.outline_size = 0
+			mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			body.add_child(mark)
+	elif kind == "slash":
+		for side in [-1.0, 1.0]:
+			_decal(body, Vector3(0.012, 0.34, 0.08), Vector3(side * side_x, belt + 0.02, 0.1), Vector3(0, 0, side * 0.7), mat)
+	elif kind == "banner":
+		var spoiler_at: Vector3 = anchors["spoiler"]
+		_decal(body, Vector3(float(spec["width"]) * 0.7, 0.06, 0.02), Vector3(0, belt * 0.72, spoiler_at.z - 0.15), Vector3.ZERO, mat)
 
 
 static func _decal(parent: Node3D, size: Vector3, pos: Vector3, rot: Vector3, mat: Material) -> void:

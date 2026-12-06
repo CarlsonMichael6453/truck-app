@@ -15,8 +15,11 @@ static func run() -> int:
 	var pulled := DragScroll.rubber_limit(-200.0, 300.0)
 	failed = _expect(pulled < 0.0 and pulled > -float(DragScroll.OVERSCROLL_LIMIT), "overscroll stays clamped") or failed
 	failed = _expect(is_equal_approx(DragScroll.rubber_limit(40.0, 300.0), 40.0), "in-range drag is 1:1") or failed
-	failed = _expect(Catalog.TRUCKS.size() == 4, "four trucks") or failed
-	failed = _expect(Catalog.PARTS.size() == 36, "36 parts, got %d" % Catalog.PARTS.size()) or failed
+	failed = _expect(Catalog.TRUCKS.size() == 13, "thirteen trucks, got %d" % Catalog.TRUCKS.size()) or failed
+	failed = _expect(Catalog.PARTS.size() == 45, "45 parts, got %d" % Catalog.PARTS.size()) or failed
+	failed = _expect(not Catalog.finish("chrome").is_empty(), "chrome wrap finish") or failed
+	failed = _expect(InputMap.has_action("camera_left") and InputMap.has_action("zoom_in") and InputMap.has_action("tab_next"), "input map") or failed
+	failed = _expect(AudioServer.get_bus_index("Music") >= 0 and AudioServer.get_bus_index("SFX") >= 0 and AudioServer.get_bus_index("UI") >= 0, "audio buses") or failed
 	for rim_id in Catalog.SLEEK_RIMS:
 		failed = _expect(not Catalog.part(rim_id).is_empty(), "sleek rim %s" % rim_id) or failed
 	failed = _expect(Catalog.previous_day("2026-11-26") == "2026-11-25", "previous day") or failed
@@ -25,9 +28,34 @@ static func run() -> int:
 		var truck := TruckBuilder.build(str(spec["id"]), Catalog.starter_loadout(spec))
 		var counts := {"meshes": 0, "glass": 0}
 		_tally(truck, counts)
-		truck.free()
+		var names := PackedStringArray()
+		_names(truck, names)
+		var joined := " ".join(names)
+		var wheels := int(truck.get_meta("wheel_count", 0))
+		var expected_wheels := 6 if float(spec.get("tandem", 0.0)) > 0.0 or float(spec.get("dual_gap", 0.0)) > 0.0 else 4
 		failed = _expect(int(counts["meshes"]) > 20, "%s mesh count %s" % [spec["id"], counts["meshes"]]) or failed
 		failed = _expect(int(counts["glass"]) > 0, "%s windshield shader" % spec["id"]) or failed
+		failed = _expect("bedfloor" in joined, "%s hollow bed floor" % spec["id"]) or failed
+		failed = _expect("tailgate" in joined, "%s tailgate" % spec["id"]) or failed
+		failed = _expect(wheels == expected_wheels, "%s wheels %d" % [spec["id"], wheels]) or failed
+		if truck is SuspensionRig:
+			var rig := truck as SuspensionRig
+			var before := absf(rig.compression())
+			for _step in 160:
+				rig.step(1.0 / 60.0)
+			failed = _expect(before > 0.02, "%s starts off the spring" % spec["id"]) or failed
+			failed = _expect(absf(rig.compression()) < 0.035, "%s suspension settled" % spec["id"]) or failed
+		truck.free()
+	var stock := TruckStats.evaluate(Catalog.truck("ashfall-cairn"), Catalog.starter_loadout(Catalog.truck("ashfall-cairn")))
+	var lifted := Catalog.starter_loadout(Catalog.truck("ashfall-cairn"))
+	lifted["lift"] = "lf-6"
+	lifted["tire"] = "ti-mud"
+	lifted["engine"] = "en-crate"
+	var hopped := TruckStats.evaluate(Catalog.truck("ashfall-cairn"), lifted)
+	failed = _expect(float(hopped["travel"]) > float(stock["travel"]), "lift adds travel") or failed
+	failed = _expect(float(hopped["power"]) > float(stock["power"]), "crate mill adds power") or failed
+	failed = _expect(float(hopped["offroad"]) > float(stock["offroad"]), "mud tires add off-road") or failed
+	failed = _expect(float(Catalog.truck("vesper-lowline")["handling"]) > float(Catalog.truck("hexline-sextant")["handling"]), "street truck handles more than the 6x6") or failed
 	var show := {
 		"paint": "sea", "finish": "metallic", "wheel": "wh-blade", "tire": "ti-mud", "lift": "lf-4",
 		"bumper": "bp-pre", "light": "lt-dual", "exhaust": "ex-stack", "spoiler": "sp-wing", "wrap": "wr-circuit",
@@ -98,6 +126,22 @@ static func run() -> int:
 	var text := FileAccess.get_file_as_string(path)
 	Game._apply_dict(JSON.parse_string(text))
 	failed = _expect(Game.owned.has("wh-deep") and Game.owned.has("ti-mud"), "save roundtrip") or failed
+	Game.finish_tutorial()
+	Game.mark_tip("garage")
+	Game.save_build("Compare me")
+	Game.set_volume("music", 0.4)
+	var round := Game.to_dict()
+	Game._apply_default()
+	Game._apply_dict(round)
+	failed = _expect(Game.tutorial_done and Game.tip_seen("garage"), "tutorial save") or failed
+	failed = _expect(Game.builds.size() == 1, "build save") or failed
+	failed = _expect(is_equal_approx(Game.vol_music, 0.4), "music volume save") or failed
+	var today := "2026-12-06"
+	Game._apply_default()
+	Game.set_paint("sea")
+	failed = _expect(str(Game.stats.get("challenge_day", "")) == "" or Catalog.challenge_for(Game.today()).get("need") != "paint" or str(Game.stats.get("challenge_day", "")) == Game.today(), "paint challenge hook") or failed
+	var forced := Catalog.challenge_for(today)
+	failed = _expect(not forced.is_empty(), "challenge for a date") or failed
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	Game._apply_dict(backup)
 	Game.autosave = true
@@ -115,6 +159,12 @@ static func _expect(ok: bool, message: String) -> bool:
 	push_error("FAIL " + message)
 	print("FAIL ", message)
 	return true
+
+
+static func _names(node: Node, into: PackedStringArray) -> void:
+	into.append(node.name.to_lower())
+	for child in node.get_children():
+		_names(child, into)
 
 
 static func _tally(node: Node, counts: Dictionary) -> void:

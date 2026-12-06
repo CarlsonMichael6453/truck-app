@@ -2,6 +2,7 @@ class_name GarageSheet
 extends DragScroll
 
 signal open_store
+signal garage_action(action: String)
 
 var _category := "paint"
 var _scroll_px := 0
@@ -50,7 +51,7 @@ func refresh() -> void:
 	brand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var model := UiKit.label(str(spec["model"]), 36, UiKit.CREAM, true)
 	model.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var role := UiKit.label(str(spec["role"]), 16, UiKit.COPPER)
+	var role := UiKit.label("%s  ·  %d / %d" % [str(spec["role"]), index + 1, Catalog.TRUCKS.size()], 16, UiKit.COPPER)
 	role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_box.add_child(brand)
 	title_box.add_child(model)
@@ -62,6 +63,9 @@ func refresh() -> void:
 	var blurb := UiKit.label(str(spec["blurb"]), 16, UiKit.MUTED)
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(blurb)
+	box.add_child(_stats_block())
+	box.add_child(_action_row())
+	box.add_child(_builds_block())
 	# Wraps to a second line on a phone so every category stays in view.
 	var chips := HFlowContainer.new()
 	chips.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -87,6 +91,76 @@ func refresh() -> void:
 		_scroller.set_deferred("scroll_horizontal", _scroll_px)
 
 
+func _stats_block() -> Control:
+	var stats := TruckStats.evaluate(Game.truck(), Game.loadout())
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 6)
+	var rows := [
+		["Power", "%d hp" % int(stats["power"]), float(stats["power_bar"])],
+		["Weight", "%d kg" % int(stats["mass"]), float(stats["weight_bar"])],
+		["Handling", "%d" % int(stats["handling"]), float(stats["handling_bar"])],
+		["Off-road", "%d" % int(stats["offroad"]), float(stats["offroad_bar"])],
+		["Grip", "%.2f" % float(stats["grip"]), float(stats["grip_bar"])],
+	]
+	for row in rows:
+		var label := UiKit.label("%s  %s" % [row[0], row[1]], 14, UiKit.CREAM)
+		label.custom_minimum_size = Vector2(150, 0)
+		grid.add_child(label)
+		var bar := ColorRect.new()
+		bar.custom_minimum_size = Vector2(120, 10)
+		bar.color = UiKit.INK
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var fill := ColorRect.new()
+		fill.color = UiKit.COPPER
+		fill.set_anchors_preset(Control.PRESET_FULL_RECT)
+		fill.anchor_right = float(row[2])
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_child(fill)
+		grid.add_child(bar)
+	return grid
+
+
+func _action_row() -> Control:
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 8)
+	for pair in [["Bump", "bump"], ["Rev", "rev"], ["Articulate", "articulate"], ["Tailgate", "tailgate"], ["Photo", "photo"], ["Save build", "save"]]:
+		var btn := UiKit.button(str(pair[0]), "panel")
+		btn.pressed.connect(_emit_action.bind(str(pair[1])))
+		flow.add_child(btn)
+	return flow
+
+
+func _builds_block() -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	if Game.builds.is_empty():
+		box.add_child(UiKit.label("Save a build to compare it later.", 14, UiKit.MUTED))
+		return box
+	box.add_child(UiKit.label("Saved builds", 14, UiKit.COPPER))
+	var current := TruckStats.evaluate(Game.truck(), Game.loadout())
+	for index in Game.builds.size():
+		var entry: Dictionary = Game.builds[index]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var spec := Catalog.truck(str(entry.get("truck_id", "")))
+		var other := TruckStats.evaluate(spec, entry.get("loadout", {}))
+		var text := UiKit.label("%s  ·  %d hp vs %d now" % [str(entry.get("name", "Bay")), int(other["power"]), int(current["power"])], 14, UiKit.CREAM)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(text)
+		var load := UiKit.button("Load", "copper")
+		load.pressed.connect(Game.load_build.bind(index))
+		row.add_child(load)
+		box.add_child(row)
+	return box
+
+
+func _emit_action(action: String) -> void:
+	garage_action.emit(action)
+
+
 func _pick_category(id: String) -> void:
 	_category = id
 	_scroll_px = 0
@@ -109,7 +183,8 @@ func _paint_block() -> Control:
 		swatch.text = ""
 		swatch.custom_minimum_size = Vector2(0, 58)
 		swatch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		swatch.focus_mode = Control.FOCUS_NONE
+		swatch.focus_mode = Control.FOCUS_ALL
+		swatch.add_theme_stylebox_override("focus", UiKit.focus_style(Color.html(str(paint["hex"]))))
 		var border := UiKit.COPPER if id == current else Color(1, 1, 1, 0.08)
 		swatch.add_theme_stylebox_override("normal", UiKit.box(Color.html(str(paint["hex"])), 16, border))
 		swatch.add_theme_stylebox_override("hover", UiKit.box(Color.html(str(paint["hex"])), 16, border))

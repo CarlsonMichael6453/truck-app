@@ -120,6 +120,19 @@ func _rebuild_lobby() -> void:
 	daily_row.add_child(claim)
 	daily.add_child(daily_row)
 	box.add_child(daily)
+	var challenge := Game.challenge_view()
+	var challenge_card := PanelContainer.new()
+	challenge_card.add_theme_stylebox_override("panel", UiKit.box(UiKit.PANEL2, 18))
+	var challenge_box := VBoxContainer.new()
+	challenge_box.add_child(UiKit.label("DAILY CHALLENGE", 12, UiKit.COPPER))
+	challenge_box.add_child(UiKit.label(str(challenge["title"]), 24, UiKit.CREAM, true))
+	var challenge_detail := UiKit.label(str(challenge["detail"]), 15, UiKit.MUTED)
+	challenge_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	challenge_box.add_child(challenge_detail)
+	var reward_line := "Claimed" if bool(challenge["done"]) else "+%s coins when you do it" % Catalog.commas(int(challenge["coins"]))
+	challenge_box.add_child(UiKit.label(reward_line, 14, UiKit.COPPER2))
+	challenge_card.add_child(challenge_box)
+	box.add_child(challenge_card)
 	var head := HBoxContainer.new()
 	head.add_child(UiKit.label("Trails", 32, UiKit.CREAM, true))
 	var spacer := Control.new()
@@ -137,10 +150,11 @@ func _rebuild_lobby() -> void:
 		var card := Button.new()
 		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		card.disabled = locked
-		card.focus_mode = Control.FOCUS_NONE
+		card.focus_mode = Control.FOCUS_ALL
 		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var border := UiKit.COPPER if selected else Color(1, 1, 1, 0.08)
 		var bg := UiKit.PANEL if selected else UiKit.PANEL2
+		card.add_theme_stylebox_override("focus", UiKit.focus_style(bg))
 		card.add_theme_stylebox_override("normal", UiKit.box(bg, 18, border))
 		card.add_theme_stylebox_override("hover", UiKit.box(bg, 18, border))
 		card.add_theme_stylebox_override("disabled", UiKit.box(Color(UiKit.PANEL2, 0.55), 18))
