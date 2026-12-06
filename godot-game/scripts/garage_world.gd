@@ -7,17 +7,22 @@ extends Node3D
 var yaw := 0.82
 var pitch := 0.26
 var distance := 6.4
-var _target := Vector3(0.0, 0.86, 0.05)
+var _target := Vector3(0.0, 0.9, 0.05)
 var _camera: Camera3D
 var _env: Environment
 var _table: Node3D
 var _truck: Node3D
+var _blob: MeshInstance3D
 var _signature := ""
+var _fitted_truck := ""
 var _spin := true
 var _hold := 0.0
 var _active := true
 var _touches := {}
 var _touch_block_until := 0
+var _press_pos := Vector2.ZERO
+var _press_moved := false
+var _rev_for := 0.0
 
 
 func _ready() -> void:
@@ -55,8 +60,13 @@ func handle(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			_touches[event.index] = event.position
+			if event.index == 0:
+				_press_pos = event.position
+				_press_moved = false
 			_hold = 1.3
 		else:
+			if event.index == 0 and not _press_moved and _touches.size() <= 1:
+				_nudge()
 			_touches.erase(event.index)
 		# The browser also emits a pointermove for the same finger. Orbit once.
 		_touch_block_until = Time.get_ticks_msec() + 120
@@ -69,32 +79,49 @@ func handle(event: InputEvent) -> void:
 			_touches[event.index] = event.position
 			var after := _span()
 			if before > 8.0 and after > 8.0:
-				distance = clampf(distance * before / after, 3.3, 9.4)
+				distance = clampf(distance * before / after, 3.3, 13.0)
 		else:
 			var rel: Vector2 = event.position - _touches[event.index]
 			_touches[event.index] = event.position
+			if rel.length() > 8.0:
+				_press_moved = true
 			yaw -= rel.x * 0.007
-			pitch = clampf(pitch - rel.y * 0.004, 0.08, 0.68)
+			pitch = clampf(pitch - rel.y * 0.004, 0.08, 1.25)
 		_hold = 1.3
 		_apply_camera()
 	elif event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 		if OS.has_feature("web") and (not _touches.is_empty() or Time.get_ticks_msec() < _touch_block_until):
 			return
+		if event.relative.length() > 2.0:
+			_press_moved = true
 		yaw -= event.relative.x * 0.006
-		pitch = clampf(pitch - event.relative.y * 0.0035, 0.08, 0.68)
+		pitch = clampf(pitch - event.relative.y * 0.0035, 0.08, 1.25)
 		_hold = 1.3
 		_apply_camera()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_press_pos = event.position
+			_press_moved = false
+		elif not _press_moved and event.position.distance_to(_press_pos) < 12.0:
+			if OS.has_feature("web") and Time.get_ticks_msec() < _touch_block_until:
+				pass
+			else:
+				_nudge()
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			distance = clampf(distance - 0.34, 3.3, 9.4)
+			distance = clampf(distance - 0.34, 3.3, 13.0)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			distance = clampf(distance + 0.34, 3.3, 9.4)
+			distance = clampf(distance + 0.34, 3.3, 13.0)
 		_apply_camera()
 
 
 func _process(delta: float) -> void:
 	if not _active:
 		return
+	if _rev_for > 0.0:
+		_rev_for = maxf(0.0, _rev_for - delta)
+		if _rev_for <= 0.0 and _truck and _truck.has_method("set_revving"):
+			_truck.set_revving(false)
 	_hold = maxf(0.0, _hold - delta)
 	if _spin and _hold <= 0.0 and _table:
 		_table.rotation.y += delta * 0.22
@@ -116,6 +143,102 @@ func _rebuild() -> void:
 	_truck = TruckBuilder.build(Game.truck_id, Game.loadout())
 	_truck.name = "Truck"
 	_table.add_child(_truck)
+	_fit_to_truck()
+
+
+func current_stats() -> Dictionary:
+	if _truck and _truck.has_meta("stats"):
+		return _truck.get_meta("stats")
+	return TruckStats.evaluate(Game.truck(), Game.loadout())
+
+
+func revving() -> bool:
+	return _truck != null and _truck.has_method("set_revving") and bool(_truck.get("revving"))
+
+
+func nudge() -> void:
+	_nudge()
+
+
+func rev_burst() -> void:
+	if _truck and _truck.has_method("set_revving"):
+		_truck.set_revving(true)
+		_rev_for = 1.8
+
+
+func set_articulate(on: bool) -> void:
+	if _truck and _truck.has_method("set_articulate"):
+		_truck.set_articulate(on)
+
+
+func toggle_tailgate() -> void:
+	if _truck and _truck.has_method("toggle_tailgate"):
+		_truck.toggle_tailgate()
+
+
+func look_into_bed() -> void:
+	var spec := Game.truck()
+	var rear := -float(spec.get("wheelbase", 3.2)) * 0.5 - float(spec.get("rear_over", 0.8)) * 0.35
+	_target = Vector3(0.0, float(spec.get("clearance", 0.26)) + 0.55, rear)
+	# Stay under the ceiling. A steep pitch from here looks down into the bed.
+	yaw = 0.2
+	pitch = 0.92
+	distance = 3.8
+	_spin = false
+	_hold = 999.0
+	if _table:
+		_table.rotation.y = 0.15
+	_apply_camera()
+
+
+func open_tailgate(open: bool) -> void:
+	if _truck and _truck.has_method("set_tailgate"):
+		_truck.set_tailgate(open)
+
+
+func orbit_stick(look: Vector2, zoom: float, delta: float) -> void:
+	if not _active:
+		return
+	if look.length() > 0.08:
+		yaw -= look.x * delta * 1.7
+		pitch = clampf(pitch - look.y * delta * 1.1, 0.08, 1.25)
+		_hold = 1.3
+		_spin = false
+	if absf(zoom) > 0.05:
+		distance = clampf(distance - zoom * delta * 3.2, 3.3, 13.0)
+	_apply_camera()
+
+
+func _nudge() -> void:
+	if _truck and _truck.has_method("nudge"):
+		_truck.nudge(1.0)
+		_hold = 0.4
+
+
+func _fit_to_truck() -> void:
+	var spec := Game.truck()
+	var id := str(spec.get("id", ""))
+	var length := float(spec.get("wheelbase", 3.2)) + float(spec.get("front_over", 0.8)) + float(spec.get("rear_over", 0.8))
+	var width := float(spec.get("width", 1.9))
+	if _blob and _blob.mesh is PlaneMesh:
+		(_blob.mesh as PlaneMesh).size = Vector2(width + 1.1, length + 0.8)
+	if id == _fitted_truck:
+		return
+	_fitted_truck = id
+	distance = clampf(4.8 + length * 0.48, 6.0, 12.4)
+	pitch = 0.3
+	_target.y = 0.72 + float(spec.get("roof", 1.5)) * 0.18
+
+
+func _contact_texture() -> Texture2D:
+	var image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 128:
+			var d := Vector2(float(x) - 63.5, float(y) - 63.5).length() / 64.0
+			var alpha := clampf(1.0 - smoothstep(0.05, 1.0, d), 0.0, 1.0)
+			alpha = alpha * alpha * 0.62
+			image.set_pixel(x, y, Color(0, 0, 0, alpha))
+	return ImageTexture.create_from_image(image)
 
 
 func _build_room() -> void:
@@ -127,16 +250,26 @@ func _build_room() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	# Compatibility is LDR and has no glow or clearcoat. Lift the studio so the
 	# paint still has a highlight and chrome has something to reflect.
-	env.tonemap_exposure = 1.08 if compat else 0.86
-	env.ambient_light_energy = 0.78 if compat else 0.36
-	env.background_energy_multiplier = 0.72 if compat else 0.42
+	env.tonemap_exposure = 1.12 if compat else 0.98
+	env.ambient_light_energy = 0.82 if compat else 0.5
+	env.background_energy_multiplier = 0.78 if compat else 0.55
 	env.glow_enabled = not compat
-	env.glow_intensity = 0.22
-	env.glow_strength = 0.42
-	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 1.25
+	env.glow_intensity = 0.28
+	env.glow_strength = 0.48
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.15
 	env.ssr_enabled = false
-	env.ssao_enabled = false
+	# Godot 4.5 enables SSAO on Forward+ only. Mobile and Compatibility keep the
+	# contact blob under the truck, which is what the phone and the web build use.
+	var method := RenderingServer.get_current_rendering_method()
+	env.ssao_enabled = method == "forward_plus"
+	env.ssao_radius = 1.05
+	env.ssao_intensity = 1.8
+	env.ssao_power = 1.35
+	env.ssao_detail = 0.45
+	env.ssao_horizon = 0.12
+	env.ssao_sharpness = 0.55
+	env.ssao_light_affect = 0.35
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.08 if compat else 1.05
 	env.adjustment_saturation = 1.08 if compat else 1.06
@@ -145,7 +278,7 @@ func _build_room() -> void:
 	if hdr is Texture2D:
 		var panorama := PanoramaSkyMaterial.new()
 		panorama.panorama = hdr
-		panorama.energy_multiplier = 0.85 if compat else 0.4
+		panorama.energy_multiplier = 0.9 if compat else 0.55
 		sky.sky_material = panorama
 	else:
 		var fallback := ProceduralSkyMaterial.new()
@@ -201,21 +334,22 @@ func _build_room() -> void:
 	ring.material_override = ring_mat
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_table.add_child(ring)
-	var blob := MeshInstance3D.new()
-	var blob_mesh := CylinderMesh.new()
-	blob_mesh.top_radius = 2.1
-	blob_mesh.bottom_radius = 2.1
-	blob_mesh.height = 0.01
-	blob.mesh = blob_mesh
-	blob.position.y = 0.046
+	_blob = MeshInstance3D.new()
+	var blob_mesh := PlaneMesh.new()
+	blob_mesh.size = Vector2(2.4, 5.2)
+	_blob.mesh = blob_mesh
+	_blob.position.y = 0.05
 	var blob_mat := StandardMaterial3D.new()
 	blob_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	blob_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	blob_mat.albedo_color = Color(0, 0, 0, 0.28)
+	blob_mat.albedo_color = Color(1, 1, 1, 1)
+	blob_mat.albedo_texture = _contact_texture()
+	blob_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	blob_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	blob.material_override = blob_mat
-	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_table.add_child(blob)
+	blob_mat.disable_receive_shadows = true
+	_blob.material_override = blob_mat
+	_blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_table.add_child(_blob)
 
 	var wall := MaterialsLib.concrete(null, 0.84, 0.03, Color(0.16, 0.165, 0.18))
 	# Nose of the imported truck points down -Z, so the front-view backdrop is +Z.
@@ -239,7 +373,7 @@ func _build_room() -> void:
 	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(title)
 	var sub := Label3D.new()
-	sub.text = "OMNIPRESENT"
+	sub.text = "KOIFLAME"
 	sub.font = load("res://fonts/Figtree-SemiBold.ttf")
 	sub.font_size = 64
 	sub.pixel_size = 0.004
@@ -275,14 +409,14 @@ func _build_room() -> void:
 	add_child(cabinet)
 
 	# Key light is off to the side. A head-on key is what clipped the old windshield.
-	_sun(Vector3(7.4, 6.8, -1.6), Vector3(0, 0.9, 0.2), Color(1.0, 0.95, 0.88), 1.45 if compat else 1.25, true)
-	_sun(Vector3(-5.5, 3.2, 4.4), Vector3(0, 0.8, 0), Color(0.62, 0.74, 1.0), 0.55 if compat else 0.32, false)
+	_sun(Vector3(7.4, 8.2, -2.2), Vector3(0, 0.7, 0.1), Color(1.0, 0.95, 0.88), 1.65 if compat else 1.45, true)
+	_sun(Vector3(-5.5, 3.6, 4.4), Vector3(0, 0.8, 0), Color(0.62, 0.74, 1.0), 0.7 if compat else 0.48, false)
 	_spot(Vector3(0.2, 5.0, -1.4), Vector3(0, 0.7, 0.2), Color(1, 0.97, 0.93), 1.7 if compat else 2.4)
 
 	var probe := ReflectionProbe.new()
 	probe.size = Vector3(14, 7, 14)
 	probe.origin_offset = Vector3(0, 1.8, 0)
-	probe.intensity = 1.05 if compat else 0.85
+	probe.intensity = 1.15 if compat else 0.95
 	probe.interior = true
 	probe.box_projection = true
 	probe.enable_shadows = false
@@ -327,11 +461,14 @@ func _sun(from: Vector3, to: Vector3, color: Color, energy: float, shadows: bool
 	light.light_energy = energy
 	light.shadow_enabled = shadows
 	if shadows:
-		light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-		light.directional_shadow_max_distance = 18.0
-		light.shadow_bias = 0.04
-		light.shadow_normal_bias = 1.2
-		light.light_angular_distance = 1.1
+		light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		light.directional_shadow_blend_splits = true
+		light.directional_shadow_max_distance = 16.0
+		light.directional_shadow_fade_start = 0.86
+		light.shadow_bias = 0.025
+		light.shadow_normal_bias = 0.65
+		light.shadow_blur = 1.35
+		light.light_angular_distance = 0.65
 	add_child(light)
 	light.look_at_from_position(from, to, Vector3.UP)
 

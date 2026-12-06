@@ -7,6 +7,7 @@ const SAVE_PATH := "user://truck_bay.json"
 
 signal changed
 signal toast_emitted(text: String)
+signal ui_click(kind: String)
 
 var autosave := true
 var mute_toasts := false
@@ -18,7 +19,17 @@ var loadouts := {}
 var stats := {}
 var quest_rewarded: Array[String] = []
 var seen_intro := false
+var tutorial_done := false
+var seen_tips: Array[String] = []
 var sound := true
+var vol_master := 1.0
+var vol_music := 0.7
+var vol_sfx := 1.0
+var vol_ui := 1.0
+var ui_scale := 1.0
+var builds: Array = []
+var window_mode := "windowed"
+var resolution := "1600x900"
 
 
 func _ready() -> void:
@@ -102,6 +113,7 @@ func set_paint(id: String) -> void:
 		_fail("Unknown paint.")
 		return
 	loadout()["paint"] = id
+	_note_challenge("paint")
 	_commit([])
 
 
@@ -110,6 +122,8 @@ func set_finish(id: String) -> void:
 		_fail("Unknown finish.")
 		return
 	loadout()["finish"] = id
+	if id == "matte":
+		_note_challenge("matte")
 	_commit([])
 
 
@@ -122,6 +136,9 @@ func equip(part_id: String) -> void:
 		_fail("You don't own that yet.")
 		return
 	loadout()[str(item["slot"])] = part_id
+	ui_click.emit("equip")
+	if str(item["slot"]) == "lift" and part_id != "lf-0":
+		_note_challenge("lift")
 	_commit([])
 
 
@@ -158,6 +175,10 @@ func buy(part_id: String, currency: String) -> void:
 	loadout()[str(item["slot"])] = part_id
 	var notes: Array[String] = ["%s equipped." % item["name"]]
 	notes.append_array(_grant_ready())
+	ui_click.emit("purchase")
+	_note_challenge("buy")
+	if str(item["slot"]) == "lift" and part_id != "lf-0":
+		_note_challenge("lift")
 	_commit(notes)
 
 
@@ -210,6 +231,8 @@ func apply_run(payout: Dictionary) -> Dictionary:
 	stats["best_coins"] = maxi(int(stats.get("best_coins", 0)), int(payout.get("coins", 0)))
 	var notes: Array[String] = ["Banked %s coins from the trail." % Catalog.commas(int(payout.get("coins", 0)))]
 	notes.append_array(_grant_ready())
+	if bool(payout.get("finished", false)):
+		_note_challenge("run")
 	_commit(notes)
 	return {"notes": notes}
 
@@ -291,6 +314,94 @@ func dismiss_intro() -> void:
 	_commit([])
 
 
+func finish_tutorial() -> void:
+	tutorial_done = true
+	seen_intro = true
+	_commit([])
+
+
+func replay_tutorial() -> void:
+	tutorial_done = false
+	_commit([])
+
+
+func mark_tip(id: String) -> void:
+	if seen_tips.has(id):
+		return
+	seen_tips.append(id)
+	_commit([])
+
+
+func tip_seen(id: String) -> bool:
+	return seen_tips.has(id)
+
+
+func set_volume(bus: String, value: float) -> void:
+	var clamped := clampf(value, 0.0, 1.0)
+	match bus:
+		"master":
+			vol_master = clamped
+		"music":
+			vol_music = clamped
+		"sfx":
+			vol_sfx = clamped
+		"ui":
+			vol_ui = clamped
+		_:
+			return
+	_commit([])
+
+
+func set_ui_scale(value: float) -> void:
+	ui_scale = clampf(value, 0.8, 1.4)
+	_commit([])
+
+
+func set_window(mode: String, res: String) -> void:
+	if mode in ["windowed", "fullscreen", "borderless"]:
+		window_mode = mode
+	if res.split("x").size() == 2:
+		resolution = res
+	_commit([])
+
+
+func save_build(build_name: String) -> void:
+	var label := build_name.strip_edges()
+	if label == "":
+		label = "Bay %d" % (builds.size() + 1)
+	if builds.size() >= 6:
+		builds.pop_front()
+	builds.append({
+		"name": label,
+		"truck_id": truck_id,
+		"loadout": loadout().duplicate(true),
+	})
+	_commit(["Saved %s." % label])
+
+
+func load_build(index: int) -> void:
+	if index < 0 or index >= builds.size():
+		return
+	var entry: Dictionary = builds[index]
+	var id := str(entry.get("truck_id", ""))
+	if Catalog.truck(id).is_empty():
+		return
+	truck_id = id
+	loadouts[id] = _clean_loadout(entry.get("loadout", {}), Catalog.starter_loadout(truck()))
+	_commit(["Loaded %s." % str(entry.get("name", "build"))])
+
+
+func challenge_view() -> Dictionary:
+	var spec := Catalog.challenge_for(today())
+	var done := str(stats.get("challenge_day", "")) == today()
+	return {
+		"title": spec.get("title", ""),
+		"detail": spec.get("detail", ""),
+		"coins": int(spec.get("coins", 0)),
+		"done": done,
+	}
+
+
 func toggle_sound() -> void:
 	sound = not sound
 	_commit([])
@@ -298,7 +409,7 @@ func toggle_sound() -> void:
 
 func to_dict() -> Dictionary:
 	return {
-		"version": 2,
+		"version": 3,
 		"coins": coins,
 		"cores": cores,
 		"owned": owned.duplicate(),
@@ -307,7 +418,17 @@ func to_dict() -> Dictionary:
 		"stats": stats.duplicate(true),
 		"quest_rewarded": quest_rewarded.duplicate(),
 		"seen_intro": seen_intro,
+		"tutorial_done": tutorial_done,
+		"seen_tips": seen_tips.duplicate(),
 		"sound": sound,
+		"vol_master": vol_master,
+		"vol_music": vol_music,
+		"vol_sfx": vol_sfx,
+		"vol_ui": vol_ui,
+		"ui_scale": ui_scale,
+		"builds": builds.duplicate(true),
+		"window_mode": window_mode,
+		"resolution": resolution,
 	}
 
 
@@ -356,7 +477,17 @@ func _apply_default() -> void:
 	}
 	quest_rewarded = []
 	seen_intro = false
+	tutorial_done = false
+	seen_tips = []
 	sound = true
+	vol_master = 1.0
+	vol_music = 0.7
+	vol_sfx = 1.0
+	vol_ui = 1.0
+	ui_scale = 1.0
+	builds = []
+	window_mode = "windowed"
+	resolution = "1600x900"
 
 
 func _apply_dict(data: Dictionary) -> void:
@@ -386,12 +517,48 @@ func _apply_dict(data: Dictionary) -> void:
 				if quest["id"] == text and not quest_rewarded.has(text):
 					quest_rewarded.append(text)
 	seen_intro = data.get("seen_intro") == true
+	if data.has("tutorial_done"):
+		tutorial_done = data.get("tutorial_done") == true
+	elif seen_intro:
+		# A save from before the guided tutorial already left the bay. Don't replay it.
+		tutorial_done = true
+	if data.get("seen_tips") is Array:
+		for tip_id in data["seen_tips"]:
+			var tip := str(tip_id)
+			if tip != "" and not seen_tips.has(tip):
+				seen_tips.append(tip)
 	# Version 1 saves stored sound off by default before the Godot build had any
 	# audio, so that value was never a player's choice. Turn it on for them once.
 	if int(data.get("version", 1)) >= 2:
 		sound = data.get("sound") != false
 	else:
 		sound = true
+	vol_master = _unit(data.get("vol_master"), 1.0)
+	vol_music = _unit(data.get("vol_music"), 0.7)
+	vol_sfx = _unit(data.get("vol_sfx"), 1.0)
+	vol_ui = _unit(data.get("vol_ui"), 1.0)
+	ui_scale = clampf(_unit(data.get("ui_scale"), 1.0), 0.8, 1.4)
+	var mode := str(data.get("window_mode", "windowed"))
+	if mode in ["windowed", "fullscreen", "borderless"]:
+		window_mode = mode
+	var res := str(data.get("resolution", "1600x900"))
+	if res.split("x").size() == 2:
+		resolution = res
+	builds = []
+	if data.get("builds") is Array:
+		for entry in data["builds"]:
+			if not (entry is Dictionary):
+				continue
+			var id := str(entry.get("truck_id", ""))
+			if Catalog.truck(id).is_empty():
+				continue
+			builds.append({
+				"name": str(entry.get("name", "Bay")),
+				"truck_id": id,
+				"loadout": _clean_loadout(entry.get("loadout", {}), Catalog.starter_loadout(Catalog.truck(id))),
+			})
+		if builds.size() > 6:
+			builds = builds.slice(builds.size() - 6)
 
 
 func _clean_loadout(candidate, fallback: Dictionary) -> Dictionary:
@@ -401,7 +568,7 @@ func _clean_loadout(candidate, fallback: Dictionary) -> Dictionary:
 		next["paint"] = str(source["paint"])
 	if not Catalog.finish(str(source.get("finish", ""))).is_empty():
 		next["finish"] = str(source["finish"])
-	for slot in ["wheel", "tire", "lift", "bumper", "light", "exhaust", "spoiler", "wrap"]:
+	for slot in ["wheel", "tire", "lift", "bumper", "light", "exhaust", "spoiler", "wrap", "engine", "decal"]:
 		next[slot] = _owned_slot(source.get(slot), slot, str(fallback[slot]))
 	return next
 
@@ -443,6 +610,25 @@ func _clean_stats(raw: Dictionary) -> Dictionary:
 		receipts = receipts.slice(receipts.size() - 40)
 	next["receipts"] = receipts
 	return next
+
+
+func _unit(value, fallback: float) -> float:
+	if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+		return fallback
+	return clampf(float(value), 0.0, 2.0)
+
+
+func _note_challenge(need: String) -> void:
+	if str(stats.get("challenge_day", "")) == today():
+		return
+	var spec := Catalog.challenge_for(today())
+	if str(spec.get("need", "")) != need:
+		return
+	stats["challenge_day"] = today()
+	var bonus := int(spec.get("coins", 0))
+	coins += bonus
+	if not mute_toasts:
+		toast_emitted.emit("%s: +%s coins." % [str(spec.get("title", "Challenge")), Catalog.commas(bonus)])
 
 
 func _count(value, fallback: int) -> int:

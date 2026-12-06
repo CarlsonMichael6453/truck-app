@@ -14,8 +14,13 @@ var _engine: AudioStreamPlayer
 var _engine_on := false
 
 
+var _ambience: AudioStreamPlayer
+var _ui_names := ["tap", "purchase", "equip", "tick"]
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_ensure_buses()
 	_streams["coin"] = _tone([1318.5, 1760.0], 0.11, 0.32, "square")
 	_streams["hit"] = _thud()
 	_streams["crash"] = _thud(0.5)
@@ -25,17 +30,61 @@ func _ready() -> void:
 	_streams["finish"] = _tone([523.3, 659.3, 784.0, 1046.5], 0.5, 0.3, "triangle")
 	_streams["tick"] = _tone([660.0], 0.12, 0.28, "triangle")
 	_streams["go"] = _tone([990.0], 0.28, 0.3, "triangle")
-	_streams["tap"] = _tone([720.0], 0.04, 0.16, "triangle")
+	_streams["tap"] = _tone([880.0], 0.045, 0.18, "triangle")
+	_streams["purchase"] = _tone([523.3, 659.3, 784.0], 0.28, 0.28, "triangle")
+	_streams["equip"] = _tone([420.0, 680.0], 0.09, 0.22, "square")
+	_streams["rev"] = _sweep(70.0, 160.0, 0.55, 0.28)
 	for i in 6:
 		var player := AudioStreamPlayer.new()
-		player.bus = "Master"
+		player.bus = _bus("SFX")
 		add_child(player)
 		_players.append(player)
 	_engine = AudioStreamPlayer.new()
 	_engine.stream = _engine_loop()
 	_engine.volume_db = -12.0
+	_engine.bus = _bus("SFX")
 	add_child(_engine)
+	_ambience = AudioStreamPlayer.new()
+	_ambience.stream = _room_loop()
+	_ambience.volume_db = -18.0
+	_ambience.bus = _bus("Music")
+	add_child(_ambience)
 	Game.changed.connect(_on_game)
+	if not Game.ui_click.is_connected(_on_click):
+		Game.ui_click.connect(_on_click)
+	apply_volumes()
+
+
+func apply_volumes() -> void:
+	_set_bus("Master", Game.vol_master, not Game.sound)
+	_set_bus("Music", Game.vol_music, false)
+	_set_bus("SFX", Game.vol_sfx, false)
+	_set_bus("UI", Game.vol_ui, false)
+
+
+func ambience(on: bool) -> void:
+	if _ambience == null:
+		return
+	if not on or not Game.sound:
+		if _ambience.playing:
+			_ambience.stop()
+		return
+	if not _ambience.playing:
+		_ambience.play()
+
+
+static func unlock_web_audio() -> String:
+	if not OS.has_feature("web"):
+		return "native"
+	var bridge = Engine.get_singleton("JavaScriptBridge")
+	if bridge == null:
+		return "no-bridge"
+	var result = bridge.eval("window.truckUnlockAudio ? window.truckUnlockAudio() : 'missing'", true)
+	return str(result)
+
+
+func _on_click(kind: String) -> void:
+	play(kind if _streams.has(kind) else "tap")
 
 
 func play(name: String, pitch: float = 1.0) -> void:
@@ -43,6 +92,7 @@ func play(name: String, pitch: float = 1.0) -> void:
 		return
 	var player := _players[_next]
 	_next = (_next + 1) % _players.size()
+	player.bus = _bus("UI" if name in _ui_names else "SFX")
 	player.stream = _streams[name]
 	player.pitch_scale = pitch
 	player.play()
@@ -62,8 +112,53 @@ func engine(on: bool, speed01: float = 0.5) -> void:
 
 
 func _on_game() -> void:
-	if not Game.sound and _engine.playing:
-		_engine.stop()
+	apply_volumes()
+	if not Game.sound:
+		if _engine.playing:
+			_engine.stop()
+		if _ambience and _ambience.playing:
+			_ambience.stop()
+
+
+func _ensure_buses() -> void:
+	if AudioServer.get_bus_index("Music") >= 0 and AudioServer.get_bus_index("SFX") >= 0 and AudioServer.get_bus_index("UI") >= 0:
+		return
+	for bus_name in ["Music", "SFX", "UI"]:
+		if AudioServer.get_bus_index(bus_name) >= 0:
+			continue
+		AudioServer.add_bus()
+		var index := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(index, bus_name)
+		AudioServer.set_bus_send(index, "Master")
+
+
+func _bus(bus_name: String) -> String:
+	return bus_name if AudioServer.get_bus_index(bus_name) >= 0 else "Master"
+
+
+func _set_bus(bus_name: String, linear: float, mute: bool) -> void:
+	var index := AudioServer.get_bus_index(bus_name)
+	if index < 0:
+		return
+	AudioServer.set_bus_mute(index, mute)
+	AudioServer.set_bus_volume_db(index, linear_to_db(clampf(linear, 0.001, 1.0)))
+
+
+func _room_loop() -> AudioStreamWAV:
+	var frames := int(RATE * 2.0)
+	var samples := PackedFloat32Array()
+	samples.resize(frames)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 19
+	var low := 0.0
+	var air := 0.0
+	for i in frames:
+		low = lerpf(low, rng.randf_range(-1.0, 1.0), 0.02)
+		air = lerpf(air, rng.randf_range(-1.0, 1.0), 0.18)
+		var t := float(i) / RATE
+		var hum := sin(t * 58.0 * TAU) * 0.25 + sin(t * 120.0 * TAU) * 0.08
+		samples[i] = (low * 0.55 + air * 0.12 + hum) * 0.22
+	return _wav(samples, true)
 
 
 func _tone(notes: Array, length: float, gain: float, wave: String) -> AudioStreamWAV:

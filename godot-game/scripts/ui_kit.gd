@@ -42,7 +42,7 @@ static func theme() -> Theme:
 	made.set_stylebox("hover", "Button", hover)
 	made.set_stylebox("pressed", "Button", pressed)
 	made.set_stylebox("disabled", "Button", disabled)
-	made.set_stylebox("focus", "Button", normal)
+	made.set_stylebox("focus", "Button", _focus_style(PANEL2))
 	made.set_color("font_hover_color", "Button", CREAM)
 	made.set_color("font_pressed_color", "Button", INK)
 	made.set_font_size("font_size", "Button", 18)
@@ -72,11 +72,32 @@ static func box(color: Color, radius: int, border: Color = Color(0, 0, 0, 0)) ->
 	return style
 
 
+static func focus_style(fill: Color = PANEL2) -> StyleBoxFlat:
+	return _focus_style(fill)
+
+
+static func _focus_style(fill: Color) -> StyleBoxFlat:
+	var style := box(fill, 18, COPPER)
+	style.border_width_left = 3
+	style.border_width_top = 3
+	style.border_width_right = 3
+	style.border_width_bottom = 3
+	style.expand_margin_left = 2
+	style.expand_margin_right = 2
+	return style
+
+
 static func button(text: String, kind := "panel") -> Button:
 	var btn := Button.new()
 	btn.text = text
 	btn.custom_minimum_size = Vector2(0, 48)
-	btn.focus_mode = Control.FOCUS_NONE
+	btn.focus_mode = Control.FOCUS_ALL
+	btn.add_theme_stylebox_override("focus", _focus_style(COPPER if kind == "copper" else PANEL2))
+	btn.pressed.connect(func():
+		if is_instance_valid(Game):
+			Game.ui_click.emit("tap")
+	)
+	btn.focus_entered.connect(func(): _reveal(btn))
 	if kind == "copper":
 		btn.add_theme_stylebox_override("normal", box(COPPER, 18))
 		btn.add_theme_stylebox_override("hover", box(Color("ffb088"), 18))
@@ -93,6 +114,15 @@ static func button(text: String, kind := "panel") -> Button:
 		btn.add_theme_stylebox_override("pressed", empty)
 		btn.add_theme_color_override("font_color", MUTED)
 	return btn
+
+
+static func _reveal(control: Control) -> void:
+	var parent := control.get_parent()
+	while parent:
+		if parent is ScrollContainer:
+			(parent as ScrollContainer).ensure_control_visible(control)
+			return
+		parent = parent.get_parent()
 
 
 static func label(text: String, size: int, color: Color, display := false) -> Label:

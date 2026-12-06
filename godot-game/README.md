@@ -2,7 +2,11 @@
 
 A portrait-and-landscape Godot 4.5 game for phones. It is the native companion to the Vite garage in this repo. The web app is unchanged. Trucks, parts, paints, trails, quests, and the test register follow that catalog. Every name is fictional.
 
-The phone renderer is **Mobile** (Godot 4.5.2, the same editor line as `engine-demos/godot` on the engine-demo branch). Clearcoat, chrome, rubber, and a reflection probe stay on. Screen-space reflections and ambient occlusion stay off so a phone can hold 60 fps on one truck. The windshield uses `shaders/windshield.gdshader`, which ignores the key light and caps its brightness. That is the fix for the showroom demo, where clearcoat glass turned white against the key light.
+The phone renderer is **Mobile** (Godot 4.5.2, the same editor line as `engine-demos/godot` on the engine-demo branch). Clearcoat, chrome, rubber, and a reflection probe stay on. Screen-space reflections stay off. Godot 4.5 only allows SSAO on Forward+. Mobile and the web Compatibility build use a soft contact blob under the truck instead. The windshield uses `shaders/windshield.gdshader`, which ignores the key light and caps its brightness.
+
+The company line on screen is KoiFlame Studios. The bundle id is still `com.omnipresentgames.truckapp`.
+
+Thirteen fictional trucks are in the bay, each with its own mass, travel, and grip. Beds are hollow (floor, inner walls, wheel-well humps, a tailgate). A first launch shows a KoiFlame splash, a title screen whose button resumes Web Audio, and a skippable tutorial that is saved. Keyboard, mouse, touch, and gamepad share one InputMap. Audio buses are Master, Music, SFX, and UI.
 
 ## Open and run
 

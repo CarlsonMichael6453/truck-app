@@ -24,13 +24,23 @@ const FINISHES: Array[Dictionary] = [
 	{"id": "matte", "name": "Matte", "metal": 0.04, "rough": 0.82, "coat": 0.02, "coat_rough": 0.55, "iridescence": 0.0},
 	{"id": "satin", "name": "Satin", "metal": 0.42, "rough": 0.45, "coat": 0.32, "coat_rough": 0.24, "iridescence": 0.0},
 	{"id": "pearl", "name": "Pearl", "metal": 0.24, "rough": 0.16, "coat": 1.0, "coat_rough": 0.04, "iridescence": 1.0},
+	{"id": "chrome", "name": "Chrome wrap", "metal": 1.0, "rough": 0.07, "coat": 1.0, "coat_rough": 0.04, "iridescence": 0.0},
 ]
 
 const TRUCKS: Array[Dictionary] = [
-	{"id": "ridgehaul-summit", "brand": "Ridgehaul", "model": "Summit", "role": "Half-ton", "blurb": "The half-ton you take when the day is ordinary and the road is not.", "paint": "copper", "plate": "SMIT 150", "wheelbase": 3.4, "track": 1.56, "front_over": 0.78, "rear_over": 0.78, "width": 1.86, "clearance": 0.26, "belt": 0.96, "roof": 1.58, "cab_front": 1.18},
-	{"id": "veldt-meridian", "brand": "Veldt", "model": "Meridian", "role": "Desert hauler", "blurb": "A long bed and tall arches for sand that never agreed to be a road.", "paint": "sand", "plate": "VLDT 4", "wheelbase": 3.55, "track": 1.7, "front_over": 0.86, "rear_over": 1.15, "width": 1.98, "clearance": 0.32, "belt": 1.04, "roof": 1.7, "cab_front": 1.05},
-	{"id": "northline-harbor", "brand": "Northline", "model": "Harbor", "role": "City utility", "blurb": "Upright cab, square corners, happier with a ladder than a trophy.", "paint": "ice", "plate": "HBR 220", "wheelbase": 3.2, "track": 1.52, "front_over": 0.7, "rear_over": 0.9, "width": 1.82, "clearance": 0.28, "belt": 1.0, "roof": 1.82, "cab_front": 0.92},
-	{"id": "kestrel-talon", "brand": "Kestrel", "model": "Talon", "role": "Sport truck", "blurb": "Low roof, long hood, and no interest in staying behind anything.", "paint": "violet", "plate": "TLN X", "wheelbase": 3.15, "track": 1.66, "front_over": 0.95, "rear_over": 0.58, "width": 1.94, "clearance": 0.22, "belt": 0.9, "roof": 1.36, "cab_front": 0.95},
+	{"id": "ridgehaul-summit", "brand": "Ridgehaul", "model": "Summit", "role": "Half-ton", "blurb": "The half-ton you take when the day is ordinary and the road is not.", "paint": "copper", "plate": "SMIT 150", "wheelbase": 3.4, "track": 1.56, "front_over": 0.78, "rear_over": 0.78, "width": 1.86, "clearance": 0.26, "belt": 0.96, "roof": 1.58, "cab_front": 1.18, "tandem": 0.0, "dual_gap": 0.0, "mass": 2140, "travel": 0.11, "stiffness": 128, "damping": 14, "com": 0.62, "grip": 0.92, "power": 310, "offroad": 44, "handling": 58},
+	{"id": "veldt-meridian", "brand": "Veldt", "model": "Meridian", "role": "Desert hauler", "blurb": "A long bed and tall arches for sand that never agreed to be a road.", "paint": "sand", "plate": "VLDT 4", "wheelbase": 3.55, "track": 1.7, "front_over": 0.86, "rear_over": 1.15, "width": 1.98, "clearance": 0.32, "belt": 1.04, "roof": 1.7, "cab_front": 1.05, "tandem": 0.0, "dual_gap": 0.0, "mass": 2460, "travel": 0.16, "stiffness": 104, "damping": 12, "com": 0.72, "grip": 1.02, "power": 345, "offroad": 76, "handling": 40},
+	{"id": "northline-harbor", "brand": "Northline", "model": "Harbor", "role": "City utility", "blurb": "Upright cab, square corners, happier with a ladder than a trophy.", "paint": "ice", "plate": "HBR 220", "wheelbase": 3.2, "track": 1.52, "front_over": 0.7, "rear_over": 0.9, "width": 1.82, "clearance": 0.28, "belt": 1.0, "roof": 1.82, "cab_front": 0.92, "tandem": 0.0, "dual_gap": 0.0, "mass": 1980, "travel": 0.10, "stiffness": 136, "damping": 15, "com": 0.68, "grip": 0.88, "power": 275, "offroad": 48, "handling": 54},
+	{"id": "kestrel-talon", "brand": "Kestrel", "model": "Talon", "role": "Sport truck", "blurb": "Low roof, long hood, and no interest in staying behind anything.", "paint": "violet", "plate": "TLN X", "wheelbase": 3.15, "track": 1.66, "front_over": 0.95, "rear_over": 0.58, "width": 1.94, "clearance": 0.22, "belt": 0.9, "roof": 1.36, "cab_front": 0.95, "tandem": 0.0, "dual_gap": 0.0, "mass": 1840, "travel": 0.07, "stiffness": 168, "damping": 18, "com": 0.46, "grip": 1.08, "power": 420, "offroad": 22, "handling": 86},
+	{"id": "fieldstone-quarry", "brand": "Fieldstone", "model": "Quarry", "role": "Square-body", "blurb": "A square cab and a stepside bed. It looks like it still has a paper map in the glovebox.", "paint": "ice", "plate": "QRY 80", "wheelbase": 2.92, "track": 1.48, "front_over": 0.62, "rear_over": 0.88, "width": 1.78, "clearance": 0.24, "belt": 1.0, "roof": 1.56, "cab_front": 0.7, "tandem": 0.0, "dual_gap": 0.0, "mass": 1720, "travel": 0.09, "stiffness": 118, "damping": 13, "com": 0.58, "grip": 0.84, "power": 205, "offroad": 36, "handling": 50},
+	{"id": "halcyon-broadside", "brand": "Halcyon", "model": "Broadside", "role": "Crew cab", "blurb": "Four doors, a short bed, and the posture of a truck that knows the school run and the job site.", "paint": "sage", "plate": "HLC 1", "wheelbase": 3.95, "track": 1.74, "front_over": 0.84, "rear_over": 0.72, "width": 2.02, "clearance": 0.27, "belt": 1.02, "roof": 1.66, "cab_front": 1.38, "tandem": 0.0, "dual_gap": 0.0, "mass": 2720, "travel": 0.12, "stiffness": 142, "damping": 15, "com": 0.70, "grip": 0.94, "power": 395, "offroad": 34, "handling": 48},
+	{"id": "pebble-wren", "brand": "Pebble", "model": "Wren", "role": "Compact", "blurb": "Narrow, light, and happier in a city stall than on a podium.", "paint": "sage", "plate": "WRN 2", "wheelbase": 2.68, "track": 1.4, "front_over": 0.56, "rear_over": 0.64, "width": 1.68, "clearance": 0.22, "belt": 0.92, "roof": 1.5, "cab_front": 0.58, "tandem": 0.0, "dual_gap": 0.0, "mass": 1510, "travel": 0.09, "stiffness": 122, "damping": 13, "com": 0.54, "grip": 0.90, "power": 180, "offroad": 32, "handling": 66},
+	{"id": "ashfall-cairn", "brand": "Ashfall", "model": "Cairn", "role": "Overland", "blurb": "Lifted, snorkeled, and dressed for a road that ended yesterday.", "paint": "sage", "plate": "ASH 4", "wheelbase": 3.3, "track": 1.72, "front_over": 0.92, "rear_over": 0.98, "width": 1.98, "clearance": 0.42, "belt": 1.12, "roof": 1.8, "cab_front": 1.02, "tandem": 0.0, "dual_gap": 0.0, "mass": 2680, "travel": 0.22, "stiffness": 86, "damping": 10, "com": 0.84, "grip": 1.16, "power": 325, "offroad": 92, "handling": 26},
+	{"id": "vesper-lowline", "brand": "Vesper", "model": "Lowline", "role": "Street", "blurb": "The rockers nearly touch the paint. It is a street truck that refuses a curb.", "paint": "crimson", "plate": "VSP R", "wheelbase": 3.05, "track": 1.7, "front_over": 0.94, "rear_over": 0.5, "width": 1.94, "clearance": 0.11, "belt": 0.78, "roof": 1.22, "cab_front": 0.82, "tandem": 0.0, "dual_gap": 0.0, "mass": 1690, "travel": 0.045, "stiffness": 210, "damping": 22, "com": 0.36, "grip": 1.18, "power": 455, "offroad": 8, "handling": 92},
+	{"id": "haulwright-twinline", "brand": "Haulwright", "model": "Twinline", "role": "Dually", "blurb": "Dual rear wheels and a long bed. It was built to leave with more than it brought.", "paint": "porcelain", "plate": "HWL 8", "wheelbase": 4.05, "track": 1.72, "front_over": 0.9, "rear_over": 1.28, "width": 2.3, "clearance": 0.3, "belt": 1.1, "roof": 1.74, "cab_front": 1.2, "tandem": 0.0, "dual_gap": 0.3, "mass": 3480, "travel": 0.13, "stiffness": 160, "damping": 16, "com": 0.76, "grip": 0.86, "power": 440, "offroad": 58, "handling": 28},
+	{"id": "marigold-sundial", "brand": "Marigold", "model": "Sundial", "role": "Vintage", "blurb": "Round fenders, a bright face, and the silhouette of a truck from a decade that liked chrome.", "paint": "crimson", "plate": "SUN 55", "wheelbase": 2.85, "track": 1.44, "front_over": 0.72, "rear_over": 0.8, "width": 1.76, "clearance": 0.23, "belt": 0.96, "roof": 1.58, "cab_front": 0.52, "tandem": 0.0, "dual_gap": 0.0, "mass": 1640, "travel": 0.10, "stiffness": 100, "damping": 11, "com": 0.60, "grip": 0.78, "power": 155, "offroad": 28, "handling": 44},
+	{"id": "keel-deckhand", "brand": "Keel", "model": "Deckhand", "role": "Flatbed", "blurb": "No bed walls. A deck, stakes, and a rack for whatever the morning is hauling.", "paint": "switch", "plate": "KEL 9", "wheelbase": 3.6, "track": 1.62, "front_over": 0.76, "rear_over": 1.08, "width": 1.96, "clearance": 0.29, "belt": 1.02, "roof": 1.72, "cab_front": 0.68, "tandem": 0.0, "dual_gap": 0.0, "mass": 2360, "travel": 0.12, "stiffness": 130, "damping": 14, "com": 0.64, "grip": 0.90, "power": 295, "offroad": 52, "handling": 42},
+	{"id": "hexline-sextant", "brand": "Hexline", "model": "Sextant", "role": "6x6", "blurb": "Three axles, six tires, and a bed long enough to make the bay look small.", "paint": "sand", "plate": "HEX 6", "wheelbase": 4.35, "track": 1.78, "front_over": 0.96, "rear_over": 1.38, "width": 2.1, "clearance": 0.38, "belt": 1.16, "roof": 1.84, "cab_front": 1.22, "tandem": 0.82, "dual_gap": 0.0, "mass": 4180, "travel": 0.18, "stiffness": 148, "damping": 15, "com": 0.80, "grip": 1.00, "power": 490, "offroad": 84, "handling": 22},
 ]
 
 const PARTS: Array[Dictionary] = [
@@ -70,6 +80,15 @@ const PARTS: Array[Dictionary] = [
 	{"id": "wr-geo", "slot": "wrap", "name": "Breakline", "rarity": "rare", "blurb": "Broken chevrons along the doors.", "coins": 1240, "cores": 16, "look": {"kind": "geo", "accent": "#f2c56e"}},
 	{"id": "wr-sunset", "slot": "wrap", "name": "Dusk Fade", "rarity": "epic", "blurb": "A warm fade that pools toward the rear quarter.", "coins": 2700, "cores": 36, "look": {"kind": "sunset", "accent": "#ff7a3c"}},
 	{"id": "wr-circuit", "slot": "wrap", "name": "Myth Circuit", "rarity": "legendary", "blurb": "Thin luminous lines, like a map of a road that isn't real.", "coins": 5600, "cores": 74, "look": {"kind": "circuit", "accent": "#3dffe0"}},
+	{"id": "en-stock", "slot": "engine", "name": "Bay Mill", "rarity": "common", "blurb": "The engine it left the plant with. Honest and a little sleepy.", "coins": 0, "cores": 0, "look": {"power": 1.0}},
+	{"id": "en-tune", "slot": "engine", "name": "Shop Tune", "rarity": "rare", "blurb": "A bay calibration. More shove, same block.", "coins": 900, "cores": 12, "look": {"power": 1.16}},
+	{"id": "en-cam", "slot": "engine", "name": "Ridge Cam", "rarity": "epic", "blurb": "A longer cam and a louder idle. The dyno needle agrees.", "coins": 2400, "cores": 32, "look": {"power": 1.34}},
+	{"id": "en-crate", "slot": "engine", "name": "Crate Six", "rarity": "legendary", "blurb": "A fictional crate motor. Heavier, and not interested in being subtle.", "coins": 5200, "cores": 72, "look": {"power": 1.58}},
+	{"id": "dc-none", "slot": "decal", "name": "Bare panels", "rarity": "common", "blurb": "No decal. The paint has the whole panel.", "coins": 0, "cores": 0, "look": {"kind": "none", "accent": "#ffffff"}},
+	{"id": "dc-spear", "slot": "decal", "name": "Hood Spear", "rarity": "common", "blurb": "A single stripe down the hood. It points the way the truck already faces.", "coins": 220, "cores": 4, "look": {"kind": "spear", "accent": "#f2c56e"}},
+	{"id": "dc-number", "slot": "decal", "name": "Door Numbers", "rarity": "rare", "blurb": "A two-digit call sign on each door. The number is fictional. So is the series.", "coins": 640, "cores": 8, "look": {"kind": "number", "accent": "#f3efe6"}},
+	{"id": "dc-slash", "slot": "decal", "name": "Rally Slash", "rarity": "rare", "blurb": "A diagonal slash across the doors. It reads at speed and in the bay.", "coins": 880, "cores": 12, "look": {"kind": "slash", "accent": "#ff8a3d"}},
+	{"id": "dc-banner", "slot": "decal", "name": "Bed Banner", "rarity": "epic", "blurb": "A band across the bed rails and a small mark on the tailgate.", "coins": 1680, "cores": 22, "look": {"kind": "banner", "accent": "#3dffe0"}},
 ]
 
 const CATEGORIES: Array[Dictionary] = [
@@ -82,6 +101,16 @@ const CATEGORIES: Array[Dictionary] = [
 	{"id": "exhaust", "label": "Exhaust"},
 	{"id": "spoiler", "label": "Spoilers"},
 	{"id": "wrap", "label": "Wraps"},
+	{"id": "engine", "label": "Mills"},
+	{"id": "decal", "label": "Decals"},
+]
+
+const CHALLENGES: Array[Dictionary] = [
+	{"id": "paint", "need": "paint", "title": "New color", "detail": "Change the paint on the truck in the bay.", "coins": 220},
+	{"id": "lift", "need": "lift", "title": "Raise it", "detail": "Equip any lift kit.", "coins": 260},
+	{"id": "run", "need": "run", "title": "Finish line", "detail": "Finish any trail.", "coins": 320},
+	{"id": "matte", "need": "matte", "title": "Matte day", "detail": "Equip the matte finish.", "coins": 180},
+	{"id": "buy", "need": "buy", "title": "Open the catalog", "detail": "Buy any part with coins or Cores.", "coins": 240},
 ]
 
 const PRODUCTS: Array[Dictionary] = [
@@ -207,6 +236,20 @@ static func product(id: String) -> Dictionary:
 	return {}
 
 
+static func challenge_for(day: String) -> Dictionary:
+	var bits := day.split("-")
+	if bits.size() != 3:
+		return CHALLENGES[0]
+	var stamp := Time.get_unix_time_from_datetime_dict({
+		"year": int(bits[0]), "month": int(bits[1]), "day": int(bits[2]),
+		"hour": 12, "minute": 0, "second": 0,
+	})
+	var index := int(stamp / 86400) % CHALLENGES.size()
+	if index < 0:
+		index += CHALLENGES.size()
+	return CHALLENGES[index]
+
+
 static func track(id: String) -> Dictionary:
 	for item in tracks():
 		if item["id"] == id:
@@ -246,6 +289,8 @@ static func starter_loadout(spec: Dictionary) -> Dictionary:
 		"exhaust": "ex-stock",
 		"spoiler": "sp-none",
 		"wrap": "wr-clean",
+		"engine": "en-stock",
+		"decal": "dc-none",
 	}
 
 
@@ -254,7 +299,7 @@ static func mesh_part(id: String) -> bool:
 	if item.is_empty():
 		return false
 	var slot := str(item["slot"])
-	if slot == "wrap" or slot == "lift":
+	if slot == "wrap" or slot == "lift" or slot == "engine" or slot == "decal":
 		return false
 	if id == "sp-none":
 		return false

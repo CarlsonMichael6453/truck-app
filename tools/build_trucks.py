@@ -22,7 +22,7 @@ import bmesh
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL_ROOT = ROOT / "src" / "assets" / "models"
+MODEL_ROOT = Path(os.environ.get("TRUCK_MODEL_ROOT", str(ROOT / "src" / "assets" / "models")))
 PREVIEW_DIR = ROOT / "tools" / "previews"
 ANCHOR_PATH = ROOT / "src" / "content" / "anchors.json"
 
@@ -145,6 +145,278 @@ TRUCKS = [
         "plate": "TLN X",
         "paint": (0.22, 0.14, 0.32),
         "clearance": 0.22,
+    },
+    {
+        "id": "fieldstone-quarry",
+        "wheelbase": 2.92,
+        "track": 1.48,
+        "front_over": 0.62,
+        "rear_over": 0.88,
+        "width": 1.78,
+        "flare": 0.045,
+        "belt": 1.0,
+        "roof": 1.56,
+        "cab_front": 0.7,
+        "cab_rear": -0.58,
+        "hood_nose": 1.82,
+        "radius": 0.018,
+        "crown": 0.006,
+        "tumble": 0.02,
+        "rake": 0.2,
+        "grille": "bars",
+        "lamps": "round",
+        "fastback": 0.0,
+        "cage": False,
+        "scoop": False,
+        "intake": False,
+        "rack": False,
+        "skirt": False,
+        "stepside": True,
+        "plate": "QRY 80",
+        "paint": (0.32, 0.4, 0.48),
+        "clearance": 0.24,
+    },
+    {
+        "id": "halcyon-broadside",
+        "wheelbase": 3.95,
+        "track": 1.74,
+        "front_over": 0.84,
+        "rear_over": 0.72,
+        "width": 2.02,
+        "flare": 0.06,
+        "belt": 1.02,
+        "roof": 1.66,
+        "cab_front": 1.38,
+        "cab_rear": -0.98,
+        "hood_nose": 2.58,
+        "radius": 0.07,
+        "crown": 0.028,
+        "tumble": 0.06,
+        "rake": 0.4,
+        "grille": "slit",
+        "lamps": "blade",
+        "fastback": 0.0,
+        "cage": False,
+        "scoop": False,
+        "intake": False,
+        "rack": False,
+        "skirt": False,
+        "doors": 4,
+        "plate": "HLC 1",
+        "paint": (0.12, 0.22, 0.18),
+        "clearance": 0.27,
+    },
+    {
+        "id": "pebble-wren",
+        "wheelbase": 2.68,
+        "track": 1.4,
+        "front_over": 0.56,
+        "rear_over": 0.64,
+        "width": 1.68,
+        "flare": 0.03,
+        "belt": 0.92,
+        "roof": 1.5,
+        "cab_front": 0.58,
+        "cab_rear": -0.5,
+        "hood_nose": 1.6,
+        "radius": 0.055,
+        "crown": 0.02,
+        "tumble": 0.05,
+        "rake": 0.32,
+        "grille": "grid",
+        "lamps": "rect",
+        "fastback": 0.0,
+        "cage": False,
+        "scoop": False,
+        "intake": False,
+        "rack": False,
+        "skirt": False,
+        "plate": "WRN 2",
+        "paint": (0.45, 0.5, 0.36),
+        "clearance": 0.22,
+    },
+    {
+        "id": "ashfall-cairn",
+        "wheelbase": 3.3,
+        "track": 1.72,
+        "front_over": 0.92,
+        "rear_over": 0.98,
+        "width": 1.98,
+        "flare": 0.16,
+        "belt": 1.12,
+        "roof": 1.8,
+        "cab_front": 1.02,
+        "cab_rear": -0.32,
+        "hood_nose": 2.38,
+        "radius": 0.08,
+        "crown": 0.02,
+        "tumble": 0.04,
+        "rake": 0.38,
+        "grille": "slots",
+        "lamps": "rect",
+        "fastback": 0.0,
+        "cage": False,
+        "scoop": True,
+        "intake": True,
+        "rack": True,
+        "skirt": False,
+        "snorkel": True,
+        "arch": 1.14,
+        "plate": "ASH 4",
+        "paint": (0.28, 0.32, 0.2),
+        "clearance": 0.42,
+    },
+    {
+        "id": "vesper-lowline",
+        "wheelbase": 3.05,
+        "track": 1.7,
+        "front_over": 0.94,
+        "rear_over": 0.5,
+        "width": 1.94,
+        "flare": 0.09,
+        "belt": 0.78,
+        "roof": 1.22,
+        "cab_front": 0.82,
+        "cab_rear": -0.22,
+        "hood_nose": 2.32,
+        "radius": 0.1,
+        "crown": 0.05,
+        "tumble": 0.16,
+        "rake": 0.86,
+        "grille": "slit",
+        "lamps": "blade",
+        "fastback": 0.36,
+        "cage": False,
+        "scoop": False,
+        "intake": False,
+        "rack": False,
+        "skirt": True,
+        "plate": "VSP R",
+        "paint": (0.45, 0.08, 0.1),
+        "clearance": 0.11,
+    },
+    {
+        "id": "haulwright-twinline",
+        "wheelbase": 4.05,
+        "track": 1.72,
+        "dual_gap": 0.3,
+        "front_over": 0.9,
+        "rear_over": 1.28,
+        "width": 2.3,
+        "flare": 0.08,
+        "belt": 1.1,
+        "roof": 1.74,
+        "cab_front": 1.2,
+        "cab_rear": -0.88,
+        "hood_nose": 2.72,
+        "radius": 0.045,
+        "crown": 0.012,
+        "tumble": 0.03,
+        "rake": 0.28,
+        "grille": "bars",
+        "lamps": "rect",
+        "fastback": 0.0,
+        "cage": False,
+        "scoop": False,
+        "intake": False,
+        "rack": False,
+        "skirt": False,
+        "doors": 4,
+        "plate": "HWL 8",
+        "paint": (0.82, 0.82, 0.8),
+        "clearance": 0.3,
+    },
+    {
+        "id": "marigold-sundial",
+        "wheelbase": 2.85,
+        "track": 1.44,
+        "front_over": 0.72,
+        "rear_over": 0.8,
+        "width": 1.76,
+        "flare": 0.14,
+        "belt": 0.96,
+        "roof": 1.58,
+        "cab_front": 0.52,
+        "cab_rear": -0.64,
+        "hood_nose": 1.76,
+        "radius": 0.15,
+        "crown": 0.06,
+        "tumble": 0.1,
+        "rake": 0.24,
+        "grille": "bars",
+        "lamps": "round",
+        "fastback": 0.0,
+        "cage": False,
+        "scoop": False,
+        "intake": False,
+        "rack": False,
+        "skirt": False,
+        "round_fenders": True,
+        "boards": True,
+        "plate": "SUN 55",
+        "paint": (0.72, 0.18, 0.14),
+        "clearance": 0.23,
+    },
+    {
+        "id": "keel-deckhand",
+        "wheelbase": 3.6,
+        "track": 1.62,
+        "front_over": 0.76,
+        "rear_over": 1.08,
+        "width": 1.96,
+        "flare": 0.05,
+        "belt": 1.02,
+        "roof": 1.72,
+        "cab_front": 0.68,
+        "cab_rear": -0.58,
+        "hood_nose": 2.08,
+        "radius": 0.04,
+        "crown": 0.01,
+        "tumble": 0.02,
+        "rake": 0.3,
+        "grille": "grid",
+        "lamps": "rect",
+        "fastback": 0.0,
+        "cage": False,
+        "scoop": False,
+        "intake": False,
+        "rack": True,
+        "skirt": False,
+        "bed": "flat",
+        "plate": "KEL 9",
+        "paint": (0.78, 0.48, 0.12),
+        "clearance": 0.29,
+    },
+    {
+        "id": "hexline-sextant",
+        "wheelbase": 4.35,
+        "track": 1.78,
+        "tandem": 0.82,
+        "front_over": 0.96,
+        "rear_over": 1.38,
+        "width": 2.1,
+        "flare": 0.12,
+        "belt": 1.16,
+        "roof": 1.84,
+        "cab_front": 1.22,
+        "cab_rear": -0.12,
+        "hood_nose": 2.88,
+        "radius": 0.06,
+        "crown": 0.018,
+        "tumble": 0.03,
+        "rake": 0.34,
+        "grille": "slots",
+        "lamps": "rect",
+        "fastback": 0.0,
+        "cage": True,
+        "scoop": False,
+        "intake": True,
+        "rack": False,
+        "skirt": False,
+        "arch": 1.08,
+        "plate": "HEX 6",
+        "paint": (0.55, 0.46, 0.3),
+        "clearance": 0.38,
     },
 ]
 
@@ -420,7 +692,7 @@ def boolean_cut(obj: bpy.types.Object, location: tuple[float, float, float], rad
         "Cutter",
         "cylinder",
         make_mat("CutterMat", (1, 0, 0)),
-        vertices=48,
+        vertices=16,
         radius=radius,
         depth=4.8,
         location=location,
@@ -428,7 +700,7 @@ def boolean_cut(obj: bpy.types.Object, location: tuple[float, float, float], rad
     )
     mod = obj.modifiers.new("Arch", "BOOLEAN")
     mod.operation = "DIFFERENCE"
-    mod.solver = "EXACT"
+    mod.solver = "FAST"
     mod.object = cutter
     apply_modifiers(obj)
     bpy.data.objects.remove(cutter, do_unlink=True)
@@ -455,6 +727,57 @@ def axles(spec: dict) -> tuple[float, float, float, float]:
     return front, -front, front + spec["front_over"], -spec["wheelbase"] / 2 - spec["rear_over"]
 
 
+def normalize(spec: dict) -> dict:
+    filled = {
+        "gap": 0.12,
+        "bed": "pickup",
+        "tandem": 0.0,
+        "dual_gap": 0.0,
+        "arch": 1.0,
+        "doors": 2,
+        "snorkel": False,
+        "boards": False,
+        "round_fenders": False,
+        "stepside": False,
+    }
+    filled.update(spec)
+    return filled
+
+
+def wheel_points(spec: dict) -> list[tuple[float, float]]:
+    """(x, z) of each tire center. Matches TruckBuilder.wheel_points in Godot."""
+    front = spec["wheelbase"] / 2.0
+    rear = -front
+    half = spec["track"] / 2.0
+    tandem = float(spec.get("tandem", 0.0))
+    dual = float(spec.get("dual_gap", 0.0))
+    zs = [front]
+    if tandem > 0.0:
+        zs.extend([rear + tandem * 0.5, rear - tandem * 0.5])
+    else:
+        zs.append(rear)
+    points: list[tuple[float, float]] = []
+    for index, z in enumerate(zs):
+        if index > 0 and dual > 0.0:
+            for side in (-1.0, 1.0):
+                for offset in (-dual * 0.5, dual * 0.5):
+                    points.append((side * half + side * offset, z))
+        else:
+            for side in (-1.0, 1.0):
+                points.append((side * half, z))
+    return points
+
+
+def _box(name: str, mat: bpy.types.Material, size: tuple[float, float, float], location: tuple[float, float, float], bevel_w: float = 0.006) -> bpy.types.Object:
+    obj = primitive(name, "cube", mat, size=1, location=location)
+    obj.scale = size
+    activate(obj)
+    bpy.ops.object.transform_apply(scale=True)
+    if bevel_w > 0:
+        bevel(obj, bevel_w, 1, 40)
+    return obj
+
+
 def build_body(spec: dict, mats: dict) -> bpy.types.Object:
     front, rear, front_z, rear_z = axles(spec)
     hw = spec["width"] / 2
@@ -462,21 +785,29 @@ def build_body(spec: dict, mats: dict) -> bpy.types.Object:
     belt = spec["belt"]
     y0 = spec["clearance"]
     radius = spec["radius"]
+    # The bed used to be the same solid loft as the cab. Keep the rocker low
+    # behind the cab so the bed cavity is actually open.
+    rocker = y0 + 0.32
+    gap_z = spec["cab_rear"] - float(spec.get("gap", 0.12))
     stations = [
-        dict(z=rear_z + 0.16, hw=hw * 0.9, y0=y0 + 0.04, y1=belt - 0.08, r=radius, crown=0.01, tumble=0.02),
-        dict(z=rear - 0.42, hw=hw * 0.98, y0=y0, y1=belt, r=radius, crown=0.02, tumble=spec["tumble"] * 0.4),
-        dict(z=rear, hw=hw + flare, y0=y0 - 0.02, y1=belt + 0.03, r=radius + 0.02, crown=0.025, tumble=spec["tumble"] * 0.3),
-        dict(z=(rear + 0) / 2, hw=hw * 0.95, y0=y0 + 0.03, y1=belt - 0.01, r=radius, crown=0.015, tumble=spec["tumble"]),
-        dict(z=0.05, hw=hw * 0.93, y0=y0 + 0.04, y1=belt - 0.02, r=radius * 0.9, crown=0.012, tumble=spec["tumble"]),
-        dict(z=front - 0.48, hw=hw * 0.98, y0=y0, y1=belt, r=radius, crown=0.02, tumble=spec["tumble"] * 0.5),
-        dict(z=front, hw=hw + flare, y0=y0 - 0.02, y1=belt + 0.04, r=radius + 0.03, crown=0.03, tumble=spec["tumble"] * 0.35),
-        dict(z=front + 0.38, hw=hw * 0.96, y0=y0 + 0.02, y1=belt - 0.04, r=radius, crown=0.02, tumble=spec["tumble"] * 0.2),
-        dict(z=min(spec["hood_nose"] - 0.05, front_z - 0.08), hw=hw * 0.88, y0=y0 + 0.06, y1=belt - 0.16, r=radius, crown=0.02, tumble=0.02),
+        dict(z=rear_z + 0.1, hw=hw * 0.86, y0=y0 + 0.02, y1=rocker, r=radius * 0.85, crown=0.008, tumble=0.02),
+        dict(z=rear, hw=hw * 0.98, y0=y0, y1=rocker + 0.02, r=radius, crown=0.012, tumble=spec["tumble"] * 0.25),
+        dict(z=gap_z, hw=hw * 0.94, y0=y0 + 0.02, y1=rocker, r=radius * 0.9, crown=0.01, tumble=spec["tumble"] * 0.3),
+        dict(z=gap_z + 0.1, hw=hw * 0.95, y0=y0 + 0.02, y1=belt - 0.04, r=radius, crown=spec["crown"], tumble=spec["tumble"] * 0.5),
+        dict(z=front - 0.35, hw=hw + flare * 0.35, y0=y0, y1=belt + 0.02, r=radius, crown=0.02, tumble=spec["tumble"] * 0.4),
+        dict(z=front, hw=hw + flare * 0.5, y0=y0 - 0.01, y1=belt + 0.03, r=radius + 0.015, crown=0.02, tumble=spec["tumble"] * 0.3),
+        dict(z=front + 0.36, hw=hw * 0.96, y0=y0 + 0.02, y1=belt - 0.06, r=radius, crown=0.018, tumble=spec["tumble"] * 0.15),
+        dict(z=min(spec["hood_nose"] - 0.06, front_z - 0.06), hw=hw * 0.84, y0=y0 + 0.05, y1=max(rocker, belt - 0.2), r=radius, crown=0.016, tumble=0.02),
     ]
-    body = loft("PaintBody", stations, mats["paint"], 0.01)
-    for z in (front, rear):
-        boolean_cut(body, (0, STOCK_TIRE_R, z), ARCH_R)
-    bevel(body, 0.008, 2, 30)
+    body = loft("PaintBody", stations, mats["paint"], 0.008)
+    arch = ARCH_R * float(spec.get("arch", 1.0))
+    seen_z: set[float] = set()
+    for _x, z in wheel_points(spec):
+        key = round(z, 2)
+        if key in seen_z:
+            continue
+        seen_z.add(key)
+        boolean_cut(body, (0.0, STOCK_TIRE_R, z), arch * 0.92)
     return body
 
 
@@ -548,7 +879,7 @@ def cut_box(obj: bpy.types.Object, location: tuple[float, float, float], scale: 
     bpy.ops.object.transform_apply(rotation=True, scale=True)
     mod = obj.modifiers.new("Window", "BOOLEAN")
     mod.operation = "DIFFERENCE"
-    mod.solver = "EXACT"
+    mod.solver = "FAST"
     mod.object = cutter
     apply_modifiers(obj)
     bpy.data.objects.remove(cutter, do_unlink=True)
@@ -693,43 +1024,194 @@ def build_pillars(spec: dict, mats: dict) -> list[bpy.types.Object]:
     return made
 
 
-def build_bed(spec: dict, mats: dict) -> list[bpy.types.Object]:
-    _, _, _, rear_z = axles(spec)
-    bed_front = spec["cab_rear"] - 0.04
-    bed_rear = rear_z + 0.2
-    length = bed_front - bed_rear
-    mid = (bed_front + bed_rear) / 2
-    hw = spec["width"] * 0.47
-    wall = 0.42 if not spec["fastback"] else 0.32
-    if spec["rack"]:
-        wall = 0.5
-    floor = primitive("Plastic", "cube", mats["plastic"], size=1, location=(0, spec["clearance"] + 0.18, mid))
-    floor.scale = (hw * 0.92, 0.04, length / 2)
-    activate(floor)
+def _hinged_gate(name: str, mat: bpy.types.Material, size: tuple[float, float, float], hinge: tuple[float, float, float]) -> bpy.types.Object:
+    """A panel whose origin is the bottom hinge, so Godot can swing it open."""
+    gate = primitive(name, "cube", mat, size=1, location=(0, 0, 0))
+    gate.scale = size
+    activate(gate)
     bpy.ops.object.transform_apply(scale=True)
-    bevel(floor, 0.008, 1, 40)
-    pieces = [floor]
-    for side in (-1, 1):
-        panel = primitive("Paint", "cube", mats["paint"], size=1, location=(side * hw, spec["belt"] * 0.55, mid))
-        panel.scale = (0.035, wall / 2, length / 2)
-        activate(panel)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.transform.translate(value=(0.0, size[1] / 2.0, 0.0))
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bevel(gate, 0.006, 1, 35)
+    gate.location = hinge
+    return gate
+
+
+def _one_fender(mats: dict, x: float, z: float, radius: float, width: float, length_scale: float, roundish: bool) -> bpy.types.Object:
+    if roundish:
+        bulb = primitive("Paint", "uv", mats["paint"], radius=radius * 0.78, location=(x, STOCK_TIRE_R + 0.06, z), segments=16, ring_count=10)
+        bulb.scale = (max(0.35, width / (radius * 1.6)), 0.82, length_scale)
+        activate(bulb)
         bpy.ops.object.transform_apply(scale=True)
-        bevel(panel, 0.006, 2, 35)
-        rail = tube(
-            "Chrome",
-            [(side * hw, spec["belt"] * 0.55 + wall / 2, bed_rear + 0.05), (side * hw, spec["belt"] * 0.55 + wall / 2, bed_front - 0.05)],
-            0.018,
-            mats["chrome"],
+        cut_box(bulb, (x, STOCK_TIRE_R - radius * 0.55, z), (width, radius, radius * length_scale + 0.25))
+        return bulb
+    fender = primitive(
+        "Paint",
+        "cylinder",
+        mats["paint"],
+        vertices=20,
+        radius=radius,
+        depth=max(0.26, width),
+        location=(x, STOCK_TIRE_R + 0.02, z),
+        rotation=(0.0, math.radians(90), 0.0),
+    )
+    activate(fender)
+    bpy.ops.object.transform_apply(rotation=True, scale=True)
+    if length_scale > 1.02:
+        fender.scale = (1.0, 1.0, length_scale)
+        activate(fender)
+        bpy.ops.object.transform_apply(scale=True)
+    cut_box(fender, (x, STOCK_TIRE_R - radius * 0.2, z), (width + 0.1, radius, radius * length_scale + 0.35))
+    bevel(fender, 0.008, 1, 36)
+    return fender
+
+
+def build_fenders(spec: dict, mats: dict) -> list[bpy.types.Object]:
+    groups: dict[tuple[int, str], list[tuple[float, float]]] = {}
+    for x, z in wheel_points(spec):
+        side = 1 if x >= 0 else -1
+        cluster = "f" if z > 0 else "r"
+        groups.setdefault((side, cluster), []).append((x, z))
+    made: list[bpy.types.Object] = []
+    radius = 0.5 * float(spec.get("arch", 1.0))
+    for (side, _cluster), pts in groups.items():
+        xs = [p[0] for p in pts]
+        zs = [p[1] for p in pts]
+        cx = sum(xs) / len(xs)
+        cz = sum(zs) / len(zs)
+        span = (max(zs) - min(zs)) + 0.2
+        length_scale = max(1.0, span / 0.85)
+        width = (max(xs) - min(xs)) + 0.36
+        made.append(_one_fender(mats, cx, cz, radius, width, length_scale, bool(spec.get("round_fenders"))))
+        if spec["flare"] > 0.05:
+            outer = max(xs) if side > 0 else min(xs)
+            lip_x = outer + side * (0.1 + spec["flare"] * 0.25)
+            made.append(
+                tube(
+                    "Paint",
+                    [
+                        (lip_x, STOCK_TIRE_R + 0.04, cz - 0.32 * length_scale),
+                        (lip_x + side * 0.03, STOCK_TIRE_R + radius * 0.72, cz),
+                        (lip_x, STOCK_TIRE_R + 0.04, cz + 0.32 * length_scale),
+                    ],
+                    0.016,
+                    mats["paint"],
+                    3,
+                )
+            )
+    return made
+
+
+def build_chassis(spec: dict, mats: dict) -> list[bpy.types.Object]:
+    _, _, front_z, rear_z = axles(spec)
+    y = spec["clearance"] * 0.42 + 0.04
+    z0 = rear_z + 0.2
+    z1 = front_z - 0.28
+    mid = (z0 + z1) / 2
+    length = z1 - z0
+    made: list[bpy.types.Object] = []
+    for side in (-1, 1):
+        made.append(_box("Plastic", mats["plastic"], (0.09, 0.1, length), (side * 0.42, y, mid), 0.004))
+    for z in (z0 + length * 0.2, mid, z1 - length * 0.18):
+        made.append(_box("Plastic", mats["plastic"], (0.78, 0.06, 0.08), (0, y, z), 0.0))
+    made.append(_box("Plastic", mats["plastic"], (0.7, 0.04, length * 0.55), (0, y + 0.02, mid), 0.0))
+    # Tucked exhaust along the right rail, tip ahead of the rear bumper.
+    made.append(tube("Chrome", [(0.55, y - 0.02, z1 - 0.4), (0.55, y - 0.02, z0 + 0.35), (0.62, y - 0.04, z0 + 0.05)], 0.028, mats["chrome"], 4))
+    tip = primitive("Chrome", "cylinder", mats["chrome"], vertices=12, radius=0.04, depth=0.08, location=(0.66, y - 0.04, z0 + 0.02), rotation=(math.radians(90), 0, 0))
+    made.append(tip)
+    if not spec.get("skirt"):
+        for x, z in wheel_points(spec):
+            if z > 0:
+                continue
+            flap_x = x + (0.02 if x > 0 else -0.02)
+            made.append(_box("Rubber", mats["rubber"], (0.16, 0.22, 0.015), (flap_x, spec["clearance"] + 0.02, z - 0.48), 0.0))
+    return made
+
+
+def build_seams(spec: dict, mats: dict) -> list[bpy.types.Object]:
+    made: list[bpy.types.Object] = []
+    z0 = spec["cab_rear"]
+    z1 = spec["cab_front"]
+    span = max(0.4, z1 - z0)
+    cuts = (0.34, 0.67) if int(spec.get("doors", 2)) >= 4 else (0.52,)
+    half = spec["width"] / 2 + spec["flare"] * 0.15
+    y = (spec["belt"] + spec["roof"]) * 0.5
+    height = max(0.28, spec["roof"] - spec["belt"] - 0.18)
+    for side in (-1, 1):
+        for cut in cuts:
+            made.append(_box("Plastic", mats["plastic"], (0.012, height, 0.012), (side * half, y, z0 + span * cut), 0.0))
+        # Beltline break so the door reads as a panel, not a smooth blob.
+        made.append(
+            _box(
+                "Plastic",
+                mats["plastic"],
+                (0.01, 0.012, span * 0.78),
+                (side * half, spec["belt"] + 0.01, (z0 + z1) / 2),
+                0.0,
+            )
         )
-        pieces.extend([panel, rail])
-    tail = primitive("Paint", "cube", mats["paint"], size=1, location=(0, spec["belt"] * 0.55, bed_rear))
-    tail.scale = (hw, wall / 2, 0.03)
-    activate(tail)
-    bpy.ops.object.transform_apply(scale=True)
-    bevel(tail, 0.006, 2, 35)
-    pieces.append(tail)
-    plate = primitive("Plate", "cube", mats["plate"], size=1, location=(0, spec["clearance"] + 0.42, bed_rear - 0.02))
-    plate.scale = (0.16, 0.055, 0.008)
+    return made
+
+
+def _bed_span(spec: dict) -> tuple[float, float, float, float]:
+    _, _, _, rear_z = axles(spec)
+    bed_front = spec["cab_rear"] - float(spec.get("gap", 0.12))
+    bed_rear = rear_z + 0.18
+    return bed_front, bed_rear, (bed_front + bed_rear) / 2, bed_front - bed_rear
+
+
+def build_bed(spec: dict, mats: dict) -> list[bpy.types.Object]:
+    bed_front, bed_rear, mid, length = _bed_span(spec)
+    length = max(0.7, length)
+    inset = 0.2 if spec.get("stepside") else 0.0
+    hw = spec["width"] * 0.455 - inset
+    floor_y = spec["clearance"] + 0.2
+    wall = 0.34 if spec["fastback"] else 0.46
+    if spec.get("bed") == "flat":
+        return _flat_bed(spec, mats, bed_front, bed_rear, mid, length, hw, floor_y)
+    pieces: list[bpy.types.Object] = []
+    pieces.append(_box("BedFloor", mats["plastic"], (hw * 1.72, 0.04, length * 0.94), (0, floor_y, mid), 0.004))
+    rail_y = floor_y + wall
+    for side in (-1, 1):
+        pieces.append(_box("Paint", mats["paint"], (0.03, wall, length * 0.96), (side * hw, floor_y + wall * 0.48, mid), 0.005))
+        pieces.append(_box("BedInner", mats["plastic"], (0.018, wall * 0.78, length * 0.9), (side * (hw - 0.055), floor_y + 0.05 + wall * 0.36, mid), 0.0))
+        pieces.append(_box("Paint", mats["paint"], (0.09, 0.025, length * 0.96), (side * (hw - 0.02), rail_y, mid), 0.004))
+        pieces.append(
+            tube(
+                "Chrome",
+                [(side * hw, rail_y + 0.02, bed_rear + 0.04), (side * hw, rail_y + 0.02, bed_front - 0.04)],
+                0.014,
+                mats["chrome"],
+                3,
+            )
+        )
+    pieces.append(_box("BedInner", mats["plastic"], (hw * 1.55, wall * 0.82, 0.028), (0, floor_y + wall * 0.4, bed_front - 0.02), 0.0))
+    # Wheel-well humps inside the bed, one per rear axle.
+    rear_zs = sorted({round(z, 3) for _x, z in wheel_points(spec) if z < spec["cab_rear"]})
+    for z in rear_zs:
+        if not (bed_rear + 0.05 < z < bed_front - 0.05):
+            continue
+        hump = primitive("BedInner", "cylinder", mats["plastic"], vertices=16, radius=0.2, depth=hw * 1.15, location=(0, floor_y + 0.02, z), rotation=(0, math.radians(90), 0))
+        activate(hump)
+        bpy.ops.object.transform_apply(rotation=True, scale=True)
+        cut_box(hump, (0, floor_y - 0.16, z), (hw, 0.22, 0.5))
+        pieces.append(hump)
+    gate = _hinged_gate("Tailgate", mats["paint"], (hw * 1.7, wall * 0.92, 0.03), (0, floor_y + 0.02, bed_rear))
+    latch_l = primitive("Chrome", "cube", mats["chrome"], size=1, location=(-hw * 0.55, wall * 0.55, 0.02))
+    latch_l.scale = (0.04, 0.03, 0.012)
+    latch_r = primitive("Chrome", "cube", mats["chrome"], size=1, location=(hw * 0.55, wall * 0.55, 0.02))
+    latch_r.scale = (0.04, 0.03, 0.012)
+    for latch in (latch_l, latch_r):
+        activate(latch)
+        bpy.ops.object.transform_apply(scale=True)
+    # Latches are parented in gate space by joining after moving them up with the gate mesh.
+    # They were created at world origin; shift them onto the gate, then join.
+    for latch in (latch_l, latch_r):
+        latch.location = (latch.location.x, floor_y + 0.02 + latch.location.y, bed_rear + 0.02)
+    pieces.append(join("Tailgate", [gate, latch_l, latch_r]))
+    plate = primitive("Plate", "cube", mats["plate"], size=1, location=(0, floor_y + wall * 0.35, bed_rear - 0.03))
+    plate.scale = (0.18, 0.055, 0.008)
     activate(plate)
     bpy.ops.object.transform_apply(scale=True)
     pieces.append(plate)
@@ -737,21 +1219,49 @@ def build_bed(spec: dict, mats: dict) -> list[bpy.types.Object]:
         pieces.append(
             tube(
                 "Plastic",
-                [(-hw, spec["belt"] + 0.15, bed_front), (-hw, spec["roof"] - 0.15, bed_front), (hw, spec["roof"] - 0.15, bed_front), (hw, spec["belt"] + 0.15, bed_front)],
+                [(-hw, rail_y, bed_front), (-hw, spec["roof"] - 0.12, bed_front), (hw, spec["roof"] - 0.12, bed_front), (hw, rail_y, bed_front)],
                 0.02,
                 mats["plastic"],
             )
         )
     if spec["cage"]:
-        for z in (mid - length * 0.2, mid + length * 0.18):
+        for z in (mid - length * 0.18, mid + length * 0.16):
             pieces.append(
                 tube(
                     "Plastic",
-                    [(-hw * 0.85, spec["belt"] * 0.4, z), (-hw * 0.85, spec["belt"] + 0.28, z), (hw * 0.85, spec["belt"] + 0.28, z), (hw * 0.85, spec["belt"] * 0.4, z)],
+                    [(-hw * 0.9, rail_y, z), (-hw * 0.82, rail_y + 0.42, z), (hw * 0.82, rail_y + 0.42, z), (hw * 0.9, rail_y, z)],
                     0.018,
                     mats["plastic"],
                 )
             )
+    return pieces
+
+
+def _flat_bed(spec: dict, mats: dict, bed_front: float, bed_rear: float, mid: float, length: float, hw: float, floor_y: float) -> list[bpy.types.Object]:
+    deck_y = spec["clearance"] + 0.34
+    pieces = [
+        _box("BedFloor", mats["plastic"], (hw * 1.9, 0.06, length), (0, deck_y, mid), 0.006),
+        _box("Paint", mats["paint"], (hw * 1.92, 0.04, 0.08), (0, deck_y + 0.04, bed_rear + 0.02), 0.004),
+    ]
+    for side in (-1, 1):
+        for index in range(4):
+            z = bed_rear + 0.18 + index * (length - 0.36) / 3.0
+            pieces.append(_box("Plastic", mats["plastic"], (0.05, 0.16, 0.05), (side * hw, deck_y + 0.12, z), 0.0))
+    pieces.append(
+        tube(
+            "Plastic",
+            [(-hw, deck_y + 0.08, bed_front), (-hw, spec["roof"] - 0.2, bed_front), (hw, spec["roof"] - 0.2, bed_front), (hw, deck_y + 0.08, bed_front)],
+            0.022,
+            mats["plastic"],
+        )
+    )
+    gate = _hinged_gate("Tailgate", mats["paint"], (hw * 1.7, 0.16, 0.028), (0, deck_y + 0.04, bed_rear - 0.02))
+    pieces.append(gate)
+    plate = primitive("Plate", "cube", mats["plate"], size=1, location=(0, deck_y - 0.08, bed_rear - 0.04))
+    plate.scale = (0.18, 0.05, 0.008)
+    activate(plate)
+    bpy.ops.object.transform_apply(scale=True)
+    pieces.append(plate)
     return pieces
 
 
@@ -868,13 +1378,39 @@ def build_details(spec: dict, mats: dict) -> list[bpy.types.Object]:
         bevel(handle, 0.004, 1, 20)
         board_z0 = spec["cab_rear"]
         board_z1 = spec["cab_front"]
+        board_r = 0.055 if spec.get("boards") else (0.045 if spec["skirt"] else 0.018)
         board = tube(
             "Plastic",
             [(side * (half - 0.02), spec["clearance"] + 0.02, board_z0), (side * (half - 0.02), spec["clearance"] + 0.02, board_z1)],
-            0.02 if not spec["skirt"] else 0.045,
+            board_r,
             mats["plastic"],
         )
         made.extend([mirror, stalk, handle, board])
+        if int(spec.get("doors", 2)) >= 4:
+            extra = primitive(
+                "Chrome",
+                "cube",
+                mats["chrome"],
+                size=1,
+                location=(side * (half + 0.01), spec["belt"] - 0.02, spec["cab_rear"] + (spec["cab_front"] - spec["cab_rear"]) * 0.72),
+            )
+            extra.scale = (0.012, 0.018, 0.07)
+            activate(extra)
+            bpy.ops.object.transform_apply(scale=True)
+            made.append(extra)
+    if spec.get("snorkel"):
+        made.append(
+            tube(
+                "Plastic",
+                [
+                    (half * 0.85, spec["belt"] + 0.05, spec["cab_front"] - 0.15),
+                    (half * 0.9, spec["roof"] - 0.05, spec["cab_front"] - 0.05),
+                    (half * 0.72, spec["roof"] + 0.08, spec["cab_front"] - 0.35),
+                ],
+                0.028,
+                mats["plastic"],
+            )
+        )
     if spec["intake"]:
         made.append(
             tube(
@@ -901,6 +1437,7 @@ def build_details(spec: dict, mats: dict) -> list[bpy.types.Object]:
 
 
 def build_truck(spec: dict) -> tuple[list[bpy.types.Object], dict]:
+    spec = normalize(spec)
     mats = palette(spec)
     front, rear, front_z, rear_z = axles(spec)
     cab = build_cab(spec, mats)
@@ -911,7 +1448,10 @@ def build_truck(spec: dict) -> tuple[list[bpy.types.Object], dict]:
         cab,
         build_roof(spec, mats),
         *build_glass(spec, mats),
+        *build_fenders(spec, mats),
         *build_bed(spec, mats),
+        *build_chassis(spec, mats),
+        *build_seams(spec, mats),
         *build_face(spec, mats),
         *build_details(spec, mats),
     ]
@@ -924,6 +1464,7 @@ def build_truck(spec: dict) -> tuple[list[bpy.types.Object], dict]:
     }
     for name, loc in anchors.items():
         objects.append(empty(f"anchor_{name}", tuple(loc)))
+    objects = _coalesce(objects)
     wheels = []
     half = spec["track"] / 2
     for side_name, side in (("l", -1), ("r", 1)):
@@ -931,6 +1472,34 @@ def build_truck(spec: dict) -> tuple[list[bpy.types.Object], dict]:
             wheels.append({"id": f"{axle_name}{side_name}", "position": [side * half, STOCK_TIRE_R, z]})
     meta = {"anchors": anchors, "wheels": wheels, "paint": spec["paint"]}
     return objects, meta
+
+
+def _coalesce(objects: list[bpy.types.Object]) -> list[bpy.types.Object]:
+    """One mesh per material, so the phone is not drawing a call per bolt.
+    The tailgate and bed floor stay separate: one swings, one is the hollow-bed check."""
+    loose: list[bpy.types.Object] = []
+    buckets: dict[str, list[bpy.types.Object]] = {}
+    for obj in objects:
+        if obj is None or obj.name not in bpy.data.objects:
+            continue
+        keep_named = obj.type != "MESH" or obj.name in ("Tailgate", "BedFloor")
+        if keep_named:
+            loose.append(obj)
+            continue
+        mat_name = obj.data.materials[0].name if obj.data.materials else "Other"
+        buckets.setdefault(mat_name, []).append(obj)
+    merged: list[bpy.types.Object] = []
+    for group in buckets.values():
+        if len(group) == 1:
+            merged.append(group[0])
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in group:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = group[0]
+        bpy.ops.object.join()
+        merged.append(bpy.context.view_layer.objects.active)
+    return loose + merged
 
 
 def export_glb(objects: list[bpy.types.Object], path: Path) -> None:
@@ -1354,9 +1923,12 @@ def export_trucks(only: str | None) -> None:
         existing = {}
         if ANCHOR_PATH.exists() and only:
             existing = json.loads(ANCHOR_PATH.read_text())
-        existing.update(manifest)
-        ANCHOR_PATH.write_text(json.dumps(existing, indent=2))
-        print(f"wrote {ANCHOR_PATH}")
+        if os.environ.get("TRUCK_SKIP_ANCHORS") == "1":
+            print("skipped anchor manifest")
+        else:
+            existing.update(manifest)
+            ANCHOR_PATH.write_text(json.dumps(existing, indent=2))
+            print(f"wrote {ANCHOR_PATH}")
 
 
 def _bind_hero() -> None:
