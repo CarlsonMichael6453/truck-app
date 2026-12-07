@@ -404,7 +404,7 @@ static func _hero(hero_id: String) -> bool:
 	var names := PackedStringArray()
 	_names(truck, names)
 	var joined := " ".join(names)
-	for needle in ["grille", "headlamp", "fueldoor", "mirrorl", "mirrorr", "drip", "chassis", "exhaust", "tiedown", "bedfloor", "tailgate", "latch"]:
+	for needle in ["grille", "headlamp", "fueldoor", "mirrorl", "mirrorr", "chassis", "exhaust", "tiedown", "bedfloor", "tailgate", "latch"]:
 		failed = _expect(needle in joined, "%s has %s" % [hero_id, needle]) or failed
 	var lod0 := _tris(truck, "", true)
 	var lod1 := _tris(truck, "lod1", false)

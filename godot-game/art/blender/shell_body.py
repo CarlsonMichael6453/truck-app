@@ -20,11 +20,12 @@ from lib_hero import V, lerp, smoothstep
 
 def _arch_lip(spec: dict, z: float) -> float:
     """Height of the wheel-opening lip. Below this the skin is a hole."""
-    base = float(spec["clearance"]) + 0.18
+    base = float(spec["clearance"]) + 0.16
     best = base
     front = z > spec["cab_front"] - 0.15
-    radius_z = 0.50 if front else 0.62
-    radius_y = 0.40 if front else 0.52
+    # Rear opening sized so a 0.76 m tire fills the arch.
+    radius_z = 0.40 if front else 0.50
+    radius_y = 0.34 if front else 0.50
     for axle in (spec["axle_f"], spec["axle_r"]):
         dz = abs(z - axle) / radius_z
         if dz >= 1.0:
@@ -54,7 +55,8 @@ def _crown_y(spec: dict, z: float) -> float:
     rake = rise * math.tan(math.radians(55.0))
     glass_top = cowl - rake
     if z <= rear - 0.08:
-        return float(spec["belt"]) - 0.045
+        # Bed rail near the hood line, about 1.25 m on the Crest.
+        return 1.25 if spec.get("family") == "modern" else float(spec["belt"]) - 0.02
     if glass_top <= z <= cowl:
         t = (cowl - z) / max(rake, 1e-4)
         return lerp(cowl_y, roof, max(0.0, min(1.0, t)))
@@ -96,10 +98,11 @@ def _half_width(spec: dict, z: float) -> float:
         dz = abs(z - axle)
         if dz < rad:
             flare = max(flare, amount * 0.5 * (1.0 + math.cos(math.pi * dz / rad)))
-    if spec.get("family") == "square":
-        dz = abs(z - spec["axle_f"]) / 0.52
-        if dz < 1.0 and z > spec["cab_front"] - 0.2:
-            flare += 0.08 * math.sqrt(max(0.0, 1.0 - dz * dz))
+        if spec.get("family") == "square":
+            dz = abs(z - spec["axle_f"]) / 0.52
+            if dz < 1.0 and z > spec["cab_front"] - 0.2:
+                # A small even bulge. The old 8 cm pod dented the fender between stations.
+                flare += 0.025 * math.sqrt(max(0.0, 1.0 - dz * dz))
     return hw + flare
 
 
@@ -138,15 +141,26 @@ def shell_point(spec: dict, z: float, v: float) -> Vector:
             (1.00, 0.0, header),
         ]
     elif on_hood:
-        controls = [
-            (0.00, hw * 0.84, clear + 0.10),
-            (0.20, hw * 0.98, max(clear + 0.30, lip * 0.5)),
-            (0.40, hw, max(lip, belt * 0.55)),
-            (0.58, hw * 0.98, belt),
-            (0.76, hw * 0.90, lerp(belt, top, 0.55)),
-            (0.90, hw * 0.48, top),
-            (1.00, 0.0, top),
-        ]
+        if spec.get("family") == "square":
+            # Even steps up the fender so subdivision does not dent the hood.
+            controls = [
+                (0.00, hw * 0.86, clear + 0.12),
+                (0.22, hw * 0.98, clear + 0.42),
+                (0.44, hw * 0.99, belt - 0.08),
+                (0.66, hw * 0.98, belt + 0.01),
+                (0.84, hw * 0.92, top),
+                (1.00, 0.0, top),
+            ]
+        else:
+            controls = [
+                (0.00, hw * 0.84, clear + 0.10),
+                (0.20, hw * 0.98, max(clear + 0.30, lip * 0.5)),
+                (0.40, hw, max(lip, belt * 0.55)),
+                (0.58, hw * 0.98, belt),
+                (0.76, hw * 0.90, lerp(belt, top, 0.55)),
+                (0.90, hw * 0.48, top),
+                (1.00, 0.0, top),
+            ]
     elif on_bed:
         if spec.get("family") == "square":
             # Straight stepside box. The rear wheel sits in a closed pontoon, not in this wall.
@@ -161,13 +175,14 @@ def shell_point(spec: dict, z: float, v: float) -> Vector:
         else:
             # Styleside wall stays at one x. The arch only dips the lower edge, so the side is not a warped sheet.
             wall = float(spec["half"]) * 0.985
+            rail = 1.25
             controls = [
                 (0.00, wall * 0.90, clear + 0.12),
-                (0.20, wall, max(lip, clear + 0.38)),
-                (0.46, wall, belt - 0.18),
-                (0.70, wall, belt - 0.02),
-                (0.86, wall - 0.035, belt - 0.008),
-                (1.00, wall - 0.09, belt - 0.008),
+                (0.18, wall, max(lip, clear + 0.36)),
+                (0.40, wall, rail - 0.20),
+                (0.66, wall, rail),
+                (0.84, wall - 0.04, rail),
+                (1.00, wall - 0.09, rail),
             ]
     else:
         controls = [
@@ -232,7 +247,10 @@ def _skip(spec: dict, z0: float, z1: float, y0: float, y1: float, x0: float, x1:
     lip = _arch_lip(spec, z)
     # The stepside box stays closed. Its rear opening belongs to the pontoon.
     square_bed = spec.get("family") == "square" and z < spec["cab_rear"] - 0.02
-    if not square_bed and y_hi < lip - 0.02 and (abs(z - spec["axle_r"]) < 0.62 or abs(z - spec["axle_f"]) < 0.56):
+    # Cut the arch when the quad is below the lip, even if its top edge touches the lip.
+    rear_arch = abs(z - spec["axle_r"]) < 0.48
+    front_arch = abs(z - spec["axle_f"]) < 0.38
+    if not square_bed and (rear_arch or front_arch) and y_lo < lip - 0.06 and y_hi < lip + 0.03:
         return True
     # Air gap above the belt. The rocker stays so the shell does not fall into two pieces.
     if min(z0, z1) < spec["cab_rear"] - 0.02 and max(z0, z1) > spec["cab_rear"] - 0.04:
@@ -507,49 +525,55 @@ def _liners(spec: dict, mats: dict, bounds) -> list:
     from lib_hero import emit_grid, finish
 
     made = []
-    pairs = ((spec["axle_f"], 0.50, "F"), (spec["axle_r"], 0.54, "R"))
+    pairs = ((spec["axle_f"], 0.36, "F"), (spec["axle_r"], 0.40, "R"))
     for axle, rad, tag in pairs:
         for side, side_tag in ((1.0, "R"), (-1.0, "L")):
             rows = []
-            for j in range(9):
-                ang = lerp(0.4, math.pi - 0.4, j / 8)
-                y = float(spec["clearance"]) + 0.16 + math.sin(ang) * rad * 0.72
-                z = axle + math.cos(ang) * (rad * 0.92)
+            for j in range(8):
+                # Overhead arch only. The old forward tongue hung out in front of the tire.
+                ang = lerp(0.25 * math.pi, 0.75 * math.pi, j / 7)
+                y = float(spec["clearance"]) + 0.20 + math.sin(ang) * rad
+                z = axle + math.cos(ang) * rad
                 if spec.get("family") == "square" and axle == spec["axle_r"]:
-                    outer = float(spec["track_h"]) + 0.04
+                    outer = float(spec["track_h"]) - 0.02
                 else:
-                    outer = _half_width(spec, z) - 0.03
+                    # Inboard of the opening so the liner cannot hang out as a flap.
+                    outer = _half_width(spec, z) - 0.16
                 row = []
                 for i in range(5):
                     t = i / 4
                     row.append(V(side * lerp(outer, outer - 0.20, t), y - t * t * 0.10, z))
                 rows.append(row)
-            made.append(finish(emit_grid(f"Liner{tag}{side_tag}", rows, mats["plastic"]), (-side, 0.0, 0.0), thickness=0.008, bounds=bounds))
+            made.append(finish(emit_grid(f"Liner{tag}{side_tag}", rows, mats["plastic"]), (-side, 0.0, 0.0), thickness=0.0, bounds=bounds))
     return made
 
 
 def _shell_glass(spec: dict, mats: dict, bounds) -> list:
+    """One quad per opening. A lofted glass sheet was shading as triangular shards."""
     from lib_hero import emit_grid, finish
 
     made = []
     cowl_y = _hood_header(spec) + (0.07 if spec.get("family") == "modern" else 0.02)
     rise = float(spec["roof"]) - cowl_y
     rake = rise * math.tan(math.radians(55.0))
-    rows = []
-    for j in range(8):
-        v = j / 7
-        y = lerp(cowl_y + 0.02, spec["roof"] - 0.08, v)
-        z = spec["cab_front"] - 0.02 - v * rake * 0.92
-        hw = spec["half"] * lerp(0.72, 0.42, v)
-        rows.append([V(lerp(-hw, hw, i / 9), y, z) for i in range(10)])
-    made.append(finish(emit_grid("GlassWindshield", rows, mats["glass"]), (0.0, 0.2, 1.0), bounds=bounds))
-    for index, (z0, z1) in enumerate(spec.get("door_spans") or [spec["door_z"]]):
+    y0 = cowl_y + 0.06
+    y1 = float(spec["roof"]) - 0.03
+    z0 = float(spec["cab_front"]) - 0.02
+    z1 = z0 - rake * 0.98
+    hx0 = float(spec["half"]) * 0.82
+    hx1 = float(spec["half"]) * 0.74
+    pane = [
+        [V(-hx0, y0, z0), V(hx0, y0, z0)],
+        [V(-hx1, y1, z1), V(hx1, y1, z1)],
+    ]
+    made.append(finish(emit_grid("GlassWindshield", pane, mats["glass"]), (0.0, 0.15, 1.0), bounds=bounds))
+    for index, (a, b) in enumerate(spec.get("door_spans") or [spec["door_z"]]):
         for side, tag in ((1.0, "R"), (-1.0, "L")):
-            glass = []
-            hx = spec["half"] - 0.035
-            for j in range(5):
-                y = lerp(spec["belt"] + 0.18, spec["roof"] - 0.24, j / 4)
-                glass.append([V(side * hx, y, lerp(z0 + 0.12, z1 - 0.12, i / 6)) for i in range(7)])
+            hx = float(spec["half"]) - 0.02
+            glass = [
+                [V(side * hx, spec["belt"] + 0.08, a + 0.04), V(side * hx, spec["belt"] + 0.08, b - 0.04)],
+                [V(side * hx, spec["roof"] - 0.10, a + 0.04), V(side * hx, spec["roof"] - 0.10, b - 0.04)],
+            ]
             made.append(finish(emit_grid(f"GlassDoor{tag}{index}", glass, mats["glass"]), (side, 0.0, 0.0), bounds=bounds))
     wx0, wx1 = -0.42, 0.42
     wy0, wy1 = spec["belt"] + 0.20, spec["roof"] - 0.18

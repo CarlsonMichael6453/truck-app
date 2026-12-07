@@ -755,8 +755,8 @@ def _grille(spec, mats, face_z, hw, y_lo, y_hi, bounds) -> list:
         made.append(finish(emit_grid("Grille", bar, mats["chrome"]), (0.0, 0.0, 1.0), thickness=0.0, bevel=0.0008, bounds=bounds))
     # Surround.
     # Four straight bars, not a closed tube. A closed spline twists the bevel into a ribbon.
-    bezel = 0.01
-    zf = face_z - 0.018
+    bezel = 0.018 if spec["family"] == "square" else 0.01
+    zf = face_z + (0.006 if spec["family"] == "square" else -0.018)
     for bar in (
         [(-gx, gy0, zf), (gx, gy0, zf)],
         [(-gx, gy1, zf), (gx, gy1, zf)],
@@ -814,8 +814,8 @@ def _lamps(spec, mats, face_z, hw, bounds) -> list:
             bucket = _bucket_rect(f"Headlamp{tag}", origin, 0.16, 0.055, 0.07, mats["chrome"])
             lens = _bucket_rect(f"HeadlampLens{tag}", origin + V(0, 0, 0.012), 0.135, 0.042, 0.012, mats["glass"])
         else:
-            bucket = _bucket_round(f"Headlamp{tag}", origin, 0.07, 0.06, mats["chrome"])
-            lens = _bucket_round(f"HeadlampLens{tag}", origin + V(0, 0, 0.01), 0.055, 0.012, mats["glass"])
+            bucket = _bucket_rect(f"Headlamp{tag}", origin, 0.09, 0.08, 0.055, mats["chrome"])
+            lens = _bucket_rect(f"HeadlampLens{tag}", origin + V(0, 0, 0.01), 0.075, 0.065, 0.012, mats["glass"])
         bulb = _bucket_round(f"HeadlampBulb{tag}", origin + V(0, 0, -0.015), 0.02, 0.012, mats["light"])
         for piece, aim in ((bucket, (0.0, 0.0, 1.0)), (lens, (0.0, 0.0, 1.0)), (bulb, (0.0, 0.0, 1.0))):
             made.append(finish(piece, aim, bounds=bounds))
@@ -835,7 +835,7 @@ def _bucket_round(name, origin, radius, depth, mat):
 def _bucket_rect(name, origin, hx, hy, depth, mat):
     rings = []
     for t in (0.0, 0.45, 1.0):
-        rings.append(_rounded_rect(origin + V(0, 0, -depth * t), hx * (1.0 - 0.45 * t), hy * (1.0 - 0.4 * t), min(hx, hy) * 0.35, 4))
+        rings.append(_rounded_rect(origin + V(0, 0, -depth * t), hx * (1.0 - 0.45 * t), hy * (1.0 - 0.4 * t), min(hx, hy) * 0.12, 3))
     return _loft_rings(name, rings, mat)
 
 
@@ -910,7 +910,8 @@ def build_bed(spec: dict, mats: dict, bounds) -> list:
         wall = []
         x = side * inner
         for j in range(8):
-            y = lerp(floor_y, spec["belt"] - 0.03, j / 7)
+            top = 1.25 if spec["family"] == "modern" else spec["belt"] - 0.03
+            y = lerp(floor_y, top, j / 7)
             row = []
             for i in range(14):
                 z = lerp(z_rear, z_front, i / 13)
@@ -957,7 +958,8 @@ def build_bed(spec: dict, mats: dict, bounds) -> list:
         made.append(finish(hook, (0.0, -1.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
     bulk = []
     for j in range(6):
-        y = lerp(floor_y, spec["belt"] - 0.03, j / 5)
+        top = 1.25 if spec["family"] == "modern" else spec["belt"] - 0.03
+        y = lerp(floor_y, top, j / 5)
         bulk.append([V(lerp(-inner + 0.02, inner - 0.02, i / 8), y, z_front) for i in range(9)])
     made.append(finish(emit_grid("BedBulkhead", bulk, mats["plastic"]), (0.0, 0.0, 1.0), thickness=0.016, bevel=0.002, bounds=bounds))
     made.append(build_tailgate(spec, mats, bounds, z_rear, floor_y, inner))
@@ -974,7 +976,7 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
     z0 = spec["cab_rear"] - 0.05
     z1 = spec["tail"] + 0.02
     outer = spec["half"] * 0.985
-    y = spec["belt"] - 0.004
+    y = 1.25 if spec["family"] == "modern" else spec["belt"] - 0.004
     for side, tag in ((1.0, "R"), (-1.0, "L")):
         rows = []
         for j in range(3):
@@ -983,7 +985,8 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
         made.append(finish(emit_grid(f"BedRail{tag}", rows, mats["paint"]), (0.0, 1.0, 0.0), thickness=0.008, bounds=bounds))
         face = []
         for j in range(6):
-            yy = lerp(floor_y, spec["belt"] - 0.012, j / 5)
+            top = 1.25 if spec["family"] == "modern" else spec["belt"] - 0.012
+            yy = lerp(floor_y, top, j / 5)
             face.append([
                 V(side * (inner + 0.01), yy, spec["tail"] + 0.01),
                 V(side * outer, yy, spec["tail"] + 0.01),
@@ -991,11 +994,12 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
         made.append(finish(emit_grid(f"BedCorner{tag}", face, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.012, bounds=bounds))
     # A half-ton step bumper: about 1.2 m wide and 14 cm tall, bolted to the frame rails.
     hw = 0.62
-    rail_y = float(spec["clearance"]) * 0.55 + 0.05
-    y0 = rail_y - 0.02
-    y1 = y0 + 0.14
-    z_out = spec["tail"] - 0.035
-    z_in = spec["tail"] + 0.05
+    rail_y = float(spec["clearance"]) + 0.16
+    y0 = rail_y - 0.12
+    y1 = y0 + 0.12
+    # Flush with the tailgate. The old beam sat behind the body and read as a line in the silhouette.
+    z_out = spec["tail"] + 0.02
+    z_in = spec["tail"] + 0.10
     beam = []
     for j in range(4):
         y = lerp(y0, y1, j / 3)
@@ -1010,8 +1014,8 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
         x = side * 0.42
         # Bracket runs from the rail end into the back of the beam.
         bracket = [
-            [V(x - 0.025, rail_y - 0.02, spec["tail"] + 0.18), V(x + 0.025, rail_y - 0.02, spec["tail"] + 0.18)],
-            [V(x - 0.025, rail_y + 0.04, spec["tail"] + 0.18), V(x + 0.025, rail_y + 0.04, spec["tail"] + 0.18)],
+            [V(x - 0.025, rail_y - 0.02, spec["tail"] + 0.24), V(x + 0.025, rail_y - 0.02, spec["tail"] + 0.24)],
+            [V(x - 0.025, rail_y + 0.04, spec["tail"] + 0.24), V(x + 0.025, rail_y + 0.04, spec["tail"] + 0.24)],
             [V(x - 0.025, y0 + 0.02, z_in), V(x + 0.025, y0 + 0.02, z_in)],
             [V(x - 0.025, y1 - 0.02, z_in), V(x + 0.025, y1 - 0.02, z_in)],
         ]
@@ -1020,7 +1024,8 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
 
 
 def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
-    gate_h = spec["belt"] - floor_y - 0.01
+    gate_top = 1.25 if spec["family"] == "modern" else spec["belt"]
+    gate_h = gate_top - floor_y - 0.01
     # Closed gate: local +Y is up, local -Z is the rear face. Hinge is the bottom edge.
     nu, nv = 14, 8
     rows = []
@@ -1184,25 +1189,6 @@ def build_mirrors(spec, mats, bounds) -> list:
 
 def build_details(spec, mats, bounds) -> list:
     made = []
-    # Seated in the roof edge. A rail above the crown reads as a floating rod.
-    rake = float(spec["rake"]) * (spec["roof"] - spec["belt"])
-    for side, tag in ((1.0, "R"), (-1.0, "L")):
-        hw = spec["half"] * 0.90
-        z_front = spec["cab_front"] - rake * 0.35
-        z_back = spec["cab_rear"] + 0.04
-        mat = mats["plastic"] if spec["family"] == "modern" else mats["chrome"]
-        rail = tube(
-            f"DripRail{tag}",
-            [
-                (side * hw, spec["roof"] - 0.045, z_back),
-                (side * hw, spec["roof"] - 0.04, (z_back + z_front) * 0.5),
-                (side * (hw * 0.86), spec["roof"] - 0.05, z_front),
-            ],
-            0.006,
-            mat,
-            3,
-        )
-        made.append(finish(rail, (side, 1.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
     # Fuel door on the right rear of the cab, sitting in a recessed ring.
     fz = spec["cab_rear"] + 0.16
     fy = spec["belt"] - 0.14
@@ -1225,26 +1211,13 @@ def build_details(spec, mats, bounds) -> list:
     )
     made.append(finish(pocket, (1.0, 0.0, 0.0), thickness=0.004, bevel=0.001, bounds=bounds))
     made.append(finish(door, (1.0, 0.0, 0.0), thickness=0.004, bevel=0.0012, bounds=bounds))
-    # Wipers parked at the cowl.
-    for side, reach in ((-0.18, 0.26), (0.04, 0.22)):
-        blade = tube(
-            "Wiper",
-            [
-                (side, spec["belt"] + 0.02, spec["cab_front"] + 0.06),
-                (side + reach, spec["belt"] + 0.05, spec["cab_front"] + 0.16),
-            ],
-            0.005,
-            mats["plastic"],
-            3,
-        )
-        made.append(finish(blade, (0.0, 1.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
-    # Third brake lamp, high on the cab, fictional and unbranded.
+    # Third brake lamp, seated on the cab back, fictional and unbranded.
     lamp_z = spec["cab_rear"] + 0.02
     lamp = emit_grid(
         "BrakeLight",
         [
-            [V(-0.16, spec["roof"] - 0.02, lamp_z), V(0.16, spec["roof"] - 0.02, lamp_z)],
-            [V(-0.16, spec["roof"] + 0.012, lamp_z - 0.015), V(0.16, spec["roof"] + 0.012, lamp_z - 0.015)],
+            [V(-0.14, spec["roof"] - 0.06, lamp_z), V(0.14, spec["roof"] - 0.06, lamp_z)],
+            [V(-0.14, spec["roof"] - 0.03, lamp_z), V(0.14, spec["roof"] - 0.03, lamp_z)],
         ],
         mats["tail"],
     )
@@ -1254,10 +1227,10 @@ def build_details(spec, mats, bounds) -> list:
 
 def build_chassis(spec, mats, bounds) -> list:
     made = []
-    y = spec["clearance"] * 0.55
-    # Rails run out to the step-bumper brackets.
-    z0 = spec["tail"] + 0.04
-    z1 = spec["bumper_z"] - 0.08
+    y = spec["clearance"] + 0.16
+    # Rails stay under the body. The old ends ran past the bumpers and showed as lines in the silhouette.
+    z0 = spec["tail"] + 0.22
+    z1 = spec["nose"] - 0.55
     for side, tag in ((-1.0, "L"), (1.0, "R")):
         x = side * 0.42
         # C-channel: outer web plus a bottom flange. Lofted, not a cube.
@@ -1287,13 +1260,12 @@ def build_chassis(spec, mats, bounds) -> list:
     anchor = V(spec["width"] * 0.28, spec["clearance"] + 0.08, spec["tail"] + 0.12 + spec["rear_over"] * 0)
     # rear_z + 0.12 = tail + rear_over + 0.12? tail = rear_axle - rear_over, rear_z = rear_axle - rear_over = tail.
     # anchor z = rear_z + 0.12 = tail + 0.12. Yes.
-    socket = V(spec["width"] * 0.28, spec["clearance"] + 0.08, spec["tail"] + 0.12)
+    socket = V(spec["width"] * 0.28, y + 0.04, spec["tail"] + 0.55)
     pipe = tube(
         "ExhaustPipe",
         [
             (0.15, y + 0.06, spec["axle_f"] - 0.2),
-            (socket.x * 0.6, y + 0.02, 0.4),
-            (socket.x, socket.y, socket.z + 0.35),
+            (socket.x * 0.6, y + 0.02, 0.2),
             (socket.x, socket.y, socket.z),
         ],
         0.028,
@@ -1305,7 +1277,7 @@ def build_chassis(spec, mats, bounds) -> list:
         "ExhaustPipe",
         [(0.05, -0.16), (0.055, -0.12), (0.055, 0.12), (0.05, 0.16)],
         12,
-        V(socket.x, socket.y, socket.z + 0.55),
+        V(socket.x, socket.y, socket.z - 0.15),
         mats["plastic"],
     )
     made.append(finish(muffler, (0.0, 0.0, 1.0), thickness=0.0, bevel=0.0, bounds=bounds))
