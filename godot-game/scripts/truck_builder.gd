@@ -36,6 +36,7 @@ static func build(truck_id: String, loadout: Dictionary, with_damage := true, lo
 		"chrome": MaterialsLib.chrome(),
 		"rubber": MaterialsLib.rubber(),
 		"plastic": MaterialsLib.plastic(),
+		"wood": MaterialsLib.wood(),
 		"glass": MaterialsLib.glass(),
 		"interior": MaterialsLib.interior(),
 		"plate": MaterialsLib.plate(),
@@ -410,6 +411,8 @@ static func _assign(root: Node, slots: Dictionary, is_wheel: bool) -> void:
 					chosen = slots["letter"]
 				"paint":
 					chosen = slots["paint"]
+				"wood":
+					chosen = slots["wood"]
 				_:
 					chosen = slots["rim"] if is_wheel else slots["plastic"]
 			mesh_node.set_surface_override_material(surface, chosen)
@@ -464,6 +467,8 @@ static func _role(label: String) -> String:
 		return "chrome"
 	if "paint" in label or "body" in label or "trim" in label:
 		return "paint"
+	if "wood" in label:
+		return "wood"
 	if "plastic" in label:
 		return "plastic"
 	return "other"

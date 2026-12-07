@@ -45,6 +45,7 @@ def palette() -> dict:
         "tail": make_mat("Tail", (0.85, 0.03, 0.02), 0.0, 0.28, emit=2.4),
         "interior": make_mat("Interior", (0.11, 0.07, 0.045), 0.02, 0.78),
         "plate": make_mat("Plate", (0.86, 0.8, 0.58), 0.0, 0.42),
+        "wood": make_mat("Wood", (0.52, 0.34, 0.18), 0.02, 0.62),
     }
     coat = mats["paint"].node_tree.nodes.get("Principled BSDF")
     if coat:
@@ -128,17 +129,32 @@ def _apply(obj: bpy.types.Object, mod_name: str) -> None:
 
 
 def orient_out(obj: bpy.types.Object, outward: tuple[float, float, float]) -> None:
+    """Point the outermost face along `outward`. A solidified shell's inner faces cancel an average."""
     mesh = obj.data
+    if mesh is None or len(mesh.polygons) == 0:
+        return
     bm = bmesh.new()
     bm.from_mesh(mesh)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
-    acc = Vector((0.0, 0.0, 0.0))
+    direction = Vector(outward)
+    if direction.length < 1e-8:
+        return
+    direction.normalize()
+    center = Vector((0.0, 0.0, 0.0))
+    for vert in mesh.vertices:
+        center += vert.co
+    center /= max(1, len(mesh.vertices))
+    best = None
+    best_d = -1e9
     for poly in mesh.polygons:
-        acc += poly.normal
-    if acc.dot(Vector(outward)) >= 0.0:
+        placed = (poly.center - center).dot(direction)
+        if placed > best_d:
+            best_d = placed
+            best = poly
+    if best is None or best.normal.dot(direction) >= 0.0:
         return
     bm = bmesh.new()
     bm.from_mesh(mesh)
@@ -518,8 +534,8 @@ def side_column(spec: dict, z: float) -> list[Vector]:
     char = clamp((float(spec["belt"]) - 0.16 - y0) / max(0.05, y1 - y0), 0.35, 0.82)
     # The rolled lip is spread over more of the panel so the edge stays a curve, not a crinkle.
     steps = [
-        (0.00, hx - 0.05, 0.0),
-        (0.05, hx - 0.008, 0.0),
+        (0.00, hx - 0.14, 0.0),
+        (0.05, hx - 0.03, 0.0),
         (0.10, hx + flare * 0.12, 0.0),
         (0.12, hx + flare * 0.28, 0.0),
         (0.20, hx + flare * 0.08, 0.0),

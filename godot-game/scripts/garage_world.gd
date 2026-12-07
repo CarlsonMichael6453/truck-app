@@ -431,8 +431,8 @@ func _build_room() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	# Compatibility is LDR and has no glow or clearcoat. Lift the studio so the
 	# paint still has a highlight and chrome has something to reflect.
-	env.tonemap_exposure = 1.22 if compat else 1.08
-	env.ambient_light_energy = 1.05 if compat else 0.9
+	env.tonemap_exposure = 1.05 if compat else 0.96
+	env.ambient_light_energy = 1.55 if compat else 1.25
 	env.background_energy_multiplier = 0.85 if compat else 0.7
 	env.glow_enabled = not compat
 	env.glow_intensity = 0.35
@@ -592,10 +592,11 @@ func _build_room() -> void:
 	add_child(cabinet)
 
 	# Key light is off to the side. A head-on key is what clipped the old windshield.
-	_sun(Vector3(6.2, 9.0, 3.4), Vector3(0, 0.85, 0.1), Color(1.0, 0.97, 0.92), 1.7 if compat else 1.45, true)
-	_sun(Vector3(-7.2, 5.5, 4.2), Vector3(0, 1.0, 0), Color(0.9, 0.93, 1.0), 1.15 if compat else 0.95, false)
-	_sun(Vector3(0.2, 4.5, -7.5), Vector3(0, 1.1, 0.4), Color(1.0, 0.94, 0.86), 0.95 if compat else 0.75, false)
-	_spot(Vector3(0.0, 7.6, 0.2), Vector3(0, 0.8, 0.1), Color(1, 0.98, 0.94), 1.15 if compat else 1.6)
+	# Matched key and fill so the shadow side stays the same paint, not a black panel.
+	_sun(Vector3(6.2, 8.0, 3.4), Vector3(0, 0.9, 0.1), Color(1.0, 0.97, 0.92), 1.15 if compat else 1.0, true)
+	_sun(Vector3(-6.4, 7.2, 2.8), Vector3(0, 0.95, 0), Color(0.94, 0.95, 1.0), 1.45 if compat else 1.2, false)
+	_sun(Vector3(0.2, 5.0, -7.0), Vector3(0, 1.05, 0.3), Color(1.0, 0.96, 0.9), 0.85 if compat else 0.7, false)
+	_spot(Vector3(0.0, 7.6, 0.2), Vector3(0, 0.8, 0.1), Color(1, 0.98, 0.94), 0.55 if compat else 0.7)
 	var probe := ReflectionProbe.new()
 	probe.size = Vector3(14, 7, 14)
 	probe.origin_offset = Vector3(0, 1.8, 0)

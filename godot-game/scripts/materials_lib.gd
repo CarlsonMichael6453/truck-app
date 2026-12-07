@@ -31,8 +31,8 @@ static func rim(color: Color, metal: float, rough: float) -> StandardMaterial3D:
 		color = color.lerp(Color(0.42, 0.32, 0.24), 0.28)
 		rough = maxf(rough, 0.48)
 		metal *= 0.85
-	# A sharp chrome face was mirroring the copper body into an orange disc.
-	var mat := _pbr(color, clampf(minf(metal, 0.62), 0.0, 1.0), clampf(maxf(rough, 0.55), 0.2, 0.85), 0.08, 0.4)
+	# Satin, not a mirror. A chrome face was painting the spokes the color of the body.
+	var mat := _pbr(color, clampf(minf(metal, 0.28), 0.0, 1.0), clampf(maxf(rough, 0.64), 0.3, 0.9), 0.0, 0.5)
 	mat.resource_name = "Rim"
 	return mat
 
@@ -41,6 +41,10 @@ static func rubber() -> ShaderMaterial:
 	var mat := _paint_shader(Color.html("#141516"), 0.02, 0.88, 0.0, 0.55, 0.0)
 	mat.resource_name = "Rubber"
 	return mat
+
+
+static func wood() -> StandardMaterial3D:
+	return _pbr(Color(0.50, 0.33, 0.18), 0.02, 0.62, 0.04, 0.4)
 
 
 static func plastic() -> ShaderMaterial:
@@ -134,7 +138,7 @@ static func _paint_shader(color: Color, metal: float, rough: float, coat: float,
 	mat.set_shader_parameter("coat", coat * (0.45 if compat else 0.85))
 	mat.set_shader_parameter("coat_rough", clampf(maxf(coat_rough, 0.25), 0.25, 0.96))
 	mat.set_shader_parameter("pearl", pearl)
-	mat.set_shader_parameter("ao_strength", 0.9 if compat else 0.82)
+	mat.set_shader_parameter("ao_strength", 0.35 if compat else 0.4)
 	mat.set_shader_parameter("grime", 1.0 if Game.show_grime else 0.0)
 	return mat
 
