@@ -46,17 +46,17 @@ def _profile(width: float, radius: float, kind: str = "street") -> list[tuple[fl
     return [
         (-0.004, bead),
         (-0.02, bead + 0.012),
-        (-half * 0.55, radius * 0.62),
-        (-half * 1.28, radius * 0.78),
-        (-half * 1.05, radius * 0.90),
-        (-half * 0.5, radius * 0.985),
-        (-half * 0.22, radius * 0.995),
+        (-half * 0.45, radius * 0.60),
+        (-half * 1.42, radius * 0.76),
+        (-half * 1.22, radius * 0.88),
+        (-half * 0.55, radius * 0.975),
+        (-half * 0.22, radius * 0.992),
         (0.0, radius),
-        (half * 0.22, radius * 0.995),
-        (half * 0.5, radius * 0.985),
-        (half * 1.05, radius * 0.90),
-        (half * 1.28, radius * 0.78),
-        (half * 0.55, radius * 0.62),
+        (half * 0.22, radius * 0.992),
+        (half * 0.55, radius * 0.975),
+        (half * 1.22, radius * 0.88),
+        (half * 1.42, radius * 0.76),
+        (half * 0.45, radius * 0.60),
         (0.02, bead + 0.012),
         (0.004, bead),
     ]
@@ -67,7 +67,7 @@ def _tread(kind: str, seg: int, segments: int, x: float, width: float) -> float:
     nx = abs(x) / max(width * 0.5, 1e-4)
     if kind in ("street", "slick", "seventy"):
         # Circumferential ribs. Seventy-series ribs are deep enough to read as tread.
-        depth = 0.018 if kind == "seventy" else 0.012
+        depth = 0.022 if kind == "seventy" else 0.016
         rib = depth if abs(math.sin(nx * math.pi * 4.0)) > 0.35 else depth * 0.28
         return 0.004 if kind == "slick" else rib
     blocks = 16 if kind == "at" else 12 if kind == "mud" else 10
@@ -129,6 +129,16 @@ def _sharpen_tread(obj) -> None:
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
+
+
+def _disc(name, mat, x, radius, segments=24):
+    """Solid center cap. An open annulus was letting the red caliper read as the cap."""
+    verts = [Vector((x, 0.0, 0.0))]
+    for i in range(segments):
+        ang = math.tau * i / segments
+        verts.append(Vector((x, math.cos(ang) * radius, math.sin(ang) * radius)))
+    faces = [(0, 1 + i, 1 + ((i + 1) % segments)) for i in range(segments)]
+    return new_mesh(name, verts, faces, mat)
 
 
 def _annulus(name, mat, x0, x1, r0, r1, segments=40):
@@ -254,7 +264,8 @@ def build_rim(kind: str, chrome, plastic) -> list:
         face.name = "Accent"
         face.data.name = "Accent"
     made.append(face)
-    cap = _annulus("Cap", chrome, 0.05, 0.07, 0.0, 0.04, 20)
+    cap_mat = make_mat("Cap", (0.62, 0.64, 0.68), 0.2, 0.42)
+    cap = _disc("Cap", cap_mat, 0.064, 0.072, 24)
     made.append(cap)
     lugs = 6 if kind in ("steel", "bead", "six", "dial", "ring") else 5
     made.extend(_lug_ring(chrome, 0.045, lugs, 0.072, "Lug"))

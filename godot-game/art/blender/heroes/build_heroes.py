@@ -722,11 +722,11 @@ def build_fascia(spec: dict, mats: dict, bounds) -> list:
 def _grille(spec, mats, face_z, hw, y_lo, y_hi, bounds) -> list:
     made = []
     if spec["family"] == "modern":
-        gx, gy0, gy1 = hw * 0.40, lerp(y_lo, y_hi, 0.24), lerp(y_lo, y_hi, 0.72)
-        slats = 7
+        gx, gy0, gy1 = hw * 0.36, y_lo + 0.02, y_hi - 0.02
+        slats = 6
         depth = 0.028
     else:
-        gx, gy0, gy1 = hw * 0.46, lerp(y_lo, y_hi, 0.30), lerp(y_lo, y_hi, 0.68)
+        gx, gy0, gy1 = hw * 0.62, y_lo + 0.02, y_hi - 0.02
         slats = 4
         depth = 0.016
     z_back = face_z - 0.12
@@ -777,11 +777,39 @@ def _grille(spec, mats, face_z, hw, y_lo, y_hi, bounds) -> list:
     return [o for o in made if o]
 
 
+def _face_panel(spec, mats, bounds):
+    """Flat fascia so the nose is a face with openings, not an open cave."""
+    modern = spec["family"] == "modern"
+    header = 1.25 if modern else float(spec["belt"]) + 0.01
+    y0 = 0.50 if modern else 0.46
+    z = spec["nose"] - 0.018
+    hw = spec["half"] * 0.97
+    nu, nv = 12, 8
+    rows = []
+    for j in range(nv):
+        y = lerp(y0, header, j / (nv - 1))
+        row = []
+        for i in range(nu):
+            x = lerp(-hw, hw, i / (nu - 1))
+            row.append(V(x, y, z))
+        rows.append(row)
+
+    def _open(i, j, nu=nu, nv=nv):
+        u = (i + 0.5) / max(1, nu - 1)
+        v = (j + 0.5) / max(1, nv - 1)
+        if modern:
+            return (0.30 < u < 0.70 and 0.16 < v < 0.70) or ((0.06 < u < 0.22 or 0.78 < u < 0.94) and 0.68 < v < 0.94)
+        return (0.16 < u < 0.84 and 0.18 < v < 0.76) or ((0.03 < u < 0.15 or 0.85 < u < 0.97) and 0.40 < v < 0.78)
+
+    panel = emit_grid("Fascia", rows, mats["paint"], skip=_open)
+    return finish(panel, (0.0, 0.0, 1.0), thickness=0.012, bevel=0.003, bounds=bounds)
+
+
 def _lamps(spec, mats, face_z, hw, bounds) -> list:
     made = []
-    y = spec["clearance"] + (0.58 if spec["family"] == "modern" else 0.55)
+    y = 1.12 if spec["family"] == "modern" else float(spec["belt"]) - 0.22
     for side, tag in ((-1.0, "L"), (1.0, "R")):
-        origin = V(side * hw * (0.70 if spec["family"] == "modern" else 0.66), y, face_z - 0.02)
+        origin = V(side * hw * (0.86 if spec["family"] == "modern" else 0.90), y, face_z - 0.008)
         if spec["family"] == "modern":
             bucket = _bucket_rect(f"Headlamp{tag}", origin, 0.16, 0.055, 0.07, mats["chrome"])
             lens = _bucket_rect(f"HeadlampLens{tag}", origin + V(0, 0, 0.012), 0.135, 0.042, 0.012, mats["glass"])
@@ -855,7 +883,7 @@ def build_bed(spec: dict, mats: dict, bounds) -> list:
     z_rear = spec["tail"] + 0.05
     inner = spec["inner_half"]
     # Floor, with a pair of wheel-well cutouts left as raised humps rather than holes.
-    nu, nv = 16, 12
+    nu, nv = 10, 8
     rows = []
     for j in range(nv):
         z = lerp(z_rear, z_front, j / (nv - 1))
@@ -902,20 +930,6 @@ def build_bed(spec: dict, mats: dict, bounds) -> list:
                 row.append(V(xx, y, zc))
             well.append(row)
         made.append(finish(emit_grid(f"BedWell{tag}", well, mats["plastic"]), (0.0, 1.0, 0.0), thickness=0.004, bevel=0.0, bounds=bounds))
-        # Arch liner outside, so the fender opening is not a hole into nothing.
-        liner = []
-        for j in range(10):
-            v = j / 9
-            ang = lerp(0.25, math.pi - 0.25, v)
-            y = 0.38 + math.sin(ang) * 0.46
-            zc = spec["axle_f"] + math.cos(ang) * 0.46
-            row = []
-            for i in range(4):
-                inset = lerp(0.04, 0.28, i / 3)
-                xx = side * (half_width(spec, zc, 0.4) - inset)
-                row.append(V(xx, y, zc))
-            liner.append(row)
-        made.append(finish(emit_grid(f"Liner{tag}", liner, mats["plastic"]), (-side, 0.0, 0.0), thickness=0.006, bevel=0.0, bounds=bounds))
     if spec["bed"] == "stepside":
         for index, (side, z) in enumerate(((-1, z_front - 0.18), (1, z_front - 0.18), (-1, z_rear + 0.2), (1, z_rear + 0.2))):
             pocket = emit_grid(
@@ -975,30 +989,33 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
                 V(side * outer, yy, spec["tail"] + 0.01),
             ])
         made.append(finish(emit_grid(f"BedCorner{tag}", face, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.012, bounds=bounds))
-    # A half-ton step bumper: short, under the tailgate, and hung off the frame. Not a full-height slab.
-    hw = spec["half"] * 0.72
-    y0 = spec["clearance"] + 0.10
-    y1 = y0 + 0.13
-    z_out = spec["tail"] - 0.05
-    z_in = spec["tail"] + 0.09
+    # A half-ton step bumper: about 1.2 m wide and 14 cm tall, bolted to the frame rails.
+    hw = 0.62
+    rail_y = float(spec["clearance"]) * 0.55 + 0.05
+    y0 = rail_y - 0.02
+    y1 = y0 + 0.14
+    z_out = spec["tail"] - 0.035
+    z_in = spec["tail"] + 0.05
     beam = []
     for j in range(4):
         y = lerp(y0, y1, j / 3)
         beam.append([V(lerp(-hw, hw, i / 10), y, z_out) for i in range(11)])
-    made.append(finish(emit_grid("StepBumper", beam, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.02, bevel=0.004, bounds=bounds))
+    made.append(finish(emit_grid("StepBumper", beam, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.018, bevel=0.004, bounds=bounds))
     pad = [
-        [V(-hw * 0.55, y1, z_out + 0.01), V(hw * 0.55, y1, z_out + 0.01)],
-        [V(-hw * 0.55, y1, z_in), V(hw * 0.55, y1, z_in)],
+        [V(-hw * 0.7, y1, z_out + 0.008), V(hw * 0.7, y1, z_out + 0.008)],
+        [V(-hw * 0.7, y1, z_in), V(hw * 0.7, y1, z_in)],
     ]
-    made.append(finish(emit_grid("StepPad", pad, mats["plastic"]), (0.0, 1.0, 0.0), thickness=0.008, bounds=bounds))
+    made.append(finish(emit_grid("StepPad", pad, mats["plastic"]), (0.0, 1.0, 0.0), thickness=0.01, bounds=bounds))
     for side, tag in ((1.0, "R"), (-1.0, "L")):
-        # Strap from the beam up to the bed floor so the bumper is attached, not floating.
-        x = side * spec["half"] * 0.34
-        strap = [
-            [V(x - 0.03, y0, z_in), V(x + 0.03, y0, z_in)],
-            [V(x - 0.03, floor_y - 0.02, z_in + 0.02), V(x + 0.03, floor_y - 0.02, z_in + 0.02)],
+        x = side * 0.42
+        # Bracket runs from the rail end into the back of the beam.
+        bracket = [
+            [V(x - 0.025, rail_y - 0.02, spec["tail"] + 0.18), V(x + 0.025, rail_y - 0.02, spec["tail"] + 0.18)],
+            [V(x - 0.025, rail_y + 0.04, spec["tail"] + 0.18), V(x + 0.025, rail_y + 0.04, spec["tail"] + 0.18)],
+            [V(x - 0.025, y0 + 0.02, z_in), V(x + 0.025, y0 + 0.02, z_in)],
+            [V(x - 0.025, y1 - 0.02, z_in), V(x + 0.025, y1 - 0.02, z_in)],
         ]
-        made.append(finish(emit_grid(f"StepEnd{tag}", strap, mats["plastic"]), (0.0, 0.0, 1.0), thickness=0.012, bounds=bounds))
+        made.append(finish(emit_grid(f"StepBracket{tag}", bracket, mats["plastic"]), (0.0, 0.0, 1.0), thickness=0.008, bounds=bounds))
     return [o for o in made if o]
 
 
@@ -1238,7 +1255,8 @@ def build_details(spec, mats, bounds) -> list:
 def build_chassis(spec, mats, bounds) -> list:
     made = []
     y = spec["clearance"] * 0.55
-    z0 = spec["tail"] + 0.15
+    # Rails run out to the step-bumper brackets.
+    z0 = spec["tail"] + 0.04
     z1 = spec["bumper_z"] - 0.08
     for side, tag in ((-1.0, "L"), (1.0, "R")):
         x = side * 0.42
@@ -1427,10 +1445,17 @@ def build_hero(raw: dict) -> list:
         from shell_body import build_shell
 
         objects.extend(build_shell(spec, mats, rough))
-        face_z = spec["bumper_z"] + 0.012
-        y_lo = spec["clearance"] + 0.34
-        y_hi = spec["clearance"] + (0.70 if spec["family"] == "modern" else 0.66)
-        hw = spec["half"] * float(spec["nose_scale"]) * 0.96
+        face_z = spec["nose"] - 0.012
+        if spec["family"] == "modern":
+            # Opening in the fascia: tall grille, lamps in the top corners under the 1.25 m hood.
+            y_lo, y_hi = 0.62, 1.02
+        else:
+            y_lo = 0.56
+            y_hi = float(spec["belt"]) - 0.08
+        hw = spec["half"] * 0.97
+        panel = _face_panel(spec, mats, rough)
+        if panel:
+            objects.append(panel)
         objects.extend(_grille(spec, mats, face_z, hw, y_lo, y_hi, rough))
         objects.extend(_lamps(spec, mats, face_z, hw, rough))
     else:
@@ -1488,10 +1513,122 @@ def export_hero(raw: dict, preview: Path | None) -> dict:
     return counts
 
 
+def measure_silhouette(spec: dict) -> None:
+    """Print the profile heights the orthographic check is judged against."""
+    shell = None
+    for obj in bpy.data.objects:
+        if obj.type == "MESH" and obj.name.startswith("FenderHood"):
+            shell = obj
+            break
+    if shell is None:
+        print("SILHOUETTE", spec["id"], "no shell")
+        return
+    verts = [v.co for v in shell.data.vertices]
+    nose = float(spec["nose"])
+    cowl = float(spec["cab_front"])
+    rear = float(spec["cab_rear"])
+
+    def peak(pred) -> float:
+        ys = [v.y for v in verts if pred(v)]
+        return max(ys) if ys else -1.0
+
+    hood = peak(lambda v: abs(v.x) < 0.2 and nose - 0.28 < v.z < nose - 0.08)
+    roof = peak(lambda v: abs(v.x) < 0.25 and rear + 0.25 < v.z < cowl - 0.85)
+    rail = peak(lambda v: abs(v.x) > spec["half"] * 0.5 and v.z < rear - 0.15 and v.y > spec["belt"] - 0.2)
+    # Windshield angle from vertical: rise over the run of the centerline crown.
+    crown = sorted((v.z, v.y) for v in verts if abs(v.x) < 0.08 and cowl - 0.9 < v.z < cowl + 0.05 and v.y > spec["belt"])
+    angle = -1.0
+    if len(crown) >= 2:
+        z0, y0 = min(crown, key=lambda p: p[0])
+        z1, y1 = max(crown, key=lambda p: p[1])
+        run = abs(z1 - z0)
+        rise = abs(y1 - y0)
+        if rise > 0.2 and run > 0.05:
+            angle = math.degrees(math.atan(run / rise))
+    print(
+        f"SILHOUETTE {spec['id']} hood={hood:.2f} roof={roof:.2f} belt={float(spec['belt']):.2f} "
+        f"rail={rail:.2f} rake_from_vertical={angle:.0f}"
+    )
+
+
+def render_silhouettes(raw: dict, preview: Path) -> None:
+    """Pure black orthographic front, side, and top, for the profile check."""
+    spec = _style(raw)
+    preview.mkdir(parents=True, exist_ok=True)
+    black = bpy.data.materials.new("Silhouette")
+    black.use_nodes = True
+    nodes = black.node_tree.nodes
+    links = black.node_tree.links
+    nodes.clear()
+    out = nodes.new("ShaderNodeOutputMaterial")
+    emit = nodes.new("ShaderNodeEmission")
+    emit.inputs[0].default_value = (0.0, 0.0, 0.0, 1.0)
+    emit.inputs[1].default_value = 1.0
+    links.new(emit.outputs[0], out.inputs[0])
+    for obj in bpy.data.objects:
+        if obj.type != "MESH":
+            continue
+        if "lod" in obj.name.lower():
+            obj.hide_render = True
+            continue
+        obj.data.materials.clear()
+        obj.data.materials.append(black)
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.resolution_x = 1400
+    scene.render.resolution_y = 800
+    scene.render.film_transparent = False
+    if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
+        scene.eevee.taa_render_samples = 1
+    world = bpy.data.worlds.new("Paper")
+    scene.world = world
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    if bg:
+        bg.inputs[0].default_value = (1.0, 1.0, 1.0, 1.0)
+        bg.inputs[1].default_value = 1.0
+    length = spec["nose"] - spec["tail"]
+    mid_z = (spec["nose"] + spec["tail"]) * 0.5
+    mid_y = spec["roof"] * 0.45
+    measure_silhouette(spec)
+    from mathutils import Matrix
+
+    # Camera local axes are columns: X right, Y up, Z backward. Length runs along world Z.
+    poses = {
+        "sil-side": (
+            Matrix(((0, 0, 1, 10.0), (0, 1, 0, mid_y), (-1, 0, 0, mid_z), (0, 0, 0, 1))),
+            length * 1.2,
+        ),
+        "sil-front": (
+            Matrix(((1, 0, 0, 0.0), (0, 1, 0, mid_y), (0, 0, 1, spec["nose"] + 8.0), (0, 0, 0, 1))),
+            max(spec["width"], spec["roof"]) * 1.8,
+        ),
+        "sil-top": (
+            Matrix(((-1, 0, 0, 0.0), (0, 0, 1, 14.0), (0, 1, 0, mid_z), (0, 0, 0, 1))),
+            length * 1.2,
+        ),
+    }
+    for name, (matrix, scale) in poses.items():
+        cam_data = bpy.data.cameras.new(name)
+        cam_data.type = "ORTHO"
+        cam_data.ortho_scale = scale
+        cam = bpy.data.objects.new(name, cam_data)
+        bpy.context.scene.collection.objects.link(cam)
+        cam.matrix_world = matrix
+        scene.camera = cam
+        scene.render.filepath = str(preview / f"{raw['id']}-{name}.png")
+        bpy.ops.render.render(write_still=True)
+        bpy.data.objects.remove(cam, do_unlink=True)
+
+
 def render_hero(raw: dict, preview: Path) -> None:
     from lib_truck import _area, _camera
 
     preview.mkdir(parents=True, exist_ok=True)
+    wanted = {name for name in os.environ.get("HERO_VIEWS", "").split(",") if name}
+    if wanted and all(name.startswith("sil") for name in wanted):
+        render_silhouettes(raw, preview)
+        return
     spec = _style(raw)
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE_NEXT"
@@ -1511,19 +1648,19 @@ def render_hero(raw: dict, preview: Path) -> None:
     _area("Fill", (-3.4, 2.6, 2.0), 900, (2.6, 1.6), (0.75, 0.82, 1.0))
     _area("Rim", (-1.2, 3.4, -4.4), 1600, (3.0, 1.2), (1.0, 0.9, 0.8))
     length = spec["nose"] - spec["tail"]
-    target = Vector((0.0, spec["roof"] * 0.42, (spec["nose"] + spec["tail"]) * 0.12))
+    mid_z = (spec["nose"] + spec["tail"]) * 0.5
+    target = Vector((0.0, spec["roof"] * 0.38, mid_z))
     views = {
-        "front34": (Vector((length * 0.72, spec["roof"] * 0.85, spec["nose"] + 0.4)), target, 46),
-        "side": (Vector((length * 0.95, spec["roof"] * 0.55, (spec["nose"] + spec["tail"]) * 0.5)), target, 52),
-        "rear34": (Vector((length * 0.42, spec["roof"] * 0.72, spec["tail"] - 1.15)), Vector((0.0, spec["bed_floor"] + 0.35, spec["tail"] + 0.55)), 38),
-        "grille": (Vector((0.55, spec["clearance"] + 0.7, spec["nose"] + 0.85)), Vector((0.15, spec["clearance"] + 0.58, spec["nose"] - 0.1)), 28),
-        "below": (Vector((0.4, -0.15, (spec["nose"] + spec["tail"]) * 0.5)), Vector((0.0, 0.4, (spec["nose"] + spec["tail"]) * 0.45)), 42),
+        "front34": (Vector((length * 0.85, spec["roof"] * 0.95, spec["nose"] + length * 0.35)), Vector((0.0, spec["belt"] * 0.7, spec["nose"] * 0.45)), 32),
+        "side": (Vector((length * 1.35, spec["roof"] * 0.55, mid_z)), target, 32),
+        "rear34": (Vector((length * 0.55, spec["roof"] * 0.8, spec["tail"] - length * 0.28)), Vector((0.0, spec["belt"] * 0.45, spec["tail"] + 0.4)), 32),
+        "grille": (Vector((0.7, 1.05, spec["nose"] + 1.6)), Vector((0.0, 0.95, spec["nose"] - 0.2)), 28),
+        "below": (Vector((0.4, -0.15, mid_z)), Vector((0.0, 0.4, mid_z)), 42),
     }
     for obj in bpy.data.objects:
         if "lod" in obj.name.lower():
             obj.hide_render = True
             obj.hide_set(True)
-    wanted = {name for name in os.environ.get("HERO_VIEWS", "").split(",") if name}
     for view, (loc, look, lens) in views.items():
         if wanted and view not in wanted:
             continue
@@ -1532,6 +1669,8 @@ def render_hero(raw: dict, preview: Path) -> None:
         scene.render.filepath = str(preview / f"{raw['id']}-{view}.png")
         bpy.ops.render.render(write_still=True)
         bpy.data.objects.remove(cam, do_unlink=True)
+    if not wanted or any(name.startswith("sil") for name in wanted):
+        render_silhouettes(raw, preview)
 
 
 def main() -> None:

@@ -20,11 +20,11 @@ from lib_hero import V, lerp, smoothstep
 
 def _arch_lip(spec: dict, z: float) -> float:
     """Height of the wheel-opening lip. Below this the skin is a hole."""
-    base = float(spec["clearance"]) + 0.16
+    base = float(spec["clearance"]) + 0.18
     best = base
-    front = z > spec["cab_front"] - 0.2
-    radius_z = 0.66 if front else 0.70
-    radius_y = 0.64 if front else 0.72
+    front = z > spec["cab_front"] - 0.15
+    radius_z = 0.50 if front else 0.62
+    radius_y = 0.40 if front else 0.52
     for axle in (spec["axle_f"], spec["axle_r"]):
         dz = abs(z - axle) / radius_z
         if dz >= 1.0:
@@ -32,6 +32,36 @@ def _arch_lip(spec: dict, z: float) -> float:
         lip = base + radius_y * math.sqrt(max(0.0, 1.0 - dz * dz))
         best = max(best, lip)
     return best
+
+
+def _hood_header(spec: dict) -> float:
+    """Grille-header height. A modern half-ton hood sits near 1.25 m and slopes down to it."""
+    if spec.get("family") == "modern":
+        return 1.25
+    return float(spec["belt"]) + 0.02
+
+
+def _crown_y(spec: dict, z: float) -> float:
+    """Side-view top of the skin: bed rail, roof, raked windshield, then the hood."""
+    roof = float(spec["roof"])
+    cowl = float(spec["cab_front"])
+    nose = float(spec["nose"])
+    rear = float(spec["cab_rear"])
+    header_y = _hood_header(spec)
+    cowl_y = header_y + (0.07 if spec.get("family") == "modern" else 0.02)
+    rise = roof - cowl_y
+    # About 40° from vertical. A literal 60° would lay the glass back over the front doors.
+    rake = rise * math.tan(math.radians(55.0))
+    glass_top = cowl - rake
+    if z <= rear - 0.08:
+        return float(spec["belt"]) - 0.045
+    if glass_top <= z <= cowl:
+        t = (cowl - z) / max(rake, 1e-4)
+        return lerp(cowl_y, roof, max(0.0, min(1.0, t)))
+    if z > cowl:
+        t = smoothstep(cowl, nose - 0.10, min(z, nose - 0.10))
+        return lerp(cowl_y, header_y, t)
+    return roof
 
 
 def _hood_crown(spec: dict, z: float) -> float:
@@ -52,155 +82,145 @@ def _hood_crown(spec: dict, z: float) -> float:
 
 
 def _half_width(spec: dict, z: float) -> float:
+    """Plan width. One smooth number per station, so the cage cannot pinch a corner out."""
     hw = float(spec["half"])
-    if z > spec["cab_front"]:
-        t = smoothstep(spec["cab_front"], spec["nose"] - 0.05, z)
-        hw = lerp(hw, hw * float(spec.get("nose_scale", 0.98)), t)
-        hw *= lerp(1.0, 0.82, smoothstep(spec["nose"] - 0.38, spec["nose"], z))
-    if spec.get("family") == "square" and z < spec["cab_rear"] - 0.08:
+    if spec.get("family") == "square" and z < spec["cab_rear"] - 0.06:
         inner = hw * 0.70
-        dz = abs(z - spec["axle_r"]) / 0.62
+        dz = abs(z - spec["axle_r"]) / 0.58
         if dz < 1.0:
-            bulge = (float(spec["track_h"]) + 0.22 - inner) * math.sqrt(max(0.0, 1.0 - dz * dz))
+            bulge = (float(spec["track_h"]) + 0.18 - inner) * math.sqrt(max(0.0, 1.0 - dz * dz))
             return inner + bulge
         return inner
-    if spec.get("family") == "square" and z > spec["cab_front"] - 0.15:
-        dz = abs(z - spec["axle_f"]) / 0.58
-        if dz < 1.0:
-            hw += 0.12 * math.sqrt(max(0.0, 1.0 - dz * dz))
     flare = 0.0
-    for axle, rad, amount in ((spec["axle_f"], 0.62, 0.06), (spec["axle_r"], 0.72, 0.07)):
+    for axle, rad, amount in ((spec["axle_f"], 0.55, 0.045), (spec["axle_r"], 0.64, 0.05)):
         dz = abs(z - axle)
         if dz < rad:
             flare = max(flare, amount * 0.5 * (1.0 + math.cos(math.pi * dz / rad)))
+    if spec.get("family") == "square":
+        dz = abs(z - spec["axle_f"]) / 0.52
+        if dz < 1.0 and z > spec["cab_front"] - 0.2:
+            flare += 0.08 * math.sqrt(max(0.0, 1.0 - dz * dz))
     return hw + flare
 
 
-def shell_point(spec: dict, z: float, v: float) -> Vector:
-    """Cross-section of the outer skin. v=0 is the rocker, v=1 is the crown or bed-rail inner edge."""
-    belt = float(spec["belt"])
-    roof = float(spec["roof"])
-    clear = float(spec["clearance"])
-    hw = _half_width(spec, z)
-    # Hard step. The cab ends on a vertical wall; the bed starts 5 cm behind it.
-    on_bed = 1.0 if z < spec["cab_rear"] - 0.02 else 0.0
-    on_hood = smoothstep(spec["cab_front"] - 0.01, spec["cab_front"] + 0.05, z)
-    on_cab = max(0.0, 1.0 - on_bed - on_hood)
-    lip = _arch_lip(spec, z)
-    hood_y = _hood_crown(spec, z)
-    bed_inner = spec["half"] * (0.70 if spec.get("family") == "square" else 0.91)
-    bed_top = (bed_inner, belt - 0.005)
-    cab_top = (0.0, roof + float(spec["crown"]) * 0.22)
-    hood_top = (0.0, hood_y + 0.02)
-    top_x = bed_top[0] * on_bed + cab_top[0] * on_cab + hood_top[0] * on_hood
-    top_y = bed_top[1] * on_bed + cab_top[1] * on_cab + hood_top[1] * on_hood
-    # Drip sits on the pillar. On the hood the shoulder stays inboard of the lamps, not out in a wing.
-    rail_x = hw * (0.955 * on_cab + 0.98 * on_bed + 0.84 * on_hood)
-    hood_rail_y = lerp(belt + 0.04, hood_y, 0.42)
-    rail_y = (roof - 0.055) * on_cab + belt * on_bed + hood_rail_y * on_hood
-    belt_x = hw * (0.985 if on_cab > 0.5 else 0.998)
-    controls = [
-        (0.00, hw * 0.86, clear + 0.08),
-        (0.10, hw * 0.98, max(lip * 0.55, clear + 0.22)),
-        (0.22, hw * 0.995, max(lip, clear + 0.28)),
-        (0.36, hw * 0.99, lerp(clear + 0.55, belt - 0.16, 0.55)),
-        (0.48, belt_x, belt - 0.07),
-        (0.56, belt_x * 0.99, belt),
-        (0.64, rail_x, belt + 0.05),
-        (0.72, rail_x, belt + 0.22),
-        (0.80, rail_x, lerp(belt + 0.22, rail_y, 0.45)),
-        (0.88, rail_x, lerp(belt + 0.22, rail_y, 0.78)),
-        (0.94, rail_x * 0.98, rail_y),
-        (0.97, rail_x * 0.42, lerp(rail_y, top_y, 0.55)),
-        (1.00, top_x, top_y),
-    ]
+def _sample(controls: list[tuple[float, float, float]], v: float) -> tuple[float, float]:
     point = controls[-1]
     for i in range(len(controls) - 1):
         a, b = controls[i], controls[i + 1]
         if a[0] <= v <= b[0] + 1e-8:
             t = 0.0 if b[0] == a[0] else (v - a[0]) / (b[0] - a[0])
-            if 0.40 < v < 0.62:
-                t = t * t * (3.0 - 2.0 * t)
-            point = (lerp(a[1], b[1], t), lerp(a[2], b[2], t))
-            break
-    placed = _wrap_nose(spec, v, point[0], point[1], z)
-    return _door_crown(spec, placed)
+            return lerp(a[1], b[1], t), lerp(a[2], b[2], t)
+    return point[1], point[2]
 
 
-def _wrap_nose(spec: dict, v: float, x: float, y: float, z: float) -> Vector:
-    """Ease the nose in. The same scale at every height so neighboring quads cannot cross."""
-    nose = float(spec["nose"])
-    if z < nose - 0.42:
-        return V(x, y, z)
-    t = smoothstep(nose - 0.42, nose - 0.04, z)
-    x *= lerp(1.0, 0.92, t)
-    if v > 0.82:
-        lead = smoothstep(0.82, 1.0, v) * t
-        y = lerp(y, float(spec["clearance"]) + 0.74, lead * 0.35)
+def shell_point(spec: dict, z: float, v: float) -> Vector:
+    """Even cross-section. v=0 is the rocker, v=1 is the crown. No per-vertex nose pinch."""
+    belt = float(spec["belt"])
+    clear = float(spec["clearance"])
+    hw = _half_width(spec, z)
+    top = _crown_y(spec, z)
+    lip = _arch_lip(spec, z)
+    modern = spec.get("family") == "modern"
+    header = _hood_header(spec)
+    # The flat fascia owns the nose. The shell stops as a hood and fender, so it does not cross the grille.
+    on_face = False
+    on_hood = z > spec["cab_front"] + 0.02
+    on_bed = z < spec["cab_rear"] - 0.045
+    if on_face:
+        # Tall flat grille plane. The square-body face stays full width so the hood edge is square.
+        shoulder = 0.62 if modern else 0.70
+        controls = [
+            (0.00, hw * 0.78, clear + 0.08),
+            (0.25, hw * 0.94, clear + 0.32),
+            (0.48, hw * 0.97, 0.58),
+            (0.72, hw * shoulder, header - 0.06),
+            (0.88, hw * (0.42 if modern else 0.88), header),
+            (1.00, 0.0, header),
+        ]
+    elif on_hood:
+        controls = [
+            (0.00, hw * 0.84, clear + 0.10),
+            (0.20, hw * 0.98, max(clear + 0.30, lip * 0.5)),
+            (0.40, hw, max(lip, belt * 0.55)),
+            (0.58, hw * 0.98, belt),
+            (0.76, hw * 0.90, lerp(belt, top, 0.55)),
+            (0.90, hw * 0.48, top),
+            (1.00, 0.0, top),
+        ]
+    elif on_bed:
+        if spec.get("family") == "square":
+            # Straight stepside box. The rear wheel sits in a closed pontoon, not in this wall.
+            box = float(spec["half"]) * 0.70
+            controls = [
+                (0.00, box * 0.92, clear + 0.14),
+                (0.40, box, clear + 0.46),
+                (0.72, box, belt - 0.06),
+                (0.90, box * 0.94, belt - 0.04),
+                (1.00, box * 0.76, belt - 0.04),
+            ]
+        else:
+            # Styleside wall stays at one x. The arch only dips the lower edge, so the side is not a warped sheet.
+            wall = float(spec["half"]) * 0.985
+            controls = [
+                (0.00, wall * 0.90, clear + 0.12),
+                (0.20, wall, max(lip, clear + 0.38)),
+                (0.46, wall, belt - 0.18),
+                (0.70, wall, belt - 0.02),
+                (0.86, wall - 0.035, belt - 0.008),
+                (1.00, wall - 0.09, belt - 0.008),
+            ]
+    else:
+        controls = [
+            (0.00, hw * 0.84, clear + 0.10),
+            (0.18, hw * 0.98, max(clear + 0.28, lip * 0.45)),
+            (0.36, hw, max(lip, clear + 0.48)),
+            (0.50, hw * 0.99, belt - 0.02),
+            (0.64, hw * 0.985, belt),
+            (0.78, hw * 0.97, lerp(belt, top, 0.55)),
+            (0.90, hw * 0.94, lerp(belt, top, 0.88)),
+            (0.97, hw * 0.62, top),
+            (1.00, 0.0, top),
+        ]
+    x, y = _sample(controls, v)
     return V(x, y, z)
 
 
-def _door_crown(spec: dict, point: Vector) -> Vector:
-    """A few millimetres of swell in the middle of each door, so the skin is a panel, not a flat sheet."""
-    spans = spec.get("door_spans") or []
-    belt = float(spec["belt"])
-    for a, b in spans:
-        if not (a + 0.05 < point.z < b - 0.05 and belt - 0.42 < point.y < belt + 0.03):
-            continue
-        if abs(point.x) < float(spec["half"]) * 0.72:
-            continue
-        u = (point.z - a) / max(b - a, 1e-4)
-        vrel = (point.y - (belt - 0.42)) / 0.46
-        vrel = max(0.0, min(1.0, vrel))
-        swell = math.sin(u * math.pi) * math.sin(vrel * math.pi) * 0.014
-        point.x += math.copysign(swell, point.x if point.x != 0.0 else 1.0)
-        return point
-    return point
-
-
 def _stations(spec: dict) -> list[float]:
-    nose = spec["nose"]
-    tail = spec["tail"]
-    marks = [
-        tail + 0.04,
-        tail + 0.14,
-        tail + 0.32,
-        spec["axle_r"] - 0.78,
-        spec["axle_r"] - 0.46,
-        spec["axle_r"] - 0.18,
-        spec["axle_r"],
-        spec["axle_r"] + 0.18,
-        spec["axle_r"] + 0.46,
-        spec["axle_r"] + 0.78,
-        spec["cab_rear"] - 0.18,
-        spec["cab_rear"] - 0.05,
-        spec["cab_rear"],
-        spec["cab_rear"] + 0.02,
-        spec["cab_rear"] + 0.08,
-    ]
-    z0, z1 = spec["door_z"]
-    mid = (z0 + z1) * 0.5
-    marks += [z0, z0 + 0.08, mid - 0.06, mid, mid + 0.06, z1 - 0.08, z1]
-    for a, b in spec.get("door_spans") or [spec["door_z"]]:
-        marks += [a + 0.14, (a + b) * 0.5, b - 0.14]
-    marks += [
-        spec["axle_f"] - 0.55,
-        spec["axle_f"] - 0.25,
+    """Even stations, plus a support pair only where the silhouette turns."""
+    nose = float(spec["nose"])
+    tail = float(spec["tail"])
+    cowl = float(spec["cab_front"])
+    rear = float(spec["cab_rear"])
+    rise = float(spec["roof"]) - (_hood_header(spec) + (0.07 if spec.get("family") == "modern" else 0.02))
+    header = cowl - rise * math.tan(math.radians(55.0))
+    marks = []
+    z = tail + 0.04
+    while z < nose - 0.02:
+        marks.append(z)
+        z += 0.26
+    for mark in (
+        nose - 0.015,
+        nose - 0.055,
+        nose - 0.09,
+        cowl,
+        cowl - 0.02,
+        header,
+        header + 0.02,
+        rear,
+        rear - 0.012,
+        rear - 0.09,
+        spec["axle_f"] - 0.28,
         spec["axle_f"],
-        spec["axle_f"] + 0.25,
-        spec["axle_f"] + 0.50,
-        spec["cab_front"] - 0.08,
-        spec["cab_front"] - 0.02,
-        spec["cab_front"] + 0.02,
-        spec["cab_front"] + 0.06,
-        spec["cab_front"] + 0.22,
-        lerp(spec["cab_front"], nose, 0.45),
-        lerp(spec["cab_front"], nose, 0.7),
-        nose - 0.42,
-        nose - 0.22,
-        nose - 0.08,
-        nose - 0.02,
-    ]
+        spec["axle_f"] + 0.28,
+        spec["axle_r"] - 0.42,
+        spec["axle_r"] - 0.2,
+        spec["axle_r"],
+        spec["axle_r"] + 0.2,
+        spec["axle_r"] + 0.42,
+    ):
+        marks.append(mark)
+    for a, b in spec.get("door_spans") or [spec["door_z"]]:
+        marks += [a, a + 0.06, (a + b) * 0.5, b - 0.06, b]
     zs = sorted({round(z, 4) for z in marks if tail - 0.02 < z < nose + 0.01})
     return zs
 
@@ -210,7 +230,9 @@ def _skip(spec: dict, z0: float, z1: float, y0: float, y1: float, x0: float, x1:
     z = (z0 + z1) * 0.5
     y_lo, y_hi = min(y0, y1), max(y0, y1)
     lip = _arch_lip(spec, z)
-    if y_hi < lip - 0.02 and (abs(z - spec["axle_r"]) < 0.62 or abs(z - spec["axle_f"]) < 0.56):
+    # The stepside box stays closed. Its rear opening belongs to the pontoon.
+    square_bed = spec.get("family") == "square" and z < spec["cab_rear"] - 0.02
+    if not square_bed and y_hi < lip - 0.02 and (abs(z - spec["axle_r"]) < 0.62 or abs(z - spec["axle_f"]) < 0.56):
         return True
     # Air gap above the belt. The rocker stays so the shell does not fall into two pieces.
     if min(z0, z1) < spec["cab_rear"] - 0.02 and max(z0, z1) > spec["cab_rear"] - 0.04:
@@ -222,10 +244,6 @@ def _skip(spec: dict, z0: float, z1: float, y0: float, y1: float, x0: float, x1:
     side = min(abs(x0), abs(x1)) > spec["half"] * 0.70
     if side and y_lo > glass_lo and y_hi < glass_hi:
         if any(a + 0.05 <= min(z0, z1) + 1e-3 and max(z0, z1) <= b - 0.05 + 1e-3 for a, b in spans):
-            return True
-    # Windshield. The A-pillars stay: only inboard quads, and only when the whole quad is in the opening.
-    if spec["cab_front"] - 0.48 < min(z0, z1) and max(z0, z1) < spec["cab_front"] + 0.02:
-        if y_lo > spec["belt"] + 0.10 and max(abs(x0), abs(x1)) < spec["half"] * 0.48:
             return True
     return False
 
@@ -250,6 +268,8 @@ def _crease_edges(obj: bpy.types.Object, spec: dict) -> None:
             weight = max(weight, 0.8)
         if dz < 0.04 and spec["cab_front"] - 0.03 < sum(zs) / 2.0 < spec["cab_front"] + 0.04 and mean_y > belt - 0.05:
             weight = max(weight, 0.7)
+        if dz < 0.03 and spec["nose"] - 0.08 < sum(zs) / 2.0 < spec["nose"] and mean_y > belt:
+            weight = max(weight, 0.9)
         if len(edge.link_faces) == 1:
             weight = max(weight, 0.65)
         if weight:
@@ -260,7 +280,7 @@ def _crease_edges(obj: bpy.types.Object, spec: dict) -> None:
 
 def build_shell(spec: dict, mats: dict, bounds) -> list:
     zs = _stations(spec)
-    nv = 13
+    nv = 11
     rows = [[shell_point(spec, z, j / (nv - 1)) for j in range(nv)] for z in zs]
     verts: list[Vector] = []
     index: dict[tuple[int, int], int] = {}
@@ -317,6 +337,7 @@ def build_shell(spec: dict, mats: dict, bounds) -> list:
     made = [obj]
     made.extend(_shut_lines(spec, mats, bounds))
     made.extend(_cab_back(spec, mats, bounds))
+    made.extend(_pontoons(spec, mats, bounds))
     made.extend(_liners(spec, mats, bounds))
     made.extend(_shell_glass(spec, mats, bounds))
     return [o for o in made if o]
@@ -437,26 +458,73 @@ def _cab_back(spec: dict, mats: dict, bounds) -> list:
     return [finish(wall, (0.0, 0.0, -1.0), thickness=0.018, bevel=0.004, bounds=bounds)]
 
 
-def _liners(spec: dict, mats: dict, bounds) -> list:
+def _pontoons(spec: dict, mats: dict, bounds) -> list:
+    """Closed rear fender pods for the stepside. The skirt follows the arch and stays attached."""
+    if spec.get("family") != "square":
+        return []
     from lib_hero import emit_grid, finish
 
     made = []
-    for axle, rad, tag in ((spec["axle_f"], 0.56, "F"), (spec["axle_r"], 0.62, "R")):
+    axle = float(spec["axle_r"])
+    belt = float(spec["belt"])
+    clear = float(spec["clearance"])
+    bed = float(spec["half"]) * 0.70
+    outer = float(spec["track_h"]) + 0.16
+    radius = 0.46
+    count = 18
+    for side, tag in ((1.0, "R"), (-1.0, "L")):
+        rows = []
+        for i in range(count):
+            z = axle + lerp(-0.74, 0.74, i / (count - 1))
+            dz = abs(z - axle)
+            taper = min(1.0, dz / 0.74)
+            x_out = lerp(outer, bed + 0.03, taper * taper)
+            if dz < radius:
+                lip = clear + 0.16 + math.sqrt(max(0.0, radius * radius - dz * dz)) * 0.92
+                lip = min(lip, belt - 0.18)
+            else:
+                lip = clear + 0.24
+            hem = max(bed + 0.06, x_out - 0.07)
+            rows.append(
+                [
+                    V(side * bed, belt - 0.03, z),
+                    V(side * lerp(bed, x_out, 0.5), belt - 0.015, z),
+                    V(side * x_out, belt - 0.025, z),
+                    V(side * x_out, lerp(belt - 0.025, lip, 0.5), z),
+                    V(side * x_out, lip, z),
+                    # Hem at the same height as the arch, turned in. It does not hang below the opening.
+                    V(side * hem, lip, z),
+                ]
+            )
+        pod = emit_grid(f"Pontoon{tag}", rows, mats["paint"])
+        # No solidify. Even-offset thickness on the tapered ends was throwing spikes past the tail.
+        made.append(finish(pod, (side, 0.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
+    return [obj for obj in made if obj]
+
+
+def _liners(spec: dict, mats: dict, bounds) -> list:
+    """A tub behind each opening: lip, back wall, and ends, not a loose skirt."""
+    from lib_hero import emit_grid, finish
+
+    made = []
+    pairs = ((spec["axle_f"], 0.50, "F"), (spec["axle_r"], 0.54, "R"))
+    for axle, rad, tag in pairs:
         for side, side_tag in ((1.0, "R"), (-1.0, "L")):
             rows = []
-            for j in range(8):
-                ang = lerp(0.2, math.pi - 0.2, j / 7)
-                y = spec["clearance"] + 0.06 + math.sin(ang) * rad
+            for j in range(9):
+                ang = lerp(0.4, math.pi - 0.4, j / 8)
+                y = float(spec["clearance"]) + 0.16 + math.sin(ang) * rad * 0.72
                 z = axle + math.cos(ang) * (rad * 0.92)
-                outer = _half_width(spec, z) - 0.015
+                if spec.get("family") == "square" and axle == spec["axle_r"]:
+                    outer = float(spec["track_h"]) + 0.04
+                else:
+                    outer = _half_width(spec, z) - 0.03
                 row = []
                 for i in range(5):
                     t = i / 4
-                    # Inner rows drop into a tub so the well has a back wall, not an open sheet.
-                    drop = t * t * 0.16
-                    row.append(V(side * lerp(outer, outer - 0.32, t), y - drop, z))
+                    row.append(V(side * lerp(outer, outer - 0.20, t), y - t * t * 0.10, z))
                 rows.append(row)
-            made.append(finish(emit_grid(f"Liner{tag}{side_tag}", rows, mats["plastic"]), (-side, 0.0, 0.0), thickness=0.01, bounds=bounds))
+            made.append(finish(emit_grid(f"Liner{tag}{side_tag}", rows, mats["plastic"]), (-side, 0.0, 0.0), thickness=0.008, bounds=bounds))
     return made
 
 
@@ -464,14 +532,16 @@ def _shell_glass(spec: dict, mats: dict, bounds) -> list:
     from lib_hero import emit_grid, finish
 
     made = []
-    rake = float(spec["rake"]) * (spec["roof"] - spec["belt"])
+    cowl_y = _hood_header(spec) + (0.07 if spec.get("family") == "modern" else 0.02)
+    rise = float(spec["roof"]) - cowl_y
+    rake = rise * math.tan(math.radians(55.0))
     rows = []
     for j in range(8):
         v = j / 7
-        y = lerp(spec["belt"] + 0.04, spec["roof"] - 0.06, v)
-        z = spec["cab_front"] - 0.04 - v * rake * 0.75
-        hw = spec["half"] * lerp(0.86, 0.62, v)
-        rows.append([V(lerp(-hw, hw, i / 9), y, z + 0.01 * (1.0 - ((i / 9) * 2 - 1) ** 2)) for i in range(10)])
+        y = lerp(cowl_y + 0.02, spec["roof"] - 0.08, v)
+        z = spec["cab_front"] - 0.02 - v * rake * 0.92
+        hw = spec["half"] * lerp(0.72, 0.42, v)
+        rows.append([V(lerp(-hw, hw, i / 9), y, z) for i in range(10)])
     made.append(finish(emit_grid("GlassWindshield", rows, mats["glass"]), (0.0, 0.2, 1.0), bounds=bounds))
     for index, (z0, z1) in enumerate(spec.get("door_spans") or [spec["door_z"]]):
         for side, tag in ((1.0, "R"), (-1.0, "L")):

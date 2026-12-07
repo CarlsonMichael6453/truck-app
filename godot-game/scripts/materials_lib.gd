@@ -142,6 +142,16 @@ static func _paint_shader(color: Color, metal: float, rough: float, coat: float,
 	mat.set_shader_parameter("pearl", pearl)
 	mat.set_shader_parameter("ao_strength", 0.35 if compat else 0.4)
 	mat.set_shader_parameter("grime", 1.0 if Game.show_grime else 0.0)
+	if coat > 0.02:
+		# Real clearcoat lobe. Compatibility ignores it; the shader still carries the gloss there.
+		var coat_mat := StandardMaterial3D.new()
+		coat_mat.resource_name = "Clearcoat"
+		coat_mat.clearcoat_enabled = true
+		coat_mat.clearcoat = clampf(coat, 0.0, 1.0)
+		coat_mat.clearcoat_roughness = clampf(coat_rough, 0.08, 0.45)
+		coat_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		coat_mat.albedo_color = Color(1, 1, 1, 0)
+		mat.next_pass = coat_mat
 	return mat
 
 
