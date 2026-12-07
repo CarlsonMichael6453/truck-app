@@ -1185,6 +1185,14 @@ func _run_capture(dir: String) -> void:
 	get_tree().quit()
 
 
+func _capture_requires_truck(path: String) -> bool:
+	var name := path.get_file()
+	for prefix in ["garage-", "side-", "rear-", "wheel-", "ortho-"]:
+		if name.begins_with(prefix):
+			return true
+	return false
+
+
 func _shot(path: String, window_size: Vector2i, setup: Callable) -> void:
 	var window := get_window()
 	window.mode = Window.MODE_WINDOWED
@@ -1206,6 +1214,12 @@ func _shot(path: String, window_size: Vector2i, setup: Callable) -> void:
 		image.convert(Image.FORMAT_RGBA8)
 	var err := image.save_png(path)
 	print("captured %s %s %dx%d" % [path, error_string(err), image.get_width(), image.get_height()])
+	if _capture_requires_truck(path):
+		var problem := _garage.truck_framed()
+		if problem != "":
+			print("CAPTURE_FAIL %s %s" % [path, problem])
+			push_error("capture missed the truck: %s (%s)" % [path, problem])
+			get_tree().quit(1)
 
 
 func _capture_parts(dir: String) -> void:
@@ -1343,6 +1357,16 @@ func _capture_pass(dir: String) -> void:
 			_show_tab("garage")
 			_garage.open_tailgate(false)
 			_garage.pose_ortho_side()
+		)
+		await _shot(dir.path_join("ortho-rear-%s.png" % truck_id), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.open_tailgate(false)
+			_garage.pose_ortho_rear()
+		)
+		await _shot(dir.path_join("ortho-top-%s.png" % truck_id), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.open_tailgate(false)
+			_garage.pose_ortho_top()
 		)
 	print("captured pass")
 

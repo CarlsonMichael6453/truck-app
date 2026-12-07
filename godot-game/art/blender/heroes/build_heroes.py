@@ -1006,20 +1006,29 @@ def build_bed(spec: dict, mats: dict, bounds) -> list:
                 mats["plastic"],
             )
             made.append(finish(pocket, (0.0, 1.0, 0.0), thickness=0.02, bounds=bounds))
-    # Tie-downs on the inner rail.
-    for index, (side, z) in enumerate(((-1, z_front - 0.12), (1, z_front - 0.12), (-1, z_rear + 0.12), (1, z_rear + 0.12))):
+    # Tie-downs sit on the inner wall, forward of the gate, so nothing hangs out the back.
+    mid_z = (z_front + z_rear) * 0.5
+    for index, (side, z) in enumerate(((-1, z_front - 0.35), (1, z_front - 0.35), (-1, mid_z), (1, mid_z))):
         hook = loop_ring(
             f"TieDown{index}",
             mats["chrome"],
-            V(side * (inner - 0.02), spec["belt"] - 0.06, z),
+            V(side * (inner - 0.04), floor_y + 0.16, z),
             Vector((0.0, 0.0, 1.0)),
-            Vector((0.0, 1.0, 0.0)),
-            0.018,
+            Vector((1.0, 0.0, 0.0)),
+            0.016,
             0.004,
-            segments=10,
+            segments=8,
             sides=4,
         )
         made.append(finish(hook, (0.0, -1.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
+    # Belly under the bed. The rear view was a hole between the floor and the frame.
+    belly = []
+    y_belly = float(spec["clearance"]) + 0.18
+    span = inner if spec["bed"] == "stepside" else inner + 0.04
+    for j in range(5):
+        z = lerp(spec["tail"] + 0.05, z_front, j / 4)
+        belly.append([V(-span, y_belly, z), V(span, y_belly, z)])
+    made.append(finish(emit_grid("BedBelly", belly, mats["plastic"]), (0.0, -1.0, 0.0), thickness=0.016, bounds=bounds))
     bulk = []
     for j in range(6):
         top = 1.25 if spec["family"] == "modern" else spec["belt"] - 0.03
@@ -1036,9 +1045,23 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
     """Fleetside rail cap, closed rear corners, and a step bumper. Stepsides use the pontoon."""
     made = []
     if spec["bed"] != "styleside":
-        return made
+        # Stepside posts frame the gate. They stay inside the bed box, not on the pontoon.
+        outer = float(inner)
+        top = float(spec["belt"]) - 0.02
+        z_face = spec["tail"] + 0.055
+        for side, tag in ((1.0, "R"), (-1.0, "L")):
+            cap = []
+            for j in range(6):
+                yy = lerp(float(spec["clearance"]) + 0.16, top, j / 5)
+                cap.append([
+                    V(side * (outer - 0.055), yy, z_face),
+                    V(side * (outer - 0.004), yy, z_face),
+                ])
+            made.append(finish(emit_grid(f"BedCorner{tag}", cap, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.02, bevel=0.0, bounds=bounds))
+        return [o for o in made if o]
     z0 = spec["cab_rear"] - 0.05
-    z1 = spec["tail"] + 0.02
+    # Stop at the rear plane. The old end sat behind the gate and read as a proud board.
+    z1 = spec["tail"] + 0.07
     outer = spec["half"] * 0.985
     y = 1.25 if spec["family"] == "modern" else spec["belt"] - 0.004
     for side, tag in ((1.0, "R"), (-1.0, "L")):
@@ -1047,23 +1070,23 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
             x = side * lerp(inner + 0.008, outer, j / 2)
             rows.append([V(x, y, lerp(z0, z1, i / 10)) for i in range(11)])
         made.append(finish(emit_grid(f"BedRail{tag}", rows, mats["paint"]), (0.0, 1.0, 0.0), thickness=0.008, bounds=bounds))
-        # End of the bed side, in the same plane as the wall. A rear plate was flaring off the corner.
+        # Post from the inner wall to the outer skin. The gate sits inboard of this.
         top = 1.25 if spec["family"] == "modern" else spec["belt"] - 0.012
-        z_face = spec["tail"] + 0.05
+        z_face = spec["tail"] + 0.055
         cap = []
         for j in range(6):
             yy = lerp(floor_y, top, j / 5)
             cap.append([
-                V(side * (outer - 0.02), yy, z_face),
+                V(side * (inner + 0.01), yy, z_face),
                 V(side * outer, yy, z_face),
             ])
-        made.append(finish(emit_grid(f"BedCorner{tag}", cap, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.02, bevel=0.0, bounds=bounds))
+        made.append(finish(emit_grid(f"BedCorner{tag}", cap, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.025, bevel=0.0, bounds=bounds))
     # Step bumper: a beam whose rear face is the tailgate plane, running forward onto the frame.
-    hw = 0.62
-    # Top meets the tailgate. A bar left 14 cm below the gate reads as a loose step.
-    y1 = floor_y - 0.008
+    hw = max(0.55, float(inner) - 0.04)
+    # The top face meets the gate. A lower bar read as a gap under a thin lid.
+    y1 = floor_y - 0.012
     y0 = y1 - 0.14
-    z_face = spec["tail"] + 0.05
+    z_face = spec["tail"] + 0.046
     z_in = spec["tail"] + 0.18
     rear = []
     front = []
@@ -1091,11 +1114,17 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
 
 
 def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
-    gate_top = 1.25 if spec["family"] == "modern" else spec["belt"]
-    gate_h = gate_top - floor_y - 0.01
-    # Styleside gate spans the bed side, so the rear reads as one closed face.
-    if spec.get("bed") == "styleside":
-        inner = float(spec["half"]) * 0.96
+    if spec["family"] == "modern":
+        gate_top = 1.25
+        # Overlaps the step bumper so the rear is one panel down to the bumper top.
+        hinge_y = float(floor_y) - 0.03
+    else:
+        gate_top = float(spec["belt"]) - 0.02
+        # Down to the frame, so the rear is a gate and not a rail over an open underside.
+        hinge_y = float(spec["clearance"]) + 0.16
+    gate_h = gate_top - hinge_y
+    # Inset from the inner bed wall so the corner posts stay visible on both sides.
+    inner = float(inner) - 0.035
     # Closed gate: local +Y is up, local -Z is the rear face. Hinge is the bottom edge.
     nu, nv = 14, 8
     rows = []
@@ -1124,21 +1153,38 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
     # object, not the verts, parks the closed gate on the fender's rear edge.
     # Sit on the bed's rear face. A gate behind that face reads as a loose flap.
     # Rear face of the gate (local z about -0.02) lands on the bed's rear plane.
-    hinge = V(0.0, floor_y, spec["tail"] + 0.065)
+    hinge = V(0.0, hinge_y, spec["tail"] + 0.062)
     obj.location = hinge
     # The solidify shell's cavity was dark enough to read as a second panel. Both
     # faces stay body paint.
     _lift_cavity(obj, 1.0)
+    # A paddle on the outer face. The old tube stuck out past the gate and read as a hanging bar.
     latch = tube(
         "Latch",
-        [(0.0, gate_h * 0.82, -0.02), (0.0, gate_h * 0.82, -0.038)],
-        0.012,
+        [(-0.045, gate_h * 0.86, -0.02), (0.045, gate_h * 0.86, -0.02)],
+        0.008,
         mats["chrome"],
         5,
     )
     if latch:
         latch.parent = obj
         finish(latch, (0.0, 0.0, -1.0), thickness=0.0, bevel=0.0, bounds=bounds)
+    if spec.get("bed") == "stepside":
+        for side, tag in ((-1.0, "L"), (1.0, "R")):
+            # Two short links lying on the gate, from the post to the latch. Not a dangling chain.
+            chain = tube(
+                f"Chain{tag}",
+                [
+                    (side * (inner - 0.06), gate_h * 0.9, -0.02),
+                    (side * (inner - 0.16), gate_h * 0.9, -0.02),
+                ],
+                0.005,
+                mats["chrome"],
+                4,
+            )
+            if chain:
+                chain.parent = obj
+                finish(chain, (0.0, 0.0, -1.0), thickness=0.0, bevel=0.0, bounds=bounds)
     plate = emit_grid(
         "Plate",
         [
@@ -1184,39 +1230,39 @@ def build_tails(spec, mats, bounds) -> list:
     x = spec["half"] * (0.78 if spec["bed"] == "styleside" else 0.70)
     for side, tag in ((-1.0, "L"), (1.0, "R")):
         if spec["family"] == "modern":
-            # Lamp on the corner post, lens flush with the tail. Not a housing behind the gate.
-            x = (spec["inner_half"] + spec["half"]) * 0.5
+            # Lamp set into the corner post, inside the outer skin.
+            x = (float(spec["inner_half"]) + float(spec["half"]) * 0.985) * 0.5
             y = spec["belt"] - 0.22
-            z = spec["tail"] + 0.05
+            z = spec["tail"] + 0.055
             rings = [
-                _rounded_rect(V(side * x, y, z + 0.02), 0.055, 0.14, 0.014, 5),
-                _rounded_rect(V(side * x, y, z), 0.07, 0.16, 0.016, 5),
+                _rounded_rect(V(side * x, y, z + 0.018), 0.032, 0.11, 0.012, 4),
+                _rounded_rect(V(side * x, y, z), 0.038, 0.13, 0.014, 4),
             ]
             housing = _loft_rings(f"Taillamp{tag}", rings, mats["chrome"])
             made.append(finish(housing, (0.0, 0.0, -1.0), thickness=0.0, bevel=0.001, bounds=bounds))
             lens = emit_grid(
                 f"TaillampLens{tag}",
                 [
-                    [V(side * x - 0.045, y - 0.12, z - 0.004), V(side * x + 0.045, y - 0.12, z - 0.004)],
-                    [V(side * x - 0.045, y + 0.12, z - 0.004), V(side * x + 0.045, y + 0.12, z - 0.004)],
+                    [V(side * x - 0.026, y - 0.10, z - 0.002), V(side * x + 0.026, y - 0.10, z - 0.002)],
+                    [V(side * x - 0.026, y + 0.10, z - 0.002), V(side * x + 0.026, y + 0.10, z - 0.002)],
                 ],
                 mats["tail"],
             )
             made.append(finish(lens, (0.0, 0.0, -1.0), bounds=bounds))
         else:
             # A rear-facing lamp on the bed corner, not a disc stuck in the arch.
-            origin = V(side * float(spec["inner_half"]) * 0.88, spec["belt"] - 0.16, spec["tail"] + 0.055)
+            origin = V(side * (float(spec["inner_half"]) - 0.03), spec["belt"] - 0.16, spec["tail"] + 0.055)
             rings = [
-                _rounded_rect(origin, 0.07, 0.04, 0.012, 5),
-                _rounded_rect(origin + V(0, 0, 0.02), 0.05, 0.028, 0.01, 5),
+                _rounded_rect(origin, 0.022, 0.028, 0.01, 4),
+                _rounded_rect(origin + V(0, 0, 0.012), 0.016, 0.02, 0.008, 4),
             ]
             housing = _loft_rings(f"Taillamp{tag}", rings, mats["chrome"])
             made.append(finish(housing, (0.0, 0.0, -1.0), bounds=bounds))
             lens = emit_grid(
                 f"TaillampLens{tag}",
                 [
-                    [origin + V(-0.045, -0.022, -0.004), origin + V(0.045, -0.022, -0.004)],
-                    [origin + V(-0.045, 0.022, -0.004), origin + V(0.045, 0.022, -0.004)],
+                    [origin + V(-0.016, -0.018, -0.002), origin + V(0.016, -0.018, -0.002)],
+                    [origin + V(-0.016, 0.018, -0.002), origin + V(0.016, 0.018, -0.002)],
                 ],
                 mats["tail"],
             )
@@ -1329,7 +1375,7 @@ def build_chassis(spec, mats, bounds) -> list:
         )
         made.append(finish(beam, (0.0, -1.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
     # Exhaust from the mid engine bay back to the bolt-on socket.
-    anchor = V(spec["width"] * 0.28, spec["clearance"] + 0.08, spec["tail"] + 0.12 + spec["rear_over"] * 0)
+    anchor = V(spec["width"] * 0.28, spec["clearance"] + 0.08, spec["tail"] + 0.48)
     # rear_z + 0.12 = tail + rear_over + 0.12? tail = rear_axle - rear_over, rear_z = rear_axle - rear_over = tail.
     # anchor z = rear_z + 0.12 = tail + 0.12. Yes.
     socket = V(spec["width"] * 0.28, y + 0.04, spec["tail"] + 0.55)

@@ -89,6 +89,48 @@ func pose_ortho_side() -> void:
 	_apply_camera()
 
 
+func pose_ortho_rear() -> void:
+	# Straight at the tail, so gate width can be compared to the bed.
+	yaw = PI
+	pitch = 0.0
+	distance = 14.0
+	_target = Vector3(0.0, 0.9, 0.0)
+	_yaw_s = yaw
+	_pitch_s = pitch
+	_dist_s = distance
+	_target_s = _target
+	_user_framed = true
+	_spin = false
+	_hold = 999.0
+	if _table:
+		_table.rotation.y = 0.0
+	if _camera:
+		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		_camera.size = 3.6
+	_apply_camera()
+
+
+func pose_ortho_top() -> void:
+	# Overhead, but stay under the ceiling. A camera above y=12 looks at the roof slab.
+	yaw = PI
+	pitch = 1.02
+	distance = 8.2
+	_target = Vector3(0.0, 0.85, 0.0)
+	_yaw_s = yaw
+	_pitch_s = pitch
+	_dist_s = distance
+	_target_s = _target
+	_user_framed = true
+	_spin = false
+	_hold = 999.0
+	if _table:
+		_table.rotation.y = 0.0
+	if _camera:
+		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		_camera.size = 7.0
+	_apply_camera()
+
+
 func pose(yaw_value: float, pitch_value: float, dist: float, table_yaw := 0.15, look_y := -1.0) -> void:
 	if _camera:
 		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
@@ -740,6 +782,10 @@ func _apply_camera() -> void:
 		return
 	var planar := cos(_pitch_s) * _dist_s
 	var eye := _target_s + Vector3(sin(_yaw_s) * planar, sin(_pitch_s) * _dist_s, cos(_yaw_s) * planar)
+	# The bay walls sit at ±18 and the ceiling at y=12. A camera outside that box frames the wall.
+	eye.x = clampf(eye.x, -15.0, 15.0)
+	eye.y = clampf(eye.y, 0.45, 10.2)
+	eye.z = clampf(eye.z, -15.0, 15.0)
 	_camera.global_position = eye
 	if eye.distance_to(_target_s) > 0.05:
 		_camera.look_at(_target_s, Vector3.UP)
@@ -752,6 +798,72 @@ func _apply_camera() -> void:
 		_cam_fill.shadow_enabled = false
 		add_child(_cam_fill)
 	_cam_fill.look_at_from_position(eye.lerp(_target_s, 0.15) + Vector3(0, 0.6, 0), _target_s, Vector3.UP)
+
+
+func truck_framed() -> String:
+	# Empty string means the truck's bounds overlap the 3D view. A wall-only shot fails.
+	if _truck == null or _camera == null:
+		return "no truck"
+	var box := _world_aabb(_truck)
+	if box.size.length() < 0.4:
+		return "truck bounds are empty"
+	var vp := _camera.get_viewport().get_visible_rect().size
+	if vp.x < 8.0 or vp.y < 8.0:
+		return "viewport is empty"
+	var min_s := Vector2(1.0e9, 1.0e9)
+	var max_s := Vector2(-1.0e9, -1.0e9)
+	var ahead := 0
+	for corner in _aabb_corners(box):
+		if _camera.is_position_behind(corner):
+			continue
+		ahead += 1
+		var point := _camera.unproject_position(corner)
+		min_s.x = minf(min_s.x, point.x)
+		min_s.y = minf(min_s.y, point.y)
+		max_s.x = maxf(max_s.x, point.x)
+		max_s.y = maxf(max_s.y, point.y)
+	if ahead < 1:
+		return "truck is behind the camera"
+	var overlap_x := minf(max_s.x, vp.x) - maxf(min_s.x, 0.0)
+	var overlap_y := minf(max_s.y, vp.y) - maxf(min_s.y, 0.0)
+	if overlap_x < vp.x * 0.16 or overlap_y < vp.y * 0.16:
+		return "truck bbox off screen overlap %s %s viewport %s" % [overlap_x, overlap_y, vp]
+	return ""
+
+
+func _world_aabb(node: Node) -> AABB:
+	var box := AABB()
+	var has := false
+	if node is VisualInstance3D:
+		var inst := node as VisualInstance3D
+		var world := inst.global_transform * inst.get_aabb()
+		box = world
+		has = world.size.length() > 0.001
+	for child in node.get_children():
+		var child_box := _world_aabb(child)
+		if child_box.size.length() < 0.001:
+			continue
+		if not has:
+			box = child_box
+			has = true
+		else:
+			box = box.merge(child_box)
+	return box if has else AABB()
+
+
+func _aabb_corners(box: AABB) -> Array:
+	var p := box.position
+	var s := box.size
+	return [
+		p,
+		p + Vector3(s.x, 0, 0),
+		p + Vector3(0, s.y, 0),
+		p + Vector3(0, 0, s.z),
+		p + Vector3(s.x, s.y, 0),
+		p + Vector3(s.x, 0, s.z),
+		p + Vector3(0, s.y, s.z),
+		p + s,
+	]
 
 
 func crash_test(speed_mps: float) -> void:

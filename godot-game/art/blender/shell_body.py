@@ -294,10 +294,13 @@ def _skip(spec: dict, z0: float, z1: float, y0: float, y1: float, x0: float, x1:
     front_arch = abs(z - spec["axle_f"]) < 0.38
     if not square_bed and (rear_arch or front_arch) and y_lo < lip - 0.06 and y_hi < lip + 0.03:
         return True
-    # Air gap above the belt. The rocker stays so the shell does not fall into two pieces.
-    if min(z0, z1) < spec["cab_rear"] - 0.02 and max(z0, z1) > spec["cab_rear"] - 0.04:
-        if y_lo > spec["belt"] - 0.02:
-            return True
+    # Only the rear window. Cutting everything above the belt left a tapered hole behind the glass.
+    if min(z0, z1) < spec["cab_rear"] - 0.02 and max(z0, z1) > spec["cab_rear"] - 0.08:
+        px0, px1, py0, py1, radius = _rear_pane(spec)
+        for sx in (x0, x1, (x0 + x1) * 0.5):
+            for sy in (y0, y1, (y0 + y1) * 0.5):
+                if _in_round_rect(sx, sy, px0, px1, py0, py1, radius):
+                    return True
     # Door glass is a quad proud of a closed skin. Cutting the skin left a chevron hole.
     return False
 
@@ -539,29 +542,56 @@ def _shut_lines(spec: dict, mats: dict, bounds) -> list:
     return made
 
 
+def _rear_pane(spec: dict) -> tuple[float, float, float, float, float]:
+    """Rear glass: same width at the top and the bottom, with a corner radius."""
+    if spec.get("family") == "square":
+        half = float(spec["half"]) * 0.30
+        return -half, half, float(spec["belt"]) + 0.10, float(spec["roof"]) - 0.16, 0.055
+    half = float(spec["half"]) * 0.36
+    return -half, half, float(spec["belt"]) + 0.18, float(spec["roof"]) - 0.16, 0.04
+
+
+def _in_round_rect(x: float, y: float, x0: float, x1: float, y0: float, y1: float, radius: float) -> bool:
+    if x < x0 or x > x1 or y < y0 or y > y1:
+        return False
+    ix = min(max(x, x0 + radius), x1 - radius)
+    iy = min(max(y, y0 + radius), y1 - radius)
+    return (x - ix) ** 2 + (y - iy) ** 2 <= radius * radius + 1e-8
+
+
+def _on_round_rect(x: float, y: float, x0: float, x1: float, y0: float, y1: float, radius: float) -> tuple[float, float]:
+    if _in_round_rect(x, y, x0, x1, y0, y1, radius):
+        return x, y
+    ix = min(max(x, x0 + radius), x1 - radius)
+    iy = min(max(y, y0 + radius), y1 - radius)
+    dx, dy = x - ix, y - iy
+    dist = math.hypot(dx, dy) or 1.0
+    return ix + dx / dist * radius, iy + dy / dist * radius
+
+
 def _cab_back(spec: dict, mats: dict, bounds) -> list:
-    """A full-width rear wall. Sampling the crown pinched the top into a tarp."""
+    """A full-width rear wall. The window is a rounded rectangle, not the shell's taper."""
     from lib_hero import emit_grid, finish
 
-    z = float(spec["cab_rear"]) + 0.01
-    y0 = float(spec["belt"]) - 0.04
-    y1 = float(spec["roof"]) - 0.02
-    half = float(spec["half"]) * 0.94
-    nu, nv = 14, 10
+    # Proud of the shell. The shell's rear cut is a taper, and a panel behind it inherits that shape.
+    z = float(spec["cab_rear"]) - 0.09
+    # Cover the whole rear opening. The shell's own cut is wider at the belt than at the roof.
+    y0 = float(spec["belt"]) - 0.12
+    y1 = float(spec["roof"]) - 0.01
+    half = float(spec["half"]) * 1.02
+    nu, nv = 18, 14
     rows = []
     for j in range(nv):
         y = lerp(y0, y1, j / (nv - 1))
         rows.append([V(lerp(-half, half, i / (nu - 1)), y, z) for i in range(nu)])
-    wx0, wx1 = -half * 0.42, half * 0.42
-    wy0 = float(spec["belt"]) + 0.16
-    wy1 = float(spec["roof"]) - 0.14
+    x0, x1, wy0, wy1, radius = _rear_pane(spec)
 
     def skip(i: int, j: int) -> bool:
         xs = [rows[j][i].x, rows[j][i + 1].x]
         ys = [rows[j][i].y, rows[j + 1][i].y]
         cx = sum(xs) / len(xs)
         cy = sum(ys) / len(ys)
-        return wx0 < cx < wx1 and wy0 < cy < wy1
+        return _in_round_rect(cx, cy, x0, x1, wy0, wy1, radius)
 
     wall = emit_grid("CabBack", rows, mats["paint"], skip=skip)
     return [finish(wall, (0.0, 0.0, -1.0), thickness=0.04, bevel=0.002, bounds=bounds)]
@@ -620,7 +650,8 @@ def _liners(spec: dict, mats: dict, bounds) -> list:
                 y = float(spec["clearance"]) + 0.20 + math.sin(ang) * rad
                 z = axle + math.cos(ang) * rad
                 if spec.get("family") == "square" and axle == spec["axle_r"]:
-                    outer = float(spec["track_h"]) + 0.02
+                    # Inside the blister opening, not a skirt hanging off it.
+                    outer = float(spec["track_h"]) - 0.05
                 else:
                     # Just inside the lip, so the well reads in the arch.
                     outer = _half_width(spec, z) - 0.06
@@ -628,10 +659,12 @@ def _liners(spec: dict, mats: dict, bounds) -> list:
                 for i in range(6):
                     t = i / 5
                     # The outer hem curls over the arch cut so the opening edge is a liner, not a ragged skin.
-                    if i == 0:
+                    tucked = spec.get("family") == "square" and axle == spec["axle_r"]
+                    if i == 0 and not tucked:
                         row.append(V(side * (outer + 0.015), y + 0.012, z))
                     else:
-                        row.append(V(side * lerp(outer, outer - 0.22, (i - 1) / 4), y - ((i - 1) / 4) ** 2 * 0.10, z))
+                        u = i / 5 if tucked else (i - 1) / 4
+                        row.append(V(side * lerp(outer, outer - (0.12 if tucked else 0.22), u), y - u * u * (0.04 if tucked else 0.10), z))
                 rows.append(row)
             made.append(finish(emit_grid(f"Liner{tag}{side_tag}", rows, mats["plastic"]), (-side, 0.0, 0.0), thickness=0.01, bounds=bounds))
     return made
@@ -745,10 +778,16 @@ def _shell_glass(spec: dict, mats: dict, bounds) -> list:
             made.append(finish(emit_grid(f"GlassDoor{tag}{index}", glass, mats["glass"]), (side, 0.0, 0.0), bounds=bounds))
             door = [V(side * hx, y0, z0), V(side * hx, y0, z1), V(side * hx, y1, z1), V(side * hx, y1, z0)]
             made.extend(_rubber_frame(f"DoorTrim{tag}{index}", door, Vector((side, 0.0, 0.0)), mats, bounds))
-    half = float(spec["half"]) * 0.36
-    back = [
-        [V(-half, spec["belt"] + 0.18, spec["cab_rear"] + 0.02), V(half, spec["belt"] + 0.18, spec["cab_rear"] + 0.02)],
-        [V(-half, spec["roof"] - 0.16, spec["cab_rear"] + 0.02), V(half, spec["roof"] - 0.16, spec["cab_rear"] + 0.02)],
-    ]
+    x0, x1, y0, y1, radius = _rear_pane(spec)
+    inset = 0.012
+    back = []
+    for j in range(7):
+        y = lerp(y0 + inset, y1 - inset, j / 6)
+        row = []
+        for i in range(12):
+            x = lerp(x0 + inset, x1 - inset, i / 11)
+            x, y2 = _on_round_rect(x, y, x0 + inset, x1 - inset, y0 + inset, y1 - inset, max(0.02, radius - inset))
+            row.append(V(x, y2, spec["cab_rear"] - 0.082))
+        back.append(row)
     made.append(finish(emit_grid("GlassRear", back, mats["glass"]), (0.0, 0.0, -1.0), bounds=bounds))
     return made
