@@ -79,8 +79,7 @@ void fragment() {
 	base *= ao;
 	float luma = dot(paint_color.rgb, vec3(0.3, 0.59, 0.11));
 	if (luma > 0.55) {
-		base *= 0.86;
-		rough_out = max(rough_out, 0.46);
+		rough_out = max(rough_out, 0.48);
 	}
 	base = mix(base, base * vec3(0.72, 0.7, 0.66) + vec3(0.08, 0.07, 0.06), scratch);
 	// Orange peel. A fine roughness wobble keeps the clearcoat from a single white line.
@@ -108,7 +107,7 @@ void fragment() {
 	// Chrome stays reflective but the lobe is broad enough that it does not pin to white.
 	SPECULAR = mix(0.45, 0.72, coat_out) * (1.0 - metal_out * 0.25);
 	if (luma > 0.55) {
-		SPECULAR *= 0.45;
+		SPECULAR *= 0.22;
 	}
 	EMISSION = vec3(0.008, 0.009, 0.01) * fresnel * coat_out * (1.0 - scratch);
 	if (shift_on > 0.5) {

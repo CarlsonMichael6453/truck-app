@@ -11,7 +11,7 @@ const PAINTS: Array[Dictionary] = [
 	{"id": "sea", "name": "Harbor Teal", "hex": "#1d6e76"},
 	{"id": "sand", "name": "Dune Sand", "hex": "#c4a56d"},
 	{"id": "crimson", "name": "Brake Crimson", "hex": "#8d2e2e"},
-	{"id": "ice", "name": "Glacier", "hex": "#b7c0c8"},
+	{"id": "ice", "name": "Glacier", "hex": "#cccccc"},
 	{"id": "violet", "name": "Signal Violet", "hex": "#3d2b58"},
 	{"id": "lime", "name": "Pit Lime", "hex": "#c6d24a"},
 	{"id": "porcelain", "name": "Porcelain", "hex": "#f4f4f1"},
@@ -325,7 +325,7 @@ static func rarity_label(rarity: String) -> String:
 static func starter_loadout(spec: Dictionary) -> Dictionary:
 	return {
 		"paint": str(spec.get("paint", "copper")),
-		"finish": "gloss",
+		"finish": "satin" if str(spec.get("id", "")) == "fieldstone-ledger" else "gloss",
 		"wheel": "wh-steel" if str(spec.get("id", "")) == "fieldstone-ledger" else "wh-five",
 		"tire": "ti-whitewall" if str(spec.get("id", "")) == "marigold-sundial" else ("ti-75" if str(spec.get("id", "")) == "fieldstone-ledger" else "ti-hwy"),
 		"rimfinish": "polished",

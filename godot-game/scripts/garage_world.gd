@@ -540,7 +540,7 @@ func _build_room() -> void:
 	_box(Vector3(0.24, 12, 38), Vector3(-18, 6, 0.0), wall)
 	_box(Vector3(0.24, 12, 38), Vector3(18, 6, 0.0), wall)
 	_box(Vector3(40, 0.24, 38), Vector3(0, 12.1, 0.0), wall)
-	_light_panel(Vector3(3.6, 0.08, 1.1), Vector3(0.0, 8.4, -0.6), Color(1, 0.96, 0.9), 1.15)
+	_light_panel(Vector3(3.6, 0.08, 1.1), Vector3(0.0, 8.4, -0.6), Color(1, 0.96, 0.9), 0.38)
 	_light_panel(Vector3(0.08, 2.4, 1.6), Vector3(14.5, 3.4, 2.2), Color(1.0, 0.78, 0.62), 0.85)
 	_light_panel(Vector3(0.08, 2.2, 1.4), Vector3(-14.5, 3.6, -1.2), Color(0.72, 0.8, 1.0), 0.7)
 
@@ -593,10 +593,10 @@ func _build_room() -> void:
 
 	# Key light is off to the side. A head-on key is what clipped the old windshield.
 	# Matched key and fill so the shadow side stays the same paint, not a black panel.
-	_sun(Vector3(6.2, 6.5, 3.4), Vector3(0, 0.9, 0.1), Color(1.0, 0.97, 0.92), 0.95 if compat else 0.85, true)
-	_sun(Vector3(-6.4, 6.2, 2.8), Vector3(0, 0.95, 0), Color(0.96, 0.97, 1.0), 1.7 if compat else 1.4, false)
-	_sun(Vector3(0.2, 5.0, -7.0), Vector3(0, 1.05, 0.3), Color(1.0, 0.96, 0.9), 0.85 if compat else 0.7, false)
-	_spot(Vector3(0.0, 7.6, 0.2), Vector3(0, 0.8, 0.1), Color(1, 0.98, 0.94), 0.55 if compat else 0.7)
+	_sun(Vector3(6.2, 3.2, 3.4), Vector3(0, 0.9, 0.1), Color(1.0, 0.97, 0.92), 0.85 if compat else 0.75, true)
+	_sun(Vector3(-6.4, 2.8, 2.8), Vector3(0, 0.95, 0), Color(0.96, 0.97, 1.0), 1.35 if compat else 1.15, false)
+	_sun(Vector3(0.2, 2.4, -7.0), Vector3(0, 1.05, 0.3), Color(1.0, 0.96, 0.9), 0.7 if compat else 0.55, false)
+	_spot(Vector3(0.0, 7.6, 0.2), Vector3(0, 0.8, 0.1), Color(1, 0.98, 0.94), 0.12 if compat else 0.16)
 	var probe := ReflectionProbe.new()
 	probe.size = Vector3(14, 7, 14)
 	probe.origin_offset = Vector3(0, 1.8, 0)

@@ -850,7 +850,7 @@ def new_mesh_safe(name, verts, faces, mat):
 def build_bed(spec: dict, mats: dict, bounds) -> list:
     made = []
     floor_y = spec["bed_floor"]
-    z_front = spec["cab_rear"] + 0.012
+    z_front = spec["cab_rear"] - 0.05
     # The floor runs back to the closed tailgate so the bed does not end short of the gate.
     z_rear = spec["tail"] + 0.05
     inner = spec["inner_half"]
@@ -941,6 +941,11 @@ def build_bed(spec: dict, mats: dict, bounds) -> list:
             sides=4,
         )
         made.append(finish(hook, (0.0, -1.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
+    bulk = []
+    for j in range(6):
+        y = lerp(floor_y, spec["belt"] - 0.03, j / 5)
+        bulk.append([V(lerp(-inner + 0.02, inner - 0.02, i / 8), y, z_front) for i in range(9)])
+    made.append(finish(emit_grid("BedBulkhead", bulk, mats["plastic"]), (0.0, 0.0, 1.0), thickness=0.016, bevel=0.002, bounds=bounds))
     made.append(build_tailgate(spec, mats, bounds, z_rear, floor_y, inner))
     made.extend(build_tails(spec, mats, bounds))
     made.extend(build_bed_closeout(spec, mats, bounds, floor_y, inner))
@@ -952,7 +957,7 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
     made = []
     if spec["bed"] != "styleside":
         return made
-    z0 = spec["cab_rear"] + 0.01
+    z0 = spec["cab_rear"] - 0.05
     z1 = spec["tail"] + 0.02
     outer = spec["half"] * 0.985
     y = spec["belt"] - 0.004
@@ -1159,25 +1164,26 @@ def build_mirrors(spec, mats, bounds) -> list:
 
 def build_details(spec, mats, bounds) -> list:
     made = []
-    # Drip rail along the roof edge.
-    rake = float(spec["rake"]) * (spec["roof"] - spec["belt"])
-    for side, tag in ((1.0, "R"), (-1.0, "L")):
-        hw = spec["half"] * (0.92 if spec["family"] == "modern" else 0.96)
-        z_front = spec["cab_front"] - rake * 0.3
-        z_back = spec["cab_rear"] + 0.02
-        mat = mats["plastic"] if spec["family"] == "modern" else mats["chrome"]
-        rail = tube(
-            f"DripRail{tag}",
-            [
-                (side * hw, spec["roof"] - 0.02, z_back),
-                (side * hw, spec["roof"] - 0.01, (z_back + z_front) * 0.5),
-                (side * (hw * 0.9), spec["roof"] - 0.015, z_front),
-            ],
-            0.008,
-            mat,
-            3,
-        )
-        made.append(finish(rail, (side, 1.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
+    # The shell carries its own drip. A separate tube reads as a lid sitting on the roof.
+    if spec["family"] not in ("modern", "square"):
+        rake = float(spec["rake"]) * (spec["roof"] - spec["belt"])
+        for side, tag in ((1.0, "R"), (-1.0, "L")):
+            hw = spec["half"] * (0.92 if spec["family"] == "modern" else 0.96)
+            z_front = spec["cab_front"] - rake * 0.3
+            z_back = spec["cab_rear"] + 0.02
+            mat = mats["plastic"] if spec["family"] == "modern" else mats["chrome"]
+            rail = tube(
+                f"DripRail{tag}",
+                [
+                    (side * hw, spec["roof"] - 0.02, z_back),
+                    (side * hw, spec["roof"] - 0.01, (z_back + z_front) * 0.5),
+                    (side * (hw * 0.9), spec["roof"] - 0.015, z_front),
+                ],
+                0.008,
+                mat,
+                3,
+            )
+            made.append(finish(rail, (side, 1.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
     # Fuel door on the right rear of the cab, sitting in a recessed ring.
     fz = spec["cab_rear"] + 0.16
     fy = spec["belt"] - 0.14

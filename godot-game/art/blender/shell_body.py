@@ -23,8 +23,8 @@ def _arch_lip(spec: dict, z: float) -> float:
     base = float(spec["clearance"]) + 0.16
     best = base
     front = z > spec["cab_front"] - 0.2
-    radius_z = 0.52 if front else 0.70
-    radius_y = 0.50 if front else 0.72
+    radius_z = 0.66 if front else 0.70
+    radius_y = 0.64 if front else 0.72
     for axle in (spec["axle_f"], spec["axle_r"]):
         dz = abs(z - axle) / radius_z
         if dz >= 1.0:
@@ -36,13 +36,18 @@ def _arch_lip(spec: dict, z: float) -> float:
 
 def _hood_crown(spec: dict, z: float) -> float:
     z0 = spec["cab_front"]
-    z1 = spec["nose"] - 0.25
+    z1 = spec["nose"] - 0.22
     if z <= z0:
         return float(spec["belt"]) + 0.02
     t = smoothstep(z0, z1, min(z, z1))
-    mid = lerp(z0, z1, 0.55)
-    dome = math.exp(-((z - mid) / 0.55) ** 2)
-    edge = lerp(float(spec["belt"]) + 0.03, float(spec["clearance"]) + 0.62, t)
+    mid = lerp(z0, z1, 0.48)
+    dome = math.exp(-((z - mid) / 0.62) ** 2)
+    edge = lerp(float(spec["belt"]) + 0.03, float(spec["clearance"]) + 0.70, t)
+    # The leading edge falls into the grille header instead of running out as a slab.
+    if z > spec["nose"] - 0.38:
+        fall = smoothstep(spec["nose"] - 0.38, spec["nose"] - 0.04, z)
+        edge = lerp(edge, float(spec["clearance"]) + 0.70, fall)
+        dome *= 1.0 - fall
     return edge + float(spec["crown"]) * 0.85 * dome
 
 
@@ -51,7 +56,7 @@ def _half_width(spec: dict, z: float) -> float:
     if z > spec["cab_front"]:
         t = smoothstep(spec["cab_front"], spec["nose"] - 0.05, z)
         hw = lerp(hw, hw * float(spec.get("nose_scale", 0.98)), t)
-        hw *= lerp(1.0, 0.93, smoothstep(spec["nose"] - 0.2, spec["nose"], z))
+        hw *= lerp(1.0, 0.82, smoothstep(spec["nose"] - 0.38, spec["nose"], z))
     if spec.get("family") == "square" and z < spec["cab_rear"] - 0.08:
         inner = hw * 0.70
         dz = abs(z - spec["axle_r"]) / 0.62
@@ -59,8 +64,12 @@ def _half_width(spec: dict, z: float) -> float:
             bulge = (float(spec["track_h"]) + 0.22 - inner) * math.sqrt(max(0.0, 1.0 - dz * dz))
             return inner + bulge
         return inner
+    if spec.get("family") == "square" and z > spec["cab_front"] - 0.15:
+        dz = abs(z - spec["axle_f"]) / 0.58
+        if dz < 1.0:
+            hw += 0.12 * math.sqrt(max(0.0, 1.0 - dz * dz))
     flare = 0.0
-    for axle, rad, amount in ((spec["axle_f"], 0.55, 0.045), (spec["axle_r"], 0.72, 0.07)):
+    for axle, rad, amount in ((spec["axle_f"], 0.62, 0.06), (spec["axle_r"], 0.72, 0.07)):
         dz = abs(z - axle)
         if dz < rad:
             flare = max(flare, amount * 0.5 * (1.0 + math.cos(math.pi * dz / rad)))
@@ -73,42 +82,61 @@ def shell_point(spec: dict, z: float, v: float) -> Vector:
     roof = float(spec["roof"])
     clear = float(spec["clearance"])
     hw = _half_width(spec, z)
-    # The cab back turns down onto the bed rail in a few centimetres, so the roof does not sail over the bed.
-    on_bed = smoothstep(spec["cab_rear"] + 0.02, spec["cab_rear"] - 0.06, z)
+    # Hard step. The cab ends on a vertical wall; the bed starts 5 cm behind it.
+    on_bed = 1.0 if z < spec["cab_rear"] - 0.02 else 0.0
     on_hood = smoothstep(spec["cab_front"] - 0.01, spec["cab_front"] + 0.05, z)
     on_cab = max(0.0, 1.0 - on_bed - on_hood)
     lip = _arch_lip(spec, z)
     hood_y = _hood_crown(spec, z)
-    # Polyline of the section, blended between bed, cab, and hood.
     bed_inner = spec["half"] * (0.70 if spec.get("family") == "square" else 0.91)
     bed_top = (bed_inner, belt - 0.005)
-    cab_top = (0.0, roof + float(spec["crown"]) * 0.35)
-    hood_top = (0.0, hood_y + 0.045)
+    cab_top = (0.0, roof + float(spec["crown"]) * 0.22)
+    hood_top = (0.0, hood_y + 0.02)
     top_x = bed_top[0] * on_bed + cab_top[0] * on_cab + hood_top[0] * on_hood
     top_y = bed_top[1] * on_bed + cab_top[1] * on_cab + hood_top[1] * on_hood
-    rail_x = hw * (0.90 * on_cab + 0.98 * on_bed + 0.97 * on_hood)
-    rail_y = (roof - 0.03) * on_cab + belt * on_bed + (hood_y + 0.01) * on_hood
+    # Drip sits on the pillar. On the hood the shoulder stays inboard of the lamps, not out in a wing.
+    rail_x = hw * (0.955 * on_cab + 0.98 * on_bed + 0.84 * on_hood)
+    hood_rail_y = lerp(belt + 0.04, hood_y, 0.42)
+    rail_y = (roof - 0.055) * on_cab + belt * on_bed + hood_rail_y * on_hood
+    belt_x = hw * (0.985 if on_cab > 0.5 else 0.998)
     controls = [
         (0.00, hw * 0.86, clear + 0.08),
         (0.10, hw * 0.98, max(lip * 0.55, clear + 0.22)),
-        (0.22, hw + 0.012, max(lip, clear + 0.28)),
-        (0.36, hw * 0.995, lerp(clear + 0.55, belt - 0.16, 0.55)),
-        (0.48, hw + 0.006, belt - 0.07),
-        (0.58, hw * 0.992, belt),
-        (0.72, rail_x, lerp(belt + 0.08, rail_y, 0.55)),
-        (0.86, lerp(rail_x, top_x, 0.45), lerp(rail_y, top_y, 0.45)),
+        (0.22, hw * 0.995, max(lip, clear + 0.28)),
+        (0.36, hw * 0.99, lerp(clear + 0.55, belt - 0.16, 0.55)),
+        (0.48, belt_x, belt - 0.07),
+        (0.58, belt_x * 0.99, belt),
+        (0.68, rail_x, belt + 0.06),
+        (0.76, rail_x, rail_y),
+        (0.90, lerp(rail_x, top_x, 0.62), lerp(rail_y, top_y, 0.62)),
         (1.00, top_x, top_y),
     ]
+    point = controls[-1]
     for i in range(len(controls) - 1):
         a, b = controls[i], controls[i + 1]
         if a[0] <= v <= b[0] + 1e-8:
             t = 0.0 if b[0] == a[0] else (v - a[0]) / (b[0] - a[0])
-            # Ease the shoulder so the hood-to-fender joint is a roll, not a crease.
             if 0.40 < v < 0.62:
                 t = t * t * (3.0 - 2.0 * t)
-            return V(lerp(a[1], b[1], t), lerp(a[2], b[2], t), z)
-    last = controls[-1]
-    return V(last[1], last[2], z)
+            point = (lerp(a[1], b[1], t), lerp(a[2], b[2], t))
+            break
+    return _wrap_nose(spec, v, point[0], point[1], z)
+
+
+def _wrap_nose(spec: dict, v: float, x: float, y: float, z: float) -> Vector:
+    """Pull the front corners back into the lamps and drop the hood's leading edge onto the grille."""
+    nose = float(spec["nose"])
+    if z < nose - 0.7:
+        return V(x, y, z)
+    t = smoothstep(nose - 0.7, nose - 0.08, z)
+    # Narrow and drop the shoulder. Leave z alone so the quads do not fold open.
+    shoulder = smoothstep(0.4, 0.62, v) * (1.0 - smoothstep(0.78, 0.96, v))
+    x *= lerp(1.0, 0.78, t * (0.45 + 0.55 * shoulder))
+    y = lerp(y, float(spec["clearance"]) + 0.62, t * shoulder * 0.5)
+    if v > 0.84:
+        lead = smoothstep(0.84, 1.0, v) * t
+        y = lerp(y, float(spec["clearance"]) + 0.70, lead * 0.6)
+    return V(x, y, z)
 
 
 def _stations(spec: dict) -> list[float]:
@@ -125,11 +153,10 @@ def _stations(spec: dict) -> list[float]:
         spec["axle_r"] + 0.18,
         spec["axle_r"] + 0.46,
         spec["axle_r"] + 0.78,
-        spec["cab_rear"] - 0.08,
-        spec["cab_rear"] - 0.03,
-        spec["cab_rear"] - 0.01,
-        spec["cab_rear"] + 0.01,
-        spec["cab_rear"] + 0.03,
+        spec["cab_rear"] - 0.18,
+        spec["cab_rear"] - 0.05,
+        spec["cab_rear"],
+        spec["cab_rear"] + 0.02,
         spec["cab_rear"] + 0.08,
     ]
     z0, z1 = spec["door_z"]
@@ -162,21 +189,23 @@ def _skip(spec: dict, z0: float, z1: float, y0: float, y1: float, x0: float, x1:
     y = (y0 + y1) * 0.5
     x = (x0 + x1) * 0.5
     lip = _arch_lip(spec, z)
-    if y < lip - 0.02 and (abs(z - spec["axle_r"]) < 0.62 or abs(z - spec["axle_f"]) < 0.48):
+    if y < lip - 0.02 and (abs(z - spec["axle_r"]) < 0.66 or abs(z - spec["axle_f"]) < 0.60):
+        return True
+    # Five centimetres of air between the cab back and the bed, above the rocker.
+    if min(z0, z1) < spec["cab_rear"] - 0.012 and max(z0, z1) > spec["cab_rear"] - 0.04 and y > spec["belt"] - 0.05:
         return True
     spans = spec.get("door_spans") or [spec["door_z"]]
-    win_lo = spec["belt"] + 0.035
-    win_hi = spec["roof"] - 0.07
-    if win_lo < y < win_hi and any(a + 0.06 < z < b - 0.05 for a, b in spans):
-        return True
-    # Rear slider.
-    if abs(z - spec["cab_rear"]) < 0.04 and abs(x) < 0.28 and spec["belt"] + 0.22 < y < spec["belt"] + 0.48:
+    # Glass only. The door skin below the belt stays, and the pillars stay about 7 cm.
+    win_lo = spec["belt"] + 0.10
+    win_hi = spec["roof"] - 0.16
+    on_side = abs(x) > spec["half"] * 0.62
+    if on_side and win_lo < y < win_hi and any(a + 0.07 < z < b - 0.07 for a, b in spans):
         return True
     # Grille and lamp openings in the nose, so the face is a recess in the same skin.
     if z > spec["nose"] - 0.28:
         if abs(x) < spec["half"] * 0.40 and spec["clearance"] + 0.40 < y < spec["clearance"] + 0.78:
             return True
-        if spec["half"] * 0.55 < abs(x) < spec["half"] * 0.86 and spec["clearance"] + 0.48 < y < spec["clearance"] + 0.70:
+        if spec["half"] * 0.46 < abs(x) < spec["half"] * 0.70 and spec["clearance"] + 0.46 < y < spec["clearance"] + 0.66:
             return True
     return False
 
@@ -262,19 +291,67 @@ def build_shell(spec: dict, mats: dict, bounds) -> list:
     from lib_hero import orient_out, weighted, write_cavity
 
     orient_out(obj, (1.0, 0.4, 0.2))
+    _roof_faces_up(obj)
     weighted(obj)
     write_cavity(obj)
     made = [obj]
+    made.extend(_cab_back(spec, mats, bounds))
     made.extend(_liners(spec, mats, bounds))
     made.extend(_shell_glass(spec, mats, bounds))
     return [o for o in made if o]
+
+
+def _roof_faces_up(obj: bpy.types.Object) -> None:
+    """Horizontal skin (hood, roof) must point up. A flipped roof reads as a different paint."""
+    mesh = obj.data
+    if mesh is None or len(mesh.polygons) == 0:
+        return
+    top = max(mesh.polygons, key=lambda poly: poly.center.y)
+    if top.normal.y >= 0.15:
+        return
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+
+
+def _cab_back(spec: dict, mats: dict, bounds) -> list:
+    """Vertical rear wall of the cab, with the rear window cut out. The bed starts 5 cm behind it."""
+    from lib_hero import emit_grid, finish
+
+    z = float(spec["cab_rear"])
+    y0 = float(spec["belt"]) - 0.02
+    y1 = float(spec["roof"]) + float(spec["crown"]) * 0.2
+    samples = [shell_point(spec, z + 0.004, j / 31.0) for j in range(32)]
+    nv, nu = 12, 16
+    rows = []
+    for j in range(nv):
+        y = lerp(y0, y1, j / (nv - 1))
+        closest = min(samples, key=lambda point: abs(point.y - y))
+        half = max(0.08, closest.x * 0.99)
+        rows.append([V(lerp(-half, half, i / (nu - 1)), y, z) for i in range(nu)])
+    wx0, wx1 = -0.46, 0.46
+    wy0 = float(spec["belt"]) + 0.18
+    wy1 = float(spec["roof"]) - 0.16
+
+    def skip(i: int, j: int) -> bool:
+        xs = [rows[j][i].x, rows[j][i + 1].x, rows[j + 1][i].x]
+        ys = [rows[j][i].y, rows[j + 1][i].y]
+        cx = sum(xs) / len(xs)
+        cy = sum(ys) / len(ys)
+        return wx0 < cx < wx1 and wy0 < cy < wy1
+
+    wall = emit_grid("CabBack", rows, mats["paint"], skip=skip)
+    return [finish(wall, (0.0, 0.0, -1.0), thickness=0.018, bevel=0.004, bounds=bounds)]
 
 
 def _liners(spec: dict, mats: dict, bounds) -> list:
     from lib_hero import emit_grid, finish
 
     made = []
-    for axle, rad, tag in ((spec["axle_f"], 0.46, "F"), (spec["axle_r"], 0.58, "R")):
+    for axle, rad, tag in ((spec["axle_f"], 0.58, "F"), (spec["axle_r"], 0.60, "R")):
         for side, side_tag in ((1.0, "R"), (-1.0, "L")):
             rows = []
             for j in range(8):
@@ -306,16 +383,16 @@ def _shell_glass(spec: dict, mats: dict, bounds) -> list:
     for index, (z0, z1) in enumerate(spec.get("door_spans") or [spec["door_z"]]):
         for side, tag in ((1.0, "R"), (-1.0, "L")):
             glass = []
-            hx = spec["half"] - 0.02
+            hx = spec["half"] - 0.028
             for j in range(5):
-                y = lerp(spec["belt"] + 0.06, spec["roof"] - 0.10, j / 4)
-                glass.append([V(side * hx, y, lerp(z0 + 0.05, z1 - 0.05, i / 6)) for i in range(7)])
+                y = lerp(spec["belt"] + 0.12, spec["roof"] - 0.18, j / 4)
+                glass.append([V(side * hx, y, lerp(z0 + 0.09, z1 - 0.09, i / 6)) for i in range(7)])
             made.append(finish(emit_grid(f"GlassDoor{tag}{index}", glass, mats["glass"]), (side, 0.0, 0.0), bounds=bounds))
-    wx0, wx1 = -0.26, 0.26
-    wy0, wy1 = spec["belt"] + 0.28, spec["belt"] + 0.50
+    wx0, wx1 = -0.42, 0.42
+    wy0, wy1 = spec["belt"] + 0.20, spec["roof"] - 0.18
     back = []
     for j in range(4):
         y = lerp(wy0, wy1, j / 3)
-        back.append([V(lerp(wx0, wx1, i / 5), y, spec["cab_rear"] - 0.01) for i in range(6)])
+        back.append([V(lerp(wx0, wx1, i / 5), y, spec["cab_rear"] + 0.012) for i in range(6)])
     made.append(finish(emit_grid("GlassRear", back, mats["glass"]), (0.0, 0.0, -1.0), bounds=bounds))
     return made

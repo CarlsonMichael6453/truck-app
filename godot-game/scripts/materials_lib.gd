@@ -7,6 +7,7 @@ extends RefCounted
 
 const GLASS_SHADER := preload("res://shaders/windshield.gdshader")
 const PAINT_SHADER := preload("res://shaders/paint.gdshader")
+const RIM_SHADER := preload("res://shaders/rim.gdshader")
 
 
 static func paint(color: Color, finish_id: String) -> ShaderMaterial:
@@ -25,17 +26,17 @@ static func chrome() -> ShaderMaterial:
 	return mat
 
 
-static func rim(color: Color, metal: float, rough: float) -> StandardMaterial3D:
-	var coat := 0.2 if metal > 0.8 else 0.05
-	if Game.show_grime:
-		color = color.lerp(Color(0.42, 0.32, 0.24), 0.28)
-		rough = maxf(rough, 0.48)
-		metal *= 0.85
-	# Diffuse grey. Metal was mirroring the orange fender into the spokes.
-	var grey := Color(0.74, 0.76, 0.79)
-	var mat := _pbr(grey, 0.02, 0.86, 0.0, 0.5)
+static func rim(_color: Color, _metal: float, _rough: float) -> ShaderMaterial:
+	# Cool grey, not metallic. A metal wheel was mirroring the body paint into the spokes.
+	var mat := ShaderMaterial.new()
+	mat.shader = RIM_SHADER
 	mat.resource_name = "Rim"
+	mat.set_shader_parameter("rim_color", Color(0.62, 0.65, 0.70, 1.0))
 	return mat
+
+
+static func rim_detail(color: Color, metal: float, rough: float) -> StandardMaterial3D:
+	return _pbr(color, metal, rough, 0.0, 0.5)
 
 
 static func rubber() -> ShaderMaterial:
