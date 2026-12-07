@@ -417,12 +417,21 @@ static func _assign(root: Node, slots: Dictionary, is_wheel: bool) -> void:
 				"letter":
 					chosen = slots["letter"]
 				"paint":
-					chosen = slots["paint"]
+					chosen = _paint_with_normal(slots["paint"], source)
 				"wood":
 					chosen = slots["wood"]
 				_:
 					chosen = slots["rim"] if is_wheel else slots["plastic"]
 			mesh_node.set_surface_override_material(surface, chosen)
+
+
+static func _paint_with_normal(base: Material, source: Material) -> Material:
+	if source is StandardMaterial3D and (source as StandardMaterial3D).normal_texture != null:
+		var copy := base.duplicate() as ShaderMaterial
+		copy.set_shader_parameter("body_normal", (source as StandardMaterial3D).normal_texture)
+		copy.set_shader_parameter("body_normal_on", 1.0)
+		return copy
+	return base
 
 
 static func _rubber_with_normal(base: Material, source: Material) -> Material:

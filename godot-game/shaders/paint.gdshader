@@ -23,6 +23,8 @@ uniform vec3 shift_a = vec3(0.15, 0.45, 0.95);
 uniform vec3 shift_b = vec3(0.95, 0.25, 0.55);
 uniform float shift_on = 0.0;
 uniform float grime : hint_range(0.0, 1.0) = 0.0;
+uniform sampler2D body_normal : hint_normal, filter_linear;
+uniform float body_normal_on = 0.0;
 
 void fragment() {
 	float authored = 1.0 - smoothstep(0.2, 0.85, COLOR.b);
@@ -99,6 +101,9 @@ void fragment() {
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fresnel = pow(1.0 - ndv, 4.0);
 	base += vec3(0.08, 0.1, 0.12) * pearl * fresnel;
+	if (body_normal_on > 0.5) {
+		NORMAL_MAP = texture(body_normal, UV2).rgb;
+	}
 	ALBEDO = base;
 	METALLIC = metal_out * (1.0 - scratch * 0.45);
 	// Keep the facing panel colored. Only the silhouette edge gets a little sharper.

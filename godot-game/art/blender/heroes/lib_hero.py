@@ -36,7 +36,7 @@ from lib_geom import (  # noqa: E402
 def palette() -> dict:
     """Same slot names TruckBuilder recolors. Paint carries a clearcoat."""
     mats = {
-        "paint": make_mat("Paint", (0.62, 0.32, 0.14), 0.15, 0.18),
+        "paint": make_mat("Paint", (0.62, 0.32, 0.14), 0.0, 0.35),
         "chrome": make_mat("Chrome", (0.78, 0.82, 0.86), 1.0, 0.07),
         "glass": make_mat("Glass", (0.55, 0.68, 0.78), 0.0, 0.04, alpha=0.35),
         "plastic": make_mat("Plastic", (0.07, 0.072, 0.078), 0.04, 0.62),
@@ -52,7 +52,7 @@ def palette() -> dict:
         if "Coat Weight" in coat.inputs:
             coat.inputs["Coat Weight"].default_value = 1.0
         if "Coat Roughness" in coat.inputs:
-            coat.inputs["Coat Roughness"].default_value = 0.22
+            coat.inputs["Coat Roughness"].default_value = 0.05
         if "Coat IOR" in coat.inputs:
             coat.inputs["Coat IOR"].default_value = 1.5
     glass = mats["glass"].node_tree.nodes.get("Principled BSDF")

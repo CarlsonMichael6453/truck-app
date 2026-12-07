@@ -1531,7 +1531,12 @@ def build_hero(raw: dict) -> list:
         V(spec["half"] + 0.2, spec["roof"] + 0.1, spec["nose"] + 0.1),
     )
     objects = []
-    if spec["family"] in ("modern", "square"):
+    if spec["id"] == "ridgehaul-crest":
+        from crest_panels import build_crest
+
+        objects.extend(build_crest(spec, mats, rough))
+        objects.extend(build_chassis(spec, mats, rough))
+    elif spec["family"] in ("modern", "square"):
         from shell_body import build_shell
 
         objects.extend(build_shell(spec, mats, rough))
@@ -1560,11 +1565,12 @@ def build_hero(raw: dict) -> list:
         objects.extend(build_doors(spec, mats, rough))
         objects.extend(build_glass(spec, mats, rough))
         objects.extend(build_fascia(spec, mats, rough))
-    objects.extend(build_bed(spec, mats, rough))
-    objects.extend(build_mirrors(spec, mats, rough))
-    objects.extend(build_details(spec, mats, rough))
-    objects.extend(build_chassis(spec, mats, rough))
-    objects.extend(build_interior(spec, mats, rough))
+    if spec["id"] != "ridgehaul-crest":
+        objects.extend(build_bed(spec, mats, rough))
+        objects.extend(build_mirrors(spec, mats, rough))
+        objects.extend(build_details(spec, mats, rough))
+        objects.extend(build_chassis(spec, mats, rough))
+        objects.extend(build_interior(spec, mats, rough))
     objects = [obj for obj in objects if obj is not None]
     # The tailgate lives on a moved origin. Refresh matrices before bounds, UVs, and LODs.
     bpy.context.view_layer.update()
@@ -1598,6 +1604,11 @@ def export_hero(raw: dict, preview: Path | None) -> dict:
     lod0 = [obj for obj in objects if obj.type == "MESH" and "lod" not in obj.name.lower()]
     lod1 = [obj for obj in objects if obj.type == "MESH" and "lod1" in obj.name.lower()]
     lod2 = [obj for obj in objects if obj.type == "MESH" and "lod2" in obj.name.lower()]
+    if raw["id"] == "ridgehaul-crest" and os.environ.get("CREST_BAKE", "0") == "1":
+        from crest_panels import bake_body, render_cycles
+
+        bake_body(lod0)
+        render_cycles(_style(dict(raw)))
     counts = {"lod0": tri_count(lod0), "lod1": tri_count(lod1), "lod2": tri_count(lod2)}
     path = OUT / f"{raw['id']}.glb"
     export_glb(objects, path)
