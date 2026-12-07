@@ -288,11 +288,13 @@ static func _brake(pivot: Node3D, spin: Node3D, radius: float, slots: Dictionary
 	rotor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	spin.add_child(rotor)
 	var block := BoxMesh.new()
-	block.size = Vector3(0.04, 0.07, radius * 0.28)
+	block.size = Vector3(0.022, 0.04, radius * 0.14)
 	var caliper := MeshInstance3D.new()
 	caliper.name = "Caliper"
 	caliper.mesh = block
-	caliper.position = Vector3(0.035 if pivot.position.x > 0.0 else -0.035, radius * 0.22, 0.0)
+	# Inboard of the rim face. On the face it read as a stray block.
+	var inboard := -0.055 if pivot.position.x > 0.0 else 0.055
+	caliper.position = Vector3(inboard, radius * 0.12, 0.0)
 	caliper.material_override = slots["caliper"]
 	caliper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pivot.add_child(caliper)

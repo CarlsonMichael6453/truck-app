@@ -40,7 +40,7 @@ static func rim_detail(color: Color, metal: float, rough: float) -> StandardMate
 
 
 static func rubber() -> ShaderMaterial:
-	var mat := _paint_shader(Color.html("#141516"), 0.02, 0.88, 0.0, 0.55, 0.0)
+	var mat := _paint_shader(Color.html("#1a1c1e"), 0.0, 0.94, 0.0, 0.7, 0.0)
 	mat.resource_name = "Rubber"
 	return mat
 

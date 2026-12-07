@@ -46,17 +46,17 @@ def _profile(width: float, radius: float, kind: str = "street") -> list[tuple[fl
     return [
         (-0.004, bead),
         (-0.02, bead + 0.012),
-        (-half * 0.72, radius * 0.64),
-        (-half * 1.12, radius * 0.80),
-        (-half * 0.98, radius * 0.92),
+        (-half * 0.55, radius * 0.62),
+        (-half * 1.28, radius * 0.78),
+        (-half * 1.05, radius * 0.90),
         (-half * 0.5, radius * 0.985),
         (-half * 0.22, radius * 0.995),
         (0.0, radius),
         (half * 0.22, radius * 0.995),
         (half * 0.5, radius * 0.985),
-        (half * 0.98, radius * 0.92),
-        (half * 1.12, radius * 0.80),
-        (half * 0.72, radius * 0.64),
+        (half * 1.05, radius * 0.90),
+        (half * 1.28, radius * 0.78),
+        (half * 0.55, radius * 0.62),
         (0.02, bead + 0.012),
         (0.004, bead),
     ]
@@ -67,8 +67,8 @@ def _tread(kind: str, seg: int, segments: int, x: float, width: float) -> float:
     nx = abs(x) / max(width * 0.5, 1e-4)
     if kind in ("street", "slick", "seventy"):
         # Circumferential ribs. Seventy-series ribs are deep enough to read as tread.
-        depth = 0.014 if kind == "seventy" else 0.007
-        rib = depth if abs(math.sin(nx * math.pi * 3.0)) > 0.45 else depth * 0.4
+        depth = 0.018 if kind == "seventy" else 0.012
+        rib = depth if abs(math.sin(nx * math.pi * 4.0)) > 0.35 else depth * 0.28
         return 0.004 if kind == "slick" else rib
     blocks = 16 if kind == "at" else 12 if kind == "mud" else 10
     seg_per = max(1, segments // blocks)

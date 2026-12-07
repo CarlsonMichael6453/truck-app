@@ -975,27 +975,30 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
                 V(side * outer, yy, spec["tail"] + 0.01),
             ])
         made.append(finish(emit_grid(f"BedCorner{tag}", face, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.012, bounds=bounds))
-    hw = spec["half"] * 0.94
-    y_top = floor_y - 0.015
-    y_bot = spec["clearance"] + 0.04
-    z_back = spec["tail"] - 0.12
-    z_front = spec["tail"] + 0.01
-    face = [
-        [V(-hw, y_bot, z_back), V(hw, y_bot, z_back)],
-        [V(-hw, y_top, z_back), V(hw, y_top, z_back)],
+    # A half-ton step bumper: short, under the tailgate, and hung off the frame. Not a full-height slab.
+    hw = spec["half"] * 0.72
+    y0 = spec["clearance"] + 0.10
+    y1 = y0 + 0.13
+    z_out = spec["tail"] - 0.05
+    z_in = spec["tail"] + 0.09
+    beam = []
+    for j in range(4):
+        y = lerp(y0, y1, j / 3)
+        beam.append([V(lerp(-hw, hw, i / 10), y, z_out) for i in range(11)])
+    made.append(finish(emit_grid("StepBumper", beam, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.02, bevel=0.004, bounds=bounds))
+    pad = [
+        [V(-hw * 0.55, y1, z_out + 0.01), V(hw * 0.55, y1, z_out + 0.01)],
+        [V(-hw * 0.55, y1, z_in), V(hw * 0.55, y1, z_in)],
     ]
-    top = [
-        [V(-hw, y_top, z_front), V(hw, y_top, z_front)],
-        [V(-hw * 0.98, y_top - 0.004, z_back), V(hw * 0.98, y_top - 0.004, z_back)],
-    ]
-    made.append(finish(emit_grid("StepBumper", face, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.018, bounds=bounds))
-    made.append(finish(emit_grid("StepPad", top, mats["plastic"]), (0.0, 1.0, 0.0), thickness=0.01, bounds=bounds))
+    made.append(finish(emit_grid("StepPad", pad, mats["plastic"]), (0.0, 1.0, 0.0), thickness=0.008, bounds=bounds))
     for side, tag in ((1.0, "R"), (-1.0, "L")):
-        cap = [
-            [V(side * hw, y_bot, z_front), V(side * hw, y_bot, z_back)],
-            [V(side * hw, y_top, z_front), V(side * hw, y_top, z_back)],
+        # Strap from the beam up to the bed floor so the bumper is attached, not floating.
+        x = side * spec["half"] * 0.34
+        strap = [
+            [V(x - 0.03, y0, z_in), V(x + 0.03, y0, z_in)],
+            [V(x - 0.03, floor_y - 0.02, z_in + 0.02), V(x + 0.03, floor_y - 0.02, z_in + 0.02)],
         ]
-        made.append(finish(emit_grid(f"StepEnd{tag}", cap, mats["paint"]), (side, 0.0, 0.0), thickness=0.016, bounds=bounds))
+        made.append(finish(emit_grid(f"StepEnd{tag}", strap, mats["plastic"]), (0.0, 0.0, 1.0), thickness=0.012, bounds=bounds))
     return [o for o in made if o]
 
 
@@ -1164,26 +1167,25 @@ def build_mirrors(spec, mats, bounds) -> list:
 
 def build_details(spec, mats, bounds) -> list:
     made = []
-    # The shell carries its own drip. A separate tube reads as a lid sitting on the roof.
-    if spec["family"] not in ("modern", "square"):
-        rake = float(spec["rake"]) * (spec["roof"] - spec["belt"])
-        for side, tag in ((1.0, "R"), (-1.0, "L")):
-            hw = spec["half"] * (0.92 if spec["family"] == "modern" else 0.96)
-            z_front = spec["cab_front"] - rake * 0.3
-            z_back = spec["cab_rear"] + 0.02
-            mat = mats["plastic"] if spec["family"] == "modern" else mats["chrome"]
-            rail = tube(
-                f"DripRail{tag}",
-                [
-                    (side * hw, spec["roof"] - 0.02, z_back),
-                    (side * hw, spec["roof"] - 0.01, (z_back + z_front) * 0.5),
-                    (side * (hw * 0.9), spec["roof"] - 0.015, z_front),
-                ],
-                0.008,
-                mat,
-                3,
-            )
-            made.append(finish(rail, (side, 1.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
+    # Seated in the roof edge. A rail above the crown reads as a floating rod.
+    rake = float(spec["rake"]) * (spec["roof"] - spec["belt"])
+    for side, tag in ((1.0, "R"), (-1.0, "L")):
+        hw = spec["half"] * 0.90
+        z_front = spec["cab_front"] - rake * 0.35
+        z_back = spec["cab_rear"] + 0.04
+        mat = mats["plastic"] if spec["family"] == "modern" else mats["chrome"]
+        rail = tube(
+            f"DripRail{tag}",
+            [
+                (side * hw, spec["roof"] - 0.045, z_back),
+                (side * hw, spec["roof"] - 0.04, (z_back + z_front) * 0.5),
+                (side * (hw * 0.86), spec["roof"] - 0.05, z_front),
+            ],
+            0.006,
+            mat,
+            3,
+        )
+        made.append(finish(rail, (side, 1.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
     # Fuel door on the right rear of the cab, sitting in a recessed ring.
     fz = spec["cab_rear"] + 0.16
     fy = spec["belt"] - 0.14
@@ -1207,11 +1209,14 @@ def build_details(spec, mats, bounds) -> list:
     made.append(finish(pocket, (1.0, 0.0, 0.0), thickness=0.004, bevel=0.001, bounds=bounds))
     made.append(finish(door, (1.0, 0.0, 0.0), thickness=0.004, bevel=0.0012, bounds=bounds))
     # Wipers parked at the cowl.
-    for side, reach in ((-0.22, 0.32), (0.06, 0.28)):
+    for side, reach in ((-0.18, 0.26), (0.04, 0.22)):
         blade = tube(
             "Wiper",
-            [(side, spec["belt"] + 0.08, spec["cab_front"] + 0.01), (side + reach, spec["belt"] + 0.28, spec["cab_front"] - 0.08)],
-            0.006,
+            [
+                (side, spec["belt"] + 0.02, spec["cab_front"] + 0.06),
+                (side + reach, spec["belt"] + 0.05, spec["cab_front"] + 0.16),
+            ],
+            0.005,
             mats["plastic"],
             3,
         )
@@ -1221,8 +1226,8 @@ def build_details(spec, mats, bounds) -> list:
     lamp = emit_grid(
         "BrakeLight",
         [
-            [V(-0.18, spec["roof"] - 0.04, lamp_z), V(0.18, spec["roof"] - 0.04, lamp_z)],
-            [V(-0.18, spec["roof"] + 0.01, lamp_z - 0.02), V(0.18, spec["roof"] + 0.01, lamp_z - 0.02)],
+            [V(-0.16, spec["roof"] - 0.02, lamp_z), V(0.16, spec["roof"] - 0.02, lamp_z)],
+            [V(-0.16, spec["roof"] + 0.012, lamp_z - 0.015), V(0.16, spec["roof"] + 0.012, lamp_z - 0.015)],
         ],
         mats["tail"],
     )
