@@ -1187,7 +1187,7 @@ func _run_capture(dir: String) -> void:
 
 func _capture_requires_truck(path: String) -> bool:
 	var name := path.get_file()
-	for prefix in ["garage-", "side-", "rear-", "wheel-", "ortho-"]:
+	for prefix in ["garage-", "side-", "rear-", "wheel-", "ortho-", "front-", "glass-"]:
 		if name.begins_with(prefix):
 			return true
 	return false
@@ -1339,6 +1339,17 @@ func _capture_pass(dir: String) -> void:
 			_show_tab("garage")
 			_garage.open_tailgate(false)
 			_garage.frame_for_shot()
+		)
+		await _shot(dir.path_join("front-%s.png" % truck_id), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.open_tailgate(false)
+			_garage.pose(0.55, 0.08, 9.0, 0.0, 0.7)
+		)
+		await _shot(dir.path_join("glass-%s.png" % truck_id), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.open_tailgate(false)
+			# Front of the cab, level with the windshield, so the interior reads through the glass.
+			_garage.pose(0.18, 0.0, 6.6, 0.0, 1.32)
 		)
 		await _shot(dir.path_join("side-%s.png" % truck_id), Vector2i(1280, 720), func():
 			_show_tab("garage")

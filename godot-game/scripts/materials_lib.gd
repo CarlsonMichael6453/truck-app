@@ -40,7 +40,7 @@ static func rim_detail(color: Color, metal: float, rough: float) -> StandardMate
 
 
 static func rubber() -> ShaderMaterial:
-	var mat := _paint_shader(Color.html("#1a1c1e"), 0.0, 0.94, 0.0, 0.7, 0.0)
+	var mat := _paint_shader(Color.html("#1a1c1e"), 0.0, 0.85, 0.0, 0.7, 0.0)
 	mat.resource_name = "Rubber"
 	return mat
 
@@ -136,9 +136,11 @@ static func _paint_shader(color: Color, metal: float, rough: float, coat: float,
 	# Compatibility has no separate clearcoat lobe. The shader fakes the coat
 	# with a fresnel roughness dip, and a slightly tighter base roughness keeps
 	# gloss from going flat on the web build.
-	mat.set_shader_parameter("roughness", clampf(rough * (0.94 if compat else 1.0), 0.22 if compat else 0.16, 0.96))
-	mat.set_shader_parameter("coat", coat * (0.45 if compat else 0.85))
-	mat.set_shader_parameter("coat_rough", clampf(maxf(coat_rough, 0.25), 0.25, 0.96))
+	# Native uses the authored roughness and a real clearcoat lobe (next_pass).
+	# Compatibility has no clearcoat, so the shader fresnel is the whole gloss.
+	mat.set_shader_parameter("roughness", clampf(rough, 0.04, 0.96))
+	mat.set_shader_parameter("coat", coat if not compat else coat * 0.55)
+	mat.set_shader_parameter("coat_rough", clampf(coat_rough, 0.03, 0.96))
 	mat.set_shader_parameter("pearl", pearl)
 	mat.set_shader_parameter("ao_strength", 0.35 if compat else 0.4)
 	mat.set_shader_parameter("grime", 1.0 if Game.show_grime else 0.0)
@@ -148,7 +150,7 @@ static func _paint_shader(color: Color, metal: float, rough: float, coat: float,
 		coat_mat.resource_name = "Clearcoat"
 		coat_mat.clearcoat_enabled = true
 		coat_mat.clearcoat = clampf(coat, 0.0, 1.0)
-		coat_mat.clearcoat_roughness = clampf(coat_rough, 0.08, 0.45)
+		coat_mat.clearcoat_roughness = clampf(coat_rough, 0.03, 0.45)
 		coat_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		coat_mat.albedo_color = Color(1, 1, 1, 0)
 		mat.next_pass = coat_mat

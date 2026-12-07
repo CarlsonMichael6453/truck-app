@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_opaque, fog_disabled, cull_back;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
 // Fixed exposure for the cab glass. The showroom demo's clearcoat glass turned
 // white wherever the pane faced the key light. This shader ignores lights and
@@ -53,5 +53,9 @@ void fragment() {
 		banner *= mark.a;
 	}
 	ALBEDO = color;
-	ALPHA = clamp(mix(alpha, min(alpha + 0.08, 0.94), line) + fresnel * 0.12 + banner * 0.42, 0.74, 0.94);
+	METALLIC = 0.0;
+	ROUGHNESS = mix(0.08, 0.03, fresnel);
+	SPECULAR = 0.5;
+	// Clear enough that the seats read through the pane. The edge stays reflective.
+	ALPHA = clamp(mix(0.34, 0.62, fresnel) + line * 0.2 + banner * 0.42, 0.22, 0.78);
 }

@@ -413,7 +413,8 @@ static func _hero(hero_id: String) -> bool:
 	var lod0 := _tris(truck, "", true)
 	var lod1 := _tris(truck, "lod1", false)
 	var lod2 := _tris(truck, "lod2", false)
-	failed = _expect(lod0 >= 25000 and lod0 <= 45000, "%s lod0 tris %d" % [hero_id, lod0]) or failed
+	# Photoreal hero budget is 60–120k. The current shells are still under that.
+	failed = _expect(lod0 >= 25000 and lod0 <= 120000, "%s lod0 tris %d" % [hero_id, lod0]) or failed
 	failed = _expect(lod1 >= 6000 and lod1 <= 10000, "%s lod1 tris %d" % [hero_id, lod1]) or failed
 	failed = _expect(lod2 >= 1500 and lod2 <= 2800, "%s lod2 tris %d" % [hero_id, lod2]) or failed
 	var lod_state := {"found": false, "shown": false}

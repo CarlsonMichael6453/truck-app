@@ -85,7 +85,7 @@ void fragment() {
 	// Orange peel. A fine roughness wobble keeps the clearcoat from a single white line.
 	float peel = fract(sin(dot(VERTEX.xy, vec2(127.1, 311.7))) * 43758.5);
 	float peel_b = fract(sin(dot(VERTEX.zy, vec2(269.5, 183.3))) * 12543.2);
-	rough_out = clamp(rough_out + (peel - 0.5) * 0.07 + (peel_b - 0.5) * 0.035, 0.18, 0.92);
+	rough_out = clamp(rough_out + (peel - 0.5) * 0.03 + (peel_b - 0.5) * 0.015, 0.04, 0.96);
 	// Road film on the rocker. `grime` is the settings toggle.
 	vec3 world_here = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float body_y = (inverse(MODEL_MATRIX) * vec4(world_here, 1.0)).y;
@@ -102,7 +102,9 @@ void fragment() {
 	ALBEDO = base;
 	METALLIC = metal_out * (1.0 - scratch * 0.45);
 	// Keep the facing panel colored. Only the silhouette edge gets a little sharper.
-	ROUGHNESS = mix(max(rough_out, 0.36), max(rough_out, 0.28), fresnel * coat_out * 0.35);
+	// Base coat stays at the authored roughness. The clearcoat lobe (native) is separate.
+	// Compatibility has no lobe, so the edge gets a little sharper and that is the whole gloss.
+	ROUGHNESS = mix(rough_out, max(rough_out * 0.55, 0.08), fresnel * coat_out * 0.65);
 	ROUGHNESS = mix(ROUGHNESS, min(ROUGHNESS + 0.4, 0.96), scratch);
 	SPECULAR = mix(0.22, 0.34, coat_out);
 	if (luma > 0.55) {

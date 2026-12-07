@@ -19,7 +19,7 @@ const PAINTS: Array[Dictionary] = [
 ]
 
 const FINISHES: Array[Dictionary] = [
-	{"id": "gloss", "name": "Gloss", "metal": 0.06, "rough": 0.25, "coat": 0.72, "coat_rough": 0.22, "iridescence": 0.0},
+	{"id": "gloss", "name": "Gloss", "metal": 0.0, "rough": 0.35, "coat": 1.0, "coat_rough": 0.05, "iridescence": 0.0},
 	{"id": "metallic", "name": "Metallic", "metal": 0.86, "rough": 0.28, "coat": 0.7, "coat_rough": 0.12, "iridescence": 0.0},
 	{"id": "matte", "name": "Matte", "metal": 0.04, "rough": 0.82, "coat": 0.02, "coat_rough": 0.55, "iridescence": 0.0},
 	{"id": "satin", "name": "Satin", "metal": 0.42, "rough": 0.45, "coat": 0.32, "coat_rough": 0.24, "iridescence": 0.0},

@@ -530,10 +530,15 @@ func _build_room() -> void:
 	env.glow_strength = 0.55
 	env.glow_bloom = 0.12
 	env.glow_hdr_threshold = 1.05
-	env.ssr_enabled = false
+	var method := RenderingServer.get_current_rendering_method()
+	# SSR is Forward+ only. Mobile (the phone build) and Compatibility have no screen reflections.
+	env.ssr_enabled = method == "forward_plus"
+	env.ssr_max_steps = 32
+	env.ssr_fade_in = 0.15
+	env.ssr_fade_out = 1.5
+	env.ssr_depth_tolerance = 0.2
 	# Godot 4.5 enables SSAO on Forward+ only. Mobile and Compatibility keep the
 	# contact blob under the truck, which is what the phone and the web build use.
-	var method := RenderingServer.get_current_rendering_method()
 	env.ssao_enabled = method == "forward_plus"
 	env.ssao_radius = 1.05
 	env.ssao_intensity = 1.8
@@ -841,7 +846,7 @@ func _apply_camera() -> void:
 		_cam_fill = DirectionalLight3D.new()
 		_cam_fill.name = "CameraFill"
 		_cam_fill.light_color = Color(0.94, 0.95, 1.0)
-		_cam_fill.light_energy = 0.95
+		_cam_fill.light_energy = 0.35 if RenderingServer.get_current_rendering_method() != "gl_compatibility" else 0.7
 		_cam_fill.shadow_enabled = false
 		add_child(_cam_fill)
 	_cam_fill.look_at_from_position(eye.lerp(_target_s, 0.15) + Vector3(0, 0.6, 0), _target_s, Vector3.UP)
