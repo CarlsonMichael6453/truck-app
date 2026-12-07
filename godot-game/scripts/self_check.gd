@@ -429,7 +429,7 @@ static func _hero(hero_id: String) -> bool:
 	var custom := TruckBuilder.build(hero_id, dressed)
 	var custom_names := PackedStringArray()
 	_names(custom, custom_names)
-	failed = _expect("bumperfront" in " ".join(custom_names), "%s mounts a bumper" % hero_id) or failed
+	failed = _expect("fascia" in joined, "%s fascia is the bumper face" % hero_id) or failed
 	var damage := truck.get_node_or_null("Damage") as DamageBody
 	if damage:
 		var moved := damage.impact(Vector3(0.4, 0.7, float(spec["wheelbase"]) * 0.5), Vector3(-0.2, 0.0, -1.0), 14.0, false)

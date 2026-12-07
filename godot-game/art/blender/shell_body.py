@@ -108,7 +108,14 @@ def _half_width(spec: dict, z: float) -> float:
             if dz < 1.0 and z > spec["cab_front"] - 0.2:
                 # A small even bulge. The old 8 cm pod dented the fender between stations.
                 flare += 0.025 * math.sqrt(max(0.0, 1.0 - dz * dz))
-    return hw + flare
+    width = hw + flare
+    if spec.get("family") == "modern":
+        nose = float(spec["nose"])
+        if z > nose - 0.48:
+            t = (z - (nose - 0.48)) / 0.48
+            # Pull the nose corners in so the fascia cannot stick out past the fender.
+            width *= 1.0 - 0.12 * t * t
+    return width
 
 
 def _sample(controls: list[tuple[float, float, float]], v: float) -> tuple[float, float]:

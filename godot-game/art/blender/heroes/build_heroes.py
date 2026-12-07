@@ -723,13 +723,13 @@ def _grille(spec, mats, face_z, hw, y_lo, y_hi, bounds) -> list:
     made = []
     if spec["family"] == "modern":
         gx, gy0, gy1 = hw * 0.46, y_lo + 0.04, y_hi - 0.16
-        slats = 7
-        depth = 0.07
+        slats = 6
+        depth = 0.025
     else:
         gx, gy0, gy1 = hw * 0.62, y_lo + 0.02, y_hi - 0.02
         slats = 4
         depth = 0.016
-    z_back = face_z - (0.09 if spec["family"] == "modern" else 0.06)
+    z_back = face_z - (0.05 if spec["family"] == "modern" else 0.04)
     back = emit_grid(
         "GrilleBack",
         [
@@ -749,14 +749,22 @@ def _grille(spec, mats, face_z, hw, y_lo, y_hi, bounds) -> list:
             for i in range(12):
                 u = lerp(-1.0, 1.0, i / 11)
                 x = u * gx * 0.94
-                z = face_z - 0.03 - depth * (j / 3)
+                z = face_z - depth - 0.004 * (j / 3)
                 row.append(V(x, yy, z))
             bar.append(row)
         made.append(finish(emit_grid("Grille", bar, mats["chrome"]), (0.0, 0.0, 1.0), thickness=0.0, bevel=0.0008, bounds=bounds))
+    if spec["family"] == "modern":
+        # Body-color bar on the fascia, 2.5 cm in front of the slats.
+        frame = 0.018
+        for name, row_a, row_b in (
+            ("GrilleFrameT", [V(-gx - frame, gy1, face_z), V(gx + frame, gy1, face_z)], [V(-gx - frame, gy1 + frame, face_z), V(gx + frame, gy1 + frame, face_z)]),
+            ("GrilleFrameB", [V(-gx - frame, gy0 - frame, face_z), V(gx + frame, gy0 - frame, face_z)], [V(-gx - frame, gy0, face_z), V(gx + frame, gy0, face_z)]),
+        ):
+            made.append(finish(emit_grid(name, [row_a, row_b], mats["paint"]), (0.0, 0.0, 1.0), thickness=0.008, bounds=bounds))
     # Surround.
     # Four straight bars, not a closed tube. A closed spline twists the bevel into a ribbon.
     bezel = 0.018 if spec["family"] == "square" else 0.01
-    zf = face_z - (0.012 if spec["family"] == "square" else 0.018)
+    zf = face_z if spec["family"] == "modern" else face_z - 0.012
     for bar in (
         [(-gx, gy0, zf), (gx, gy0, zf)],
         [(-gx, gy1, zf), (gx, gy1, zf)],
@@ -790,8 +798,16 @@ def _face_panel(spec, mats, bounds):
         y = lerp(y0, header, j / (nv - 1))
         row = []
         for i in range(nu):
-            x = lerp(-hw, hw, i / (nu - 1))
-            row.append(V(x, y, z))
+            u = i / (nu - 1)
+            side_u = abs(u * 2.0 - 1.0)
+            x = lerp(-hw, hw, u)
+            zz = z
+            # Tuck the corners into the fender. A square slab was reading as a wing.
+            if side_u > 0.55:
+                t = (side_u - 0.55) / 0.45
+                x *= 1.0 - 0.28 * t
+                zz -= 0.09 * t
+            row.append(V(x, y, zz))
         rows.append(row)
 
     def _open(i, j, nu=nu, nv=nv):
@@ -810,14 +826,19 @@ def _nose_bumper(spec, mats, bounds) -> list:
     """A bar on the fascia plane, overlapping the panel so the front silhouette is one piece."""
     from lib_hero import emit_grid, finish
 
-    z = spec["nose"] - 0.004
     y0 = float(spec["clearance"]) + 0.05
     y1 = 0.54
-    hw = float(spec["half"]) * 0.97
+    hw = float(spec["half"]) * 0.82
     rows = []
     for j in range(5):
         y = lerp(y0, y1, j / 4)
-        rows.append([V(lerp(-hw, hw, i / 14), y, z - 0.02 * (abs(lerp(-1, 1, i / 14)) ** 2)) for i in range(15)])
+        row = []
+        for i in range(15):
+            u = lerp(-1.0, 1.0, i / 14)
+            end = abs(u)
+            # Ends narrower and further back, so they meet the fender instead of sticking out.
+            row.append(V(u * hw * (1.0 - 0.08 * end), y, spec["nose"] - 0.02 - 0.05 * end * end))
+        rows.append(row)
     bar = finish(emit_grid("NoseBumper", rows, mats["paint"]), (0.0, 0.0, 1.0), thickness=0.018, bevel=0.003, bounds=bounds)
     return [bar] if bar else []
 
@@ -843,10 +864,19 @@ def _lamps(spec, mats, face_z, hw, bounds) -> list:
     made = []
     y = 1.12 if spec["family"] == "modern" else float(spec["belt"]) - 0.22
     for side, tag in ((-1.0, "L"), (1.0, "R")):
-        origin = V(side * hw * (0.86 if spec["family"] == "modern" else 0.90), y, face_z - 0.008)
+        origin = V(side * hw * (0.82 if spec["family"] == "modern" else 0.90), y, face_z - 0.02)
         if spec["family"] == "modern":
-            bucket = _bucket_rect(f"Headlamp{tag}", origin, 0.16, 0.055, 0.07, mats["chrome"])
-            lens = _bucket_rect(f"HeadlampLens{tag}", origin + V(0, 0, 0.012), 0.135, 0.042, 0.012, mats["glass"])
+            bucket = _bucket_rect(f"Headlamp{tag}", origin, 0.14, 0.05, 0.04, mats["chrome"])
+            lens = _bucket_rect(f"HeadlampLens{tag}", origin + V(0, 0, 0.022), 0.12, 0.038, 0.008, mats["glass"])
+            core = emit_grid(
+                f"HeadlampCore{tag}",
+                [
+                    [origin + V(-0.07, -0.018, 0.012), origin + V(0.07, -0.018, 0.012)],
+                    [origin + V(-0.07, 0.018, 0.012), origin + V(0.07, 0.018, 0.012)],
+                ],
+                mats["light"],
+            )
+            made.append(finish(core, (0.0, 0.0, 1.0), bounds=bounds))
         else:
             bucket = _bucket_rect(f"Headlamp{tag}", origin, 0.09, 0.08, 0.055, mats["chrome"])
             lens = _bucket_rect(f"HeadlampLens{tag}", origin + V(0, 0, 0.01), 0.075, 0.065, 0.012, mats["glass"])

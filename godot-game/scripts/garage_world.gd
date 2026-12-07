@@ -89,7 +89,7 @@ func pose_ortho_side() -> void:
 	_apply_camera()
 
 
-func pose(yaw_value: float, pitch_value: float, dist: float, table_yaw := 0.15) -> void:
+func pose(yaw_value: float, pitch_value: float, dist: float, table_yaw := 0.15, look_y := -1.0) -> void:
 	if _camera:
 		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	yaw = yaw_value
@@ -98,6 +98,8 @@ func pose(yaw_value: float, pitch_value: float, dist: float, table_yaw := 0.15) 
 	_yaw_s = yaw_value
 	_pitch_s = pitch_value
 	_dist_s = dist
+	if look_y >= 0.0:
+		_target.y = look_y
 	_target_s = _target
 	_user_framed = true
 	_spin = false
@@ -432,8 +434,8 @@ func _frame_truck(length: float, width: float, height: float, clearance: float, 
 	var margin := 1.18
 	var dist_h := (horiz * margin) / maxf(tan(fov_h * 0.5), 0.2)
 	var dist_v := (vert * margin) / maxf(tan(fov_v * 0.5), 0.2)
-	distance = clampf(maxf(dist_h, dist_v), 7.2, 22.0)
-	pitch = 0.34
+	distance = clampf(maxf(dist_h, dist_v), 8.5, 24.0)
+	pitch = 0.16
 	yaw = 0.98
 	# Portrait viewports are the short band above the parts list. Bias the
 	# target down a touch so the truck sits in the visible middle, not under
@@ -657,7 +659,7 @@ func _build_room() -> void:
 	_camera = Camera3D.new()
 	_camera.name = "Camera"
 	_camera.current = true
-	_camera.fov = 33.0
+	_camera.fov = 32.0
 	_camera.near = 0.08
 	_camera.far = 50.0
 	add_child(_camera)
@@ -725,9 +727,9 @@ func _fit_fov() -> void:
 	if aspect > 1.35:
 		_camera.fov = 30.0
 	elif aspect > 1.05:
-		_camera.fov = 33.0
+		_camera.fov = 32.0
 	else:
-		_camera.fov = 38.0
+		_camera.fov = 34.0
 	if not _user_framed and absf(aspect - _fitted_aspect) > 0.08:
 		_fitted_aspect = 0.0
 		_fit_to_truck()

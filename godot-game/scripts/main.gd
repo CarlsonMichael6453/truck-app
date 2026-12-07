@@ -1329,11 +1329,11 @@ func _capture_pass(dir: String) -> void:
 		await _shot(dir.path_join("side-%s.png" % truck_id), Vector2i(1280, 720), func():
 			_show_tab("garage")
 			_garage.open_tailgate(false)
-			_garage.pose(0.95 + PI / 2.0, 0.18, 8.0, 0.0)
+			_garage.pose(0.95 + PI / 2.0, 0.05, 14.0, 0.0, 0.8)
 		)
 		await _shot(dir.path_join("rear-%s.png" % truck_id), Vector2i(1280, 720), func():
 			_show_tab("garage")
-			_garage.pose(0.95 + PI, 0.32, 7.8, 0.0)
+			_garage.pose(0.95 + PI, 0.07, 13.0, 0.0, 0.75)
 		)
 		await _shot(dir.path_join("wheel-%s.png" % truck_id), Vector2i(1280, 720), func():
 			_show_tab("garage")
