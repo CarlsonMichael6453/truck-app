@@ -31,8 +31,9 @@ static func rim(color: Color, metal: float, rough: float) -> StandardMaterial3D:
 		color = color.lerp(Color(0.42, 0.32, 0.24), 0.28)
 		rough = maxf(rough, 0.48)
 		metal *= 0.85
-	# Satin, not a mirror. A chrome face was painting the spokes the color of the body.
-	var mat := _pbr(color, clampf(minf(metal, 0.28), 0.0, 1.0), clampf(maxf(rough, 0.64), 0.3, 0.9), 0.0, 0.5)
+	# Diffuse grey. Metal was mirroring the orange fender into the spokes.
+	var grey := Color(0.74, 0.76, 0.79)
+	var mat := _pbr(grey, 0.02, 0.86, 0.0, 0.5)
 	mat.resource_name = "Rim"
 	return mat
 

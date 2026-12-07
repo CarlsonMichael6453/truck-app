@@ -61,15 +61,15 @@ CREST = {
     "rear_over": 1.20,
     "width": 2.02,
     "clearance": 0.23,
-    "belt": 1.08,
-    "roof": 1.86,
+    "belt": 1.00,
+    "roof": 1.90,
     "cab_front": 1.28,
     "cab_rear": -1.10,
     "nose_scale": 0.98,
     "flare": 0.055,
     "crown": 0.11,
     "bulge": 0.07,
-    "rake": 0.52,
+    "rake": 0.72,
     "bed": "styleside",
 }
 
@@ -105,9 +105,20 @@ def _door_span(spec: dict) -> tuple[float, float]:
 
 def _style(spec: dict) -> dict:
     spec = prepare(spec)
-    z0, z1 = _door_span(spec)
-    spec["door_z"] = (z0, z1)
-    spec["door_seams"] = [z0, z1]
+    if spec["family"] == "modern":
+        # Crew cab: two doors a side, with a B-pillar between the windows.
+        z_back = spec["cab_rear"] + 0.05
+        z_front = spec["cab_front"] - 0.10
+        mid = (z_back + z_front) * 0.5
+        spans = [(z_back, mid - 0.04), (mid + 0.04, z_front)]
+        seams = [z_back, mid - 0.04, mid + 0.04, z_front]
+    else:
+        z0, z1 = _door_span(spec)
+        spans = [(z0, z1)]
+        seams = [z0, z1]
+    spec["door_spans"] = spans
+    spec["door_z"] = spans[0][0], spans[-1][1]
+    spec["door_seams"] = seams
     spec["bed_floor"] = spec["clearance"] + (0.36 if spec["family"] == "modern" else 0.34)
     # Styleside bed wall is about 9 cm, not a paper edge. Stepside stays narrow.
     spec["inner_half"] = spec["half"] - 0.09 if spec["bed"] == "styleside" else spec["half"] * 0.70
@@ -178,6 +189,15 @@ def build_pontoon(spec: dict, mats: dict, bounds) -> list:
                 6,
             )
             made.append(finish(bolt, (side, 0.0, 0.0), bounds=bounds))
+    # Step in the gap between the cab and the rear fender.
+    z_cab = spec["cab_rear"] - 0.02
+    z_pod = spec["axle_r"] + 0.62
+    step_y = spec["clearance"] + 0.34
+    step = [
+        [V(-spec["half"] * 0.78, step_y, z_cab), V(spec["half"] * 0.78, step_y, z_cab)],
+        [V(-spec["half"] * 0.72, step_y, z_pod), V(spec["half"] * 0.72, step_y, z_pod)],
+    ]
+    made.append(finish(emit_grid("CabStep", step, mats["paint"]), (0.0, 1.0, 0.0), thickness=0.016, bounds=bounds))
     return [o for o in made if o]
 
 
@@ -188,7 +208,7 @@ def build_front_fender(spec: dict, mats: dict, bounds) -> list:
     z0 = spec["axle_f"] - 0.62
     z1 = spec["nose"] - 0.04
     inner = float(spec["half"]) * 0.72
-    bulge_max = 0.28
+    bulge_max = 0.36
     y_top = spec["belt"] - 0.012
     nu, nv = 14, 7
     for side, tag in ((1.0, "R"), (-1.0, "L")):
@@ -300,7 +320,7 @@ def _rear_window_box(spec: dict) -> tuple[float, float, float, float]:
     """Inset rear glass. Modern crew cab is a small slider. Square-body is a modest rounded pane."""
     if spec["family"] == "modern":
         return -0.26, 0.26, spec["belt"] + 0.34, spec["belt"] + 0.50
-    return -0.42, 0.42, spec["belt"] + 0.14, spec["belt"] + 0.40
+    return -0.52, 0.52, spec["belt"] + 0.08, spec["belt"] + 0.46
 
 
 def build_greenhouse(spec: dict, mats: dict, bounds) -> list:
@@ -311,9 +331,9 @@ def build_greenhouse(spec: dict, mats: dict, bounds) -> list:
     z1 = spec["cab_front"] - 0.02
     y0 = spec["belt"] - 0.01
     y1 = spec["roof"] - 0.012
-    z_win0, z_win1 = spec["door_z"]
-    y_win0 = spec["belt"] + 0.14
-    y_win1 = spec["roof"] - 0.28
+    spans = spec["door_spans"]
+    y_win0 = spec["belt"] + 0.045
+    y_win1 = spec["roof"] - 0.11
     for side, tag in ((1.0, "R"), (-1.0, "L")):
         nu, nv = 18, 10
         rows = []
@@ -336,12 +356,13 @@ def build_greenhouse(spec: dict, mats: dict, bounds) -> list:
                 row.append(V(x, y, zz))
             rows.append(row)
 
-        def _window(i, j, nu=nu, nv=nv):
+        def _window(i, j, nu=nu, nv=nv, spans=spans):
             u = (i + 0.5) / nu
             v = (j + 0.5) / nv
             y = lerp(y0, y1, v)
             z = lerp(z0, z1, u)
-            return z_win0 + 0.04 < z < z_win1 - 0.04 and y_win0 < y < y_win1
+            in_door = any(a + 0.05 < z < b - 0.045 for a, b in spans)
+            return in_door and y_win0 < y < y_win1
 
         obj = emit_grid(f"Cab{tag}", rows, mats["paint"], skip=_window, crease_rows=(0, nv - 2))
         cab = finish(obj, (side, 0.3, 0.2), thickness=0.012, bounds=bounds)
@@ -381,78 +402,58 @@ def build_greenhouse(spec: dict, mats: dict, bounds) -> list:
 
 def build_doors(spec: dict, mats: dict, bounds) -> list:
     made = []
-    z0, z1 = spec["door_z"]
     y0 = spec["clearance"] + 0.09
-    y1 = spec["roof"] - 0.08
-    y_win0 = spec["belt"] + 0.18
-    y_win1 = spec["roof"] - 0.32
-    nu, nv = 14, 16
-    for side, tag in ((1.0, "R"), (-1.0, "L")):
-        rows = []
-        for j in range(nv):
-            v = j / (nv - 1)
-            y = lerp(y0, y1, v)
-            # Character crease just under the belt, with a support loop on either side.
-            row = []
-            for i in range(nu):
-                u = i / (nu - 1)
-                z = lerp(z0 + 0.012, z1 - 0.012, u)
-                edge_t = min(u, 1.0 - u, v, 1.0 - v)
-                hem = smoothstep(0.0, 0.08, edge_t)
-                hx = half_width(spec, z, 0.0) + 0.008
-                x = side * hx
-                # Pull the hem back so the door edge is a real return, not a paper cut.
-                x -= side * (1.0 - hem) * 0.008
-                # Subtle door crown, strongest mid-panel.
-                x += side * 0.012 * math.sin(u * math.pi) * math.sin(v * math.pi)
-                yy = y
-                if 0.42 < v < 0.50:
-                    # Beltline crease. Deeper on the square-body so the door is stamped, not flat.
-                    yy -= 0.012 if spec["family"] == "square" else 0.004
-                    x += side * (0.014 if spec["family"] == "square" else 0.006)
-                # Handle pocket.
-                if 0.28 < v < 0.40 and 0.62 < u < 0.82:
-                    x -= side * 0.009
-                row.append(V(x, yy, z))
-            rows.append(row)
+    y1 = spec["roof"] - 0.06
+    y_win0 = spec["belt"] + 0.055
+    y_win1 = spec["roof"] - 0.12
+    spans = list(enumerate(spec["door_spans"]))
+    nu, nv = 12, 14
+    for index, (z0, z1) in spans:
+        for side, tag in ((1.0, "R"), (-1.0, "L")):
+            rows = []
+            for j in range(nv):
+                v = j / (nv - 1)
+                y = lerp(y0, y1, v)
+                row = []
+                for i in range(nu):
+                    u = i / (nu - 1)
+                    z = lerp(z0 + 0.012, z1 - 0.012, u)
+                    edge_t = min(u, 1.0 - u, v, 1.0 - v)
+                    hem = smoothstep(0.0, 0.08, edge_t)
+                    hx = half_width(spec, z, 0.0) + 0.008
+                    x = side * hx
+                    x -= side * (1.0 - hem) * 0.008
+                    x += side * 0.01 * math.sin(u * math.pi) * math.sin(v * math.pi)
+                    yy = y
+                    if 0.38 < v < 0.48:
+                        yy -= 0.014 if spec["family"] == "square" else 0.006
+                        x += side * (0.012 if spec["family"] == "square" else 0.004)
+                    if 0.22 < v < 0.34 and 0.62 < u < 0.84:
+                        x -= side * 0.01
+                    row.append(V(x, yy, z))
+                rows.append(row)
 
-        def _window(i, j, nu=nu, nv=nv):
-            u = i / max(1, nu - 2)
-            v = j / max(1, nv - 2)
-            y = lerp(y0, y1, v)
-            return y_win0 < y < y_win1 and 0.12 < u < 0.88
+            def _window(i, j, nu=nu, nv=nv):
+                u = i / max(1, nu - 2)
+                v = j / max(1, nv - 2)
+                y = lerp(y0, y1, v)
+                return y_win0 < y < y_win1 and 0.08 < u < 0.92
 
-        obj = emit_grid(f"Door{tag}", rows, mats["paint"], skip=_window, crease_rows=(7,))
-        door = finish(obj, (side, 0.1, 0.0), thickness=0.016, bevel=0.003, bounds=bounds)
-        _lift_cavity(door, 0.94)
-        made.append(door)
-        # Pull handle in the pocket.
-        hz = lerp(z0, z1, 0.72)
-        hy = lerp(y0, y1, 0.34)
-        hx = half_width(spec, hz, 0.0)
-        handle = loop_ring(
-            f"Handle{tag}",
-            mats["chrome"],
-            V(side * (hx + 0.004), hy, hz),
-            Vector((0.0, 0.0, 1.0)),
-            Vector((0.0, 1.0, 0.0)),
-            0.045,
-            0.006,
-            segments=16,
-            sides=5,
-        )
-        # The ring is a full circle; squash it into a pull by scaling Z later is hard.
-        # A short bar reads more clearly than a ring on a door.
-        if handle:
-            bpy.data.objects.remove(handle, do_unlink=True)
-        bar = tube(
-            f"Handle{tag}",
-            [(side * (hx + 0.006), hy, hz - 0.035), (side * (hx + 0.014), hy, hz), (side * (hx + 0.006), hy, hz + 0.035)],
-            0.007,
-            mats["chrome"],
-            4,
-        )
-        made.append(finish(bar, (side, 0.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
+            obj = emit_grid(f"Door{tag}{index}", rows, mats["paint"], skip=_window, crease_rows=(5,))
+            door = finish(obj, (side, 0.1, 0.0), thickness=0.012, bounds=bounds)
+            _lift_cavity(door, 0.94)
+            made.append(door)
+            hz = lerp(z0, z1, 0.7)
+            hy = spec["belt"] - 0.06
+            hx = half_width(spec, hz, 0.0)
+            bar = tube(
+                f"Handle{tag}{index}",
+                [(side * (hx + 0.01), hy, hz - 0.04), (side * (hx + 0.018), hy, hz), (side * (hx + 0.01), hy, hz + 0.04)],
+                0.008,
+                mats["chrome"],
+                4,
+            )
+            made.append(finish(bar, (side, 0.0, 0.0), bounds=bounds))
     return [o for o in made if o]
 
 
@@ -516,11 +517,11 @@ def build_glass(spec: dict, mats: dict, bounds) -> list:
             point = row[0] if side < 0.0 else row[-1]
             v = 0.0 if abs(rows[-1][0].y - rows[0][0].y) < 1e-4 else (point.y - rows[0][0].y) / (rows[-1][0].y - rows[0][0].y)
             # About 7 cm of visible pillar, round in section, not a slab out to the door.
-            inner = V(point.x - side * 0.012, point.y, point.z + 0.012)
-            mid = V(point.x + side * 0.035, point.y, point.z + 0.028)
-            outer = V(point.x + side * 0.07, point.y, point.z + 0.01)
+            inner = V(point.x - side * 0.008, point.y, point.z + 0.008)
+            mid = V(point.x + side * 0.016, point.y, point.z + 0.016)
+            outer = V(point.x + side * 0.032, point.y, point.z + 0.006)
             band.append([inner, mid, outer])
-        made.append(finish(emit_grid(f"Apillar{tag}", band, mats["paint"]), (side, 0.2, 0.6), thickness=0.018, smooth=1, bounds=bounds))
+        made.append(finish(emit_grid(f"Apillar{tag}", band, mats["paint"]), (side, 0.2, 0.6), thickness=0.008, bounds=bounds))
     header = []
     for row in (rows[-3], rows[-1]):
         header.append([V(p.x, p.y + 0.016, p.z + 0.045) for p in row])
@@ -565,20 +566,20 @@ def build_glass(spec: dict, mats: dict, bounds) -> list:
             [V(-0.012, wy1 - 0.01, spec["cab_rear"] + 0.018), V(0.012, wy1 - 0.01, spec["cab_rear"] + 0.018)],
         ]
         made.append(finish(emit_grid("RearSlider", bar, mats["plastic"]), (0.0, 0.0, -1.0), thickness=0.008, bounds=bounds))
-    z0, z1 = spec["door_z"]
-    for side, tag in ((1.0, "R"), (-1.0, "L")):
-        glass = []
-        y_win0 = spec["belt"] + 0.20
-        y_win1 = spec["roof"] - 0.34
-        hx = half_width(spec, (z0 + z1) * 0.5, 0.0) + 0.002
-        for j in range(6):
-            y = lerp(y_win0, y_win1, j / 5)
-            row = []
-            for i in range(10):
-                z = lerp(z0 + 0.035, z1 - 0.03, i / 9)
-                row.append(V(side * (hx - 0.006), y, z))
-            glass.append(row)
-        made.append(finish(emit_grid(f"GlassDoor{tag}", glass, mats["glass"]), (side, 0.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
+    for index, (z0, z1) in enumerate(spec["door_spans"]):
+        for side, tag in ((1.0, "R"), (-1.0, "L")):
+            glass = []
+            y_win0 = spec["belt"] + 0.07
+            y_win1 = spec["roof"] - 0.14
+            hx = half_width(spec, (z0 + z1) * 0.5, 0.0) + 0.002
+            for j in range(5):
+                y = lerp(y_win0, y_win1, j / 4)
+                row = []
+                for i in range(8):
+                    z = lerp(z0 + 0.04, z1 - 0.04, i / 7)
+                    row.append(V(side * (hx - 0.004), y, z))
+                glass.append(row)
+            made.append(finish(emit_grid(f"GlassDoor{tag}{index}", glass, mats["glass"]), (side, 0.0, 0.0), bounds=bounds))
     return [o for o in made if o]
 
 
@@ -696,6 +697,23 @@ def build_fascia(spec: dict, mats: dict, bounds) -> list:
             row.append(V(x, y, z))
         val.append(row)
     made.append(finish(emit_grid("BumperValence", val, mats["paint"]), (0.0, 0.0, 1.0), smooth=1, bounds=bounds))
+    # Top face of the bumper, plus two tow-hook pockets.
+    cap_y = spec["clearance"] + 0.34
+    top = [
+        [V(-hw * 0.92, cap_y, spec["bumper_z"] - 0.06), V(hw * 0.92, cap_y, spec["bumper_z"] - 0.06)],
+        [V(-hw * 0.88, cap_y, spec["bumper_z"] + 0.02), V(hw * 0.88, cap_y, spec["bumper_z"] + 0.02)],
+    ]
+    made.append(finish(emit_grid("BumperTop", top, mats["paint"]), (0.0, 1.0, 0.2), thickness=0.012, bounds=bounds))
+    for side, tag in ((-1.0, "L"), (1.0, "R")):
+        hook = emit_grid(
+            f"TowHook{tag}",
+            [
+                [V(side * hw * 0.22, spec["clearance"] + 0.08, spec["bumper_z"] - 0.02), V(side * hw * 0.38, spec["clearance"] + 0.08, spec["bumper_z"] - 0.02)],
+                [V(side * hw * 0.22, spec["clearance"] + 0.18, spec["bumper_z"] - 0.04), V(side * hw * 0.38, spec["clearance"] + 0.18, spec["bumper_z"] - 0.04)],
+            ],
+            mats["plastic"],
+        )
+        made.append(finish(hook, (0.0, 0.0, 1.0), thickness=0.02, bounds=bounds))
     made.extend(_grille(spec, mats, face_z, hw, y_lo, y_hi, bounds))
     made.extend(_lamps(spec, mats, face_z, hw, bounds))
     return [o for o in made if o]
@@ -706,12 +724,12 @@ def _grille(spec, mats, face_z, hw, y_lo, y_hi, bounds) -> list:
     if spec["family"] == "modern":
         gx, gy0, gy1 = hw * 0.40, lerp(y_lo, y_hi, 0.24), lerp(y_lo, y_hi, 0.72)
         slats = 7
-        depth = 0.012
+        depth = 0.028
     else:
         gx, gy0, gy1 = hw * 0.46, lerp(y_lo, y_hi, 0.30), lerp(y_lo, y_hi, 0.68)
         slats = 4
         depth = 0.016
-    z_back = face_z - 0.07
+    z_back = face_z - 0.12
     back = emit_grid(
         "GrilleBack",
         [

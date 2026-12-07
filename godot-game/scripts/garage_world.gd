@@ -432,7 +432,7 @@ func _build_room() -> void:
 	# Compatibility is LDR and has no glow or clearcoat. Lift the studio so the
 	# paint still has a highlight and chrome has something to reflect.
 	env.tonemap_exposure = 1.05 if compat else 0.96
-	env.ambient_light_energy = 1.55 if compat else 1.25
+	env.ambient_light_energy = 1.85 if compat else 1.45
 	env.background_energy_multiplier = 0.85 if compat else 0.7
 	env.glow_enabled = not compat
 	env.glow_intensity = 0.35
@@ -593,8 +593,8 @@ func _build_room() -> void:
 
 	# Key light is off to the side. A head-on key is what clipped the old windshield.
 	# Matched key and fill so the shadow side stays the same paint, not a black panel.
-	_sun(Vector3(6.2, 8.0, 3.4), Vector3(0, 0.9, 0.1), Color(1.0, 0.97, 0.92), 1.15 if compat else 1.0, true)
-	_sun(Vector3(-6.4, 7.2, 2.8), Vector3(0, 0.95, 0), Color(0.94, 0.95, 1.0), 1.45 if compat else 1.2, false)
+	_sun(Vector3(6.2, 6.5, 3.4), Vector3(0, 0.9, 0.1), Color(1.0, 0.97, 0.92), 0.95 if compat else 0.85, true)
+	_sun(Vector3(-6.4, 6.2, 2.8), Vector3(0, 0.95, 0), Color(0.96, 0.97, 1.0), 1.7 if compat else 1.4, false)
 	_sun(Vector3(0.2, 5.0, -7.0), Vector3(0, 1.05, 0.3), Color(1.0, 0.96, 0.9), 0.85 if compat else 0.7, false)
 	_spot(Vector3(0.0, 7.6, 0.2), Vector3(0, 0.8, 0.1), Color(1, 0.98, 0.94), 0.55 if compat else 0.7)
 	var probe := ReflectionProbe.new()
