@@ -19,7 +19,7 @@ const PAINTS: Array[Dictionary] = [
 ]
 
 const FINISHES: Array[Dictionary] = [
-	{"id": "gloss", "name": "Gloss", "metal": 0.12, "rough": 0.22, "coat": 0.72, "coat_rough": 0.2, "iridescence": 0.0},
+	{"id": "gloss", "name": "Gloss", "metal": 0.12, "rough": 0.28, "coat": 0.7, "coat_rough": 0.25, "iridescence": 0.0},
 	{"id": "metallic", "name": "Metallic", "metal": 0.86, "rough": 0.28, "coat": 0.7, "coat_rough": 0.12, "iridescence": 0.0},
 	{"id": "matte", "name": "Matte", "metal": 0.04, "rough": 0.82, "coat": 0.02, "coat_rough": 0.55, "iridescence": 0.0},
 	{"id": "satin", "name": "Satin", "metal": 0.42, "rough": 0.45, "coat": 0.32, "coat_rough": 0.24, "iridescence": 0.0},
@@ -69,6 +69,7 @@ const PARTS: Array[Dictionary] = [
 	{"id": "wh-knurl", "slot": "wheel", "name": "Knurl Lip", "rarity": "epic", "blurb": "A monoblock with a lip that looks machined, not polished.", "coins": 3800, "cores": 50, "look": {"color": "#b7c0ca", "metal": 0.95, "rough": 0.2}},
 	{"id": "wh-carbon", "slot": "wheel", "name": "Carbon Face", "rarity": "legendary", "blurb": "A dark two-tone face with machined spokes. No real weave, and no real brand.", "coins": 6800, "cores": 88, "look": {"color": "#1b1e24", "metal": 0.45, "rough": 0.28}},
 	{"id": "ti-hwy", "slot": "tire", "name": "Highway Rib", "rarity": "common", "blurb": "Quiet ribs for pavement and the long way home.", "coins": 0, "cores": 0, "look": {"radius": 0.38}},
+	{"id": "ti-75", "slot": "tire", "name": "Seventy-Five", "rarity": "common", "blurb": "A tall 75-series sidewall on a 15-inch rim. The Ledger leaves on these.", "coins": 0, "cores": 0, "look": {"radius": 0.37}},
 	{"id": "ti-at", "slot": "tire", "name": "All-Terrain", "rarity": "common", "blurb": "A compromise tread that still knows what gravel is.", "coins": 240, "cores": 4, "look": {"radius": 0.4}},
 	{"id": "ti-mud", "slot": "tire", "name": "Mud Claw", "rarity": "rare", "blurb": "Chunky lugs that throw dirt and don't apologize.", "coins": 860, "cores": 12, "look": {"radius": 0.43}},
 	{"id": "ti-paddle", "slot": "tire", "name": "Paddle Cut", "rarity": "epic", "blurb": "Wide scoops for loose sand, noisy everywhere else.", "coins": 2300, "cores": 32, "look": {"radius": 0.45}},
@@ -325,8 +326,8 @@ static func starter_loadout(spec: Dictionary) -> Dictionary:
 	return {
 		"paint": str(spec.get("paint", "copper")),
 		"finish": "gloss",
-		"wheel": "wh-five",
-		"tire": "ti-whitewall" if str(spec.get("id", "")) == "marigold-sundial" else "ti-hwy",
+		"wheel": "wh-steel" if str(spec.get("id", "")) == "fieldstone-ledger" else "wh-five",
+		"tire": "ti-whitewall" if str(spec.get("id", "")) == "marigold-sundial" else ("ti-75" if str(spec.get("id", "")) == "fieldstone-ledger" else "ti-hwy"),
 		"rimfinish": "polished",
 		"lift": "lf-0",
 		"bumper": "bp-factory",

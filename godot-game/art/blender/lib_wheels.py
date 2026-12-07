@@ -39,7 +39,7 @@ def _letter():
     return make_mat("Whitewall", (0.9, 0.88, 0.82), 0.0, 0.55)
 
 
-def _profile(width: float, radius: float) -> list[tuple[float, float]]:
+def _profile(width: float, radius: float, kind: str = "street") -> list[tuple[float, float]]:
     """Open cross-section in (axial x, radial r). Sidewall bulges, bead is a clean seat, no inner spike."""
     bead = radius * 0.52
     half = width * 0.5
@@ -65,9 +65,10 @@ def _profile(width: float, radius: float) -> list[tuple[float, float]]:
 def _tread(kind: str, seg: int, segments: int, x: float, width: float) -> float:
     """Block height aligned to the segment count so each lug is a flat ring of quads, not a torn fringe."""
     nx = abs(x) / max(width * 0.5, 1e-4)
-    if kind in ("street", "slick"):
-        # Circumferential ribs only. The contact patch stays a clean circle.
-        rib = 0.007 if abs(math.sin(nx * math.pi * 3.0)) > 0.45 else 0.003
+    if kind in ("street", "slick", "seventy"):
+        # Circumferential ribs. Seventy-series ribs are deep enough to read as tread.
+        depth = 0.014 if kind == "seventy" else 0.007
+        rib = depth if abs(math.sin(nx * math.pi * 3.0)) > 0.45 else depth * 0.4
         return 0.004 if kind == "slick" else rib
     blocks = 16 if kind == "at" else 12 if kind == "mud" else 10
     seg_per = max(1, segments // blocks)
@@ -89,7 +90,7 @@ def _tread(kind: str, seg: int, segments: int, x: float, width: float) -> float:
 
 
 def build_tire(kind: str, radius: float, width: float, mat) -> bpy.types.Object | None:
-    profile = _profile(width, radius)
+    profile = _profile(width, radius, kind)
     segments = 80 if kind in ("street", "slick") else 64
     n = len(profile)
     verts: list[Vector] = []
@@ -262,13 +263,17 @@ def build_rim(kind: str, chrome, plastic) -> list:
         made.append(ring)
         made.extend(_lug_ring(plastic, 0.068, 12, 0.216, "Lug"))
     if kind == "steel":
-        # Round lightening holes are the gaps between the narrow spokes above.
-        pass
+        stem = _annulus("Plastic", plastic, 0.03, 0.062, 0.0, 0.005, 6)
+        if stem:
+            for vert in stem.data.vertices:
+                vert.co.y += 0.155
+            made.append(stem)
     return [obj for obj in made if obj is not None]
 
 
 TIRES = {
     "ti-hwy": ("street", 0.38, 0.22),
+    "ti-75": ("seventy", 0.37, 0.235),
     "ti-at": ("at", 0.40, 0.24),
     "ti-mud": ("mud", 0.43, 0.26),
     "ti-paddle": ("paddle", 0.45, 0.27),

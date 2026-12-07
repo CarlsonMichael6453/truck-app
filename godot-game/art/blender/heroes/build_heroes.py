@@ -67,8 +67,8 @@ CREST = {
     "cab_rear": -1.10,
     "nose_scale": 0.98,
     "flare": 0.028,
-    "crown": 0.055,
-    "bulge": 0.028,
+    "crown": 0.078,
+    "bulge": 0.048,
     "rake": 0.52,
     "bed": "styleside",
 }
@@ -109,14 +109,16 @@ def _style(spec: dict) -> dict:
     spec["door_z"] = (z0, z1)
     spec["door_seams"] = [z0, z1]
     spec["bed_floor"] = spec["clearance"] + (0.36 if spec["family"] == "modern" else 0.34)
-    spec["inner_half"] = spec["half"] * (0.82 if spec["bed"] == "styleside" else 0.70)
+    # Styleside bed wall is about 9 cm, not a paper edge. Stepside stays narrow.
+    spec["inner_half"] = spec["half"] - 0.09 if spec["bed"] == "styleside" else spec["half"] * 0.70
     return spec
 
 
 def build_sides(spec: dict, mats: dict, bounds) -> list:
     # Square-body rocker stops at the cab so the pontoon can sit behind a gap.
     z0 = spec["cab_rear"] + 0.05 if spec["family"] == "square" else spec["tail"] + 0.04
-    z1 = spec["nose"] - 0.015
+    # Square-body front fender is its own closed shell, so the door skin stops at the cab.
+    z1 = spec["cab_front"] + 0.03 if spec["family"] == "square" else spec["nose"] - 0.015
     zs = insert_seams(sample_zs(spec, z0, z1, 0.105 if spec["family"] == "modern" else 0.098), spec["door_seams"])
     rows = [side_column(spec, z) for z in zs]
     door_channel(rows, zs, spec)
@@ -127,6 +129,7 @@ def build_sides(spec: dict, mats: dict, bounds) -> list:
         made.append(finish(obj, (side, 0.2, 0.0), thickness=0.008, bounds=bounds))
     if spec["family"] == "square":
         made.extend(build_pontoon(spec, mats, bounds))
+        made.extend(build_front_fender(spec, mats, bounds))
     return [o for o in made if o]
 
 
@@ -174,6 +177,41 @@ def build_pontoon(spec: dict, mats: dict, bounds) -> list:
                 6,
             )
             made.append(finish(bolt, (side, 0.0, 0.0), bounds=bounds))
+    return [o for o in made if o]
+
+
+def build_front_fender(spec: dict, mats: dict, bounds) -> list:
+    """Closed rounded front fender. The back edge meets the cab. The wheel opening is lined."""
+    made = []
+    axle = float(spec["axle_f"])
+    z0 = spec["cab_front"] - 0.02
+    z1 = spec["nose"] - 0.06
+    inner = float(spec["half"]) * 0.78
+    bulge_max = 0.18
+    y_top = spec["belt"] - 0.012
+    nu, nv = 14, 7
+    for side, tag in ((1.0, "R"), (-1.0, "L")):
+        rows = []
+        for j in range(nv):
+            v = j / (nv - 1)
+            row = []
+            for i in range(nu):
+                u = i / (nu - 1)
+                z = lerp(z0, z1, u)
+                # Full at the wheel, tucked where it meets the cab and the nose.
+                span = math.sin(u * math.pi) ** 0.7
+                dz = abs(z - axle)
+                opening = math.cos(math.pi * min(1.0, dz / 0.5)) * 0.2 if dz < 0.5 else 0.0
+                y_lip = spec["clearance"] + 0.18 + max(0.0, opening)
+                y = lerp(y_top, y_lip, v)
+                reach = math.sin(min(1.0, v * 1.2) * math.pi * 0.5)
+                bulge = bulge_max * max(0.2, span) * reach
+                if v > 0.84:
+                    bulge *= lerp(1.0, 0.7, (v - 0.84) / 0.16)
+                row.append(V(side * (inner + bulge), y, z))
+            rows.append(row)
+        obj = emit_grid(f"FrontFender{tag}", rows, mats["paint"])
+        made.append(finish(obj, (side, 0.35, 0.2), thickness=0.014, bounds=bounds))
     return [o for o in made if o]
 
 
@@ -360,8 +398,9 @@ def build_doors(spec: dict, mats: dict, bounds) -> list:
                 x += side * 0.012 * math.sin(u * math.pi) * math.sin(v * math.pi)
                 yy = y
                 if 0.42 < v < 0.50:
-                    yy -= 0.004
-                    x += side * 0.006
+                    # Beltline crease. Deeper on the square-body so the door is stamped, not flat.
+                    yy -= 0.012 if spec["family"] == "square" else 0.004
+                    x += side * (0.014 if spec["family"] == "square" else 0.006)
                 # Handle pocket.
                 if 0.28 < v < 0.40 and 0.62 < u < 0.82:
                     x -= side * 0.009
@@ -470,7 +509,7 @@ def build_glass(spec: dict, mats: dict, bounds) -> list:
             mid = V(point.x + side * 0.035, point.y, point.z + 0.028)
             outer = V(point.x + side * 0.07, point.y, point.z + 0.01)
             band.append([inner, mid, outer])
-        made.append(finish(emit_grid(f"Apillar{tag}", band, mats["paint"]), (side, 0.2, 0.6), smooth=1, bounds=bounds))
+        made.append(finish(emit_grid(f"Apillar{tag}", band, mats["paint"]), (side, 0.2, 0.6), thickness=0.018, smooth=1, bounds=bounds))
     header = []
     for row in (rows[-3], rows[-1]):
         header.append([V(p.x, p.y + 0.016, p.z + 0.045) for p in row])
@@ -837,7 +876,7 @@ def build_bed(spec: dict, mats: dict, bounds) -> list:
             zc = spec["axle_f"] + math.cos(ang) * 0.46
             row = []
             for i in range(4):
-                inset = lerp(0.02, 0.16, i / 3)
+                inset = lerp(0.04, 0.28, i / 3)
                 xx = side * (half_width(spec, zc, 0.4) - inset)
                 row.append(V(xx, y, zc))
             liner.append(row)
@@ -925,6 +964,9 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
             z = -0.016
             if nx < 0.78 and 0.12 < ny < 0.82:
                 z = -0.008
+            # Two stamped ribs on the outer face, plus the handle pocket.
+            if nx < 0.7 and (0.30 < ny < 0.36 or 0.52 < ny < 0.58):
+                z = -0.022
             if nx < 0.18 and 0.72 < ny < 0.9:
                 z = -0.004
             row.append(V(x, y, z))

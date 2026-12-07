@@ -31,8 +31,8 @@ static func rim(color: Color, metal: float, rough: float) -> StandardMaterial3D:
 		color = color.lerp(Color(0.42, 0.32, 0.24), 0.28)
 		rough = maxf(rough, 0.48)
 		metal *= 0.85
-	# Keep machined metal from mirroring the orange body into a solid copper disc.
-	var mat := _pbr(color, clampf(metal, 0.0, 1.0), clampf(maxf(rough, 0.42 if metal > 0.7 else rough), 0.12, 0.8), coat, 0.28)
+	# A sharp chrome face was mirroring the copper body into an orange disc.
+	var mat := _pbr(color, clampf(minf(metal, 0.62), 0.0, 1.0), clampf(maxf(rough, 0.55), 0.2, 0.85), 0.08, 0.4)
 	mat.resource_name = "Rim"
 	return mat
 
@@ -122,6 +122,9 @@ static func _paint_shader(color: Color, metal: float, rough: float, coat: float,
 	var mat := ShaderMaterial.new()
 	mat.shader = PAINT_SHADER
 	var compat := compatibility_renderer()
+	var peak := maxf(color.r, maxf(color.g, color.b))
+	if peak > 0.8:
+		color = color * (0.8 / peak)
 	mat.set_shader_parameter("paint_color", Color(color.r, color.g, color.b, 1.0))
 	mat.set_shader_parameter("metallic", metal)
 	# Compatibility has no separate clearcoat lobe. The shader fakes the coat
@@ -129,7 +132,7 @@ static func _paint_shader(color: Color, metal: float, rough: float, coat: float,
 	# gloss from going flat on the web build.
 	mat.set_shader_parameter("roughness", clampf(rough * (0.94 if compat else 1.0), 0.22 if compat else 0.16, 0.96))
 	mat.set_shader_parameter("coat", coat * (0.45 if compat else 0.85))
-	mat.set_shader_parameter("coat_rough", clampf(maxf(coat_rough, 0.18), 0.18, 0.96))
+	mat.set_shader_parameter("coat_rough", clampf(maxf(coat_rough, 0.25), 0.25, 0.96))
 	mat.set_shader_parameter("pearl", pearl)
 	mat.set_shader_parameter("ao_strength", 0.9 if compat else 0.82)
 	mat.set_shader_parameter("grime", 1.0 if Game.show_grime else 0.0)

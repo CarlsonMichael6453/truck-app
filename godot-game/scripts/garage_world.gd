@@ -599,7 +599,7 @@ func _build_room() -> void:
 	var probe := ReflectionProbe.new()
 	probe.size = Vector3(14, 7, 14)
 	probe.origin_offset = Vector3(0, 1.8, 0)
-	probe.intensity = 1.55 if compat else 1.35
+	probe.intensity = 0.55 if compat else 0.7
 	probe.interior = true
 	probe.box_projection = true
 	probe.enable_shadows = false

@@ -509,7 +509,8 @@ def side_column(spec: dict, z: float) -> list[Vector]:
     if y1 < y0 + 0.08:
         y1 = y0 + 0.08
     flare = (float(spec["flare"]) if spec["family"] == "modern" else 0.028) * w
-    proud = 0.01 if spec["family"] == "modern" else 0.006
+    # Square-body character line is a real crease, not a hint.
+    proud = 0.01 if spec["family"] == "modern" else 0.018
     # Ahead of the cab the skin is a smooth taper. A lip here pinches the front fender.
     if z > spec["cab_front"]:
         flare = 0.0
@@ -547,6 +548,10 @@ def side_column(spec: dict, z: float) -> list[Vector]:
         inner = max(0.16, half_width(spec, z, 0.0) - 0.009)
         points.append(V(x_top - 0.003, y_top - 0.004, z))
         points.append(V(inner, y_top - 0.008, z))
+    elif z < spec["cab_rear"] + 0.06 and spec.get("bed") == "styleside":
+        # Capped rail, about 9 cm wide, so the bed side is a wall and not a sheet edge.
+        points.append(V(x_top - 0.02, y_top - 0.004, z))
+        points.append(V(max(0.2, x_top - 0.09), y_top - 0.012, z))
     else:
         points.append(V(x_top - 0.002, y_top - 0.001, z))
         points.append(V(x_top - 0.004, y_top - 0.002, z))

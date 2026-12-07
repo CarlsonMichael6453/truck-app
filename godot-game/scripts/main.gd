@@ -1145,6 +1145,10 @@ func _run_capture(dir: String) -> void:
 		await _capture_heroes(dir)
 		get_tree().quit()
 		return
+	if mode == "pass":
+		await _capture_pass(dir)
+		get_tree().quit()
+		return
 	if mode == "ui":
 		await _capture_ui(dir)
 		get_tree().quit()
@@ -1309,6 +1313,30 @@ func _capture_trucks(dir: String, mode: String) -> void:
 			_garage.nudge()
 		)
 	print("captured trucks ", mode, " ", Catalog.TRUCKS.size())
+
+
+func _capture_pass(dir: String) -> void:
+	Game.finish_tutorial()
+	for truck_id in ["ridgehaul-crest", "fieldstone-ledger"]:
+		Game.select_truck(truck_id)
+		await _shot(dir.path_join("garage-%s.png" % truck_id), Vector2i(1280, 720), func():
+			_phase = "lobby"
+			_show_tab("garage")
+			_garage.pose(0.95, 0.32, 7.6, 0.0)
+		)
+		await _shot(dir.path_join("side-%s.png" % truck_id), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.pose(0.95 + PI / 2.0, 0.18, 8.0, 0.0)
+		)
+		await _shot(dir.path_join("rear-%s.png" % truck_id), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.pose(0.95 + PI, 0.32, 7.8, 0.0)
+		)
+		await _shot(dir.path_join("wheel-%s.png" % truck_id), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.focus_wheel(true)
+		)
+	print("captured pass")
 
 
 func _capture_heroes(dir: String) -> void:
