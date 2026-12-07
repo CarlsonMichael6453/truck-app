@@ -456,7 +456,8 @@ def _roof_skin(spec: dict, mats: dict, bounds) -> list:
         for i in range(12):
             u = i / 11
             x = lerp(-hw, hw, u)
-            dome = (0.055 if spec.get("family") == "square" else crown * 0.18) * (1.0 - (abs(u * 2 - 1)) ** 2)
+            # The rear of the cab is a flat wall. A crown there reads as a tent over the bed.
+            dome = 0.0 if v < 0.28 else (0.045 if spec.get("family") == "square" else crown * 0.18) * (1.0 - (abs(u * 2 - 1)) ** 2)
             row.append(V(x, float(spec["roof"]) - 0.008 + dome, z))
         rows.append(row)
     skin = emit_grid("RoofSkin", rows, mats["paint"])
@@ -537,7 +538,7 @@ def _cab_back(spec: dict, mats: dict, bounds) -> list:
 
     z = float(spec["cab_rear"]) + 0.01
     y0 = float(spec["belt"]) - 0.04
-    y1 = float(spec["roof"]) + 0.02
+    y1 = float(spec["roof"]) - 0.02
     half = float(spec["half"]) * 0.94
     nu, nv = 14, 10
     rows = []
@@ -647,11 +648,11 @@ def _arch_flange(spec: dict, mats: dict, bounds) -> list:
                 hw = _half_width(spec, z)
                 rows.append(
                     [
-                        V(side * (hw - 0.015), y + 0.045, z),
-                        V(side * (hw + 0.012), y + 0.02, z),
-                        V(side * (hw + 0.02), y, z),
-                        V(side * (hw + 0.01), y - 0.028, z),
-                        V(side * (hw - 0.01), y - 0.045, z),
+                        V(side * (hw - 0.02), y + 0.03, z),
+                        V(side * (hw - 0.004), y + 0.012, z),
+                        V(side * (hw - 0.002), y, z),
+                        V(side * (hw - 0.008), y - 0.02, z),
+                        V(side * (hw - 0.02), y - 0.032, z),
                     ]
                 )
             made.append(finish(emit_grid(f"ArchLip{tag}{side_tag}", rows, mats["plastic"]), (side, -0.2, 0.0), thickness=0.006, bevel=0.002, bounds=bounds))

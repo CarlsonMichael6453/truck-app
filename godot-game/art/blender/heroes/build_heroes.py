@@ -756,7 +756,7 @@ def _grille(spec, mats, face_z, hw, y_lo, y_hi, bounds) -> list:
     # Surround.
     # Four straight bars, not a closed tube. A closed spline twists the bevel into a ribbon.
     bezel = 0.018 if spec["family"] == "square" else 0.01
-    zf = face_z + (0.006 if spec["family"] == "square" else -0.018)
+    zf = face_z - (0.012 if spec["family"] == "square" else 0.018)
     for bar in (
         [(-gx, gy0, zf), (gx, gy0, zf)],
         [(-gx, gy1, zf), (gx, gy1, zf)],
@@ -826,7 +826,7 @@ def _square_bumper(spec, mats, face_z, hw, bounds) -> list:
     """Chrome front bar and amber signals for the square-body face."""
     made = []
     y0, y1 = 0.34, 0.50
-    z = face_z + 0.012
+    z = face_z - 0.004
     bar = []
     for j in range(3):
         y = lerp(y0, y1, j / 2)
@@ -1017,18 +1017,17 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
             x = side * lerp(inner + 0.008, outer, j / 2)
             rows.append([V(x, y, lerp(z0, z1, i / 10)) for i in range(11)])
         made.append(finish(emit_grid(f"BedRail{tag}", rows, mats["paint"]), (0.0, 1.0, 0.0), thickness=0.008, bounds=bounds))
-        # Corner post: fills the gap between the inner wall and the outer skin, flush with the gate.
+        # End of the bed side, in the same plane as the wall. A rear plate was flaring off the corner.
         top = 1.25 if spec["family"] == "modern" else spec["belt"] - 0.012
-        z_face = spec["tail"] + 0.045
-        z_in = spec["tail"] + 0.11
-        post = []
+        z_face = spec["tail"] + 0.05
+        cap = []
         for j in range(6):
             yy = lerp(floor_y, top, j / 5)
-            post.append([
-                V(side * (inner - 0.01), yy, z_face),
+            cap.append([
+                V(side * (outer - 0.02), yy, z_face),
                 V(side * outer, yy, z_face),
             ])
-        made.append(finish(emit_grid(f"BedCorner{tag}", post, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.06, bevel=0.003, bounds=bounds))
+        made.append(finish(emit_grid(f"BedCorner{tag}", cap, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.02, bevel=0.0, bounds=bounds))
     # Step bumper: a beam whose rear face is the tailgate plane, running forward onto the frame.
     hw = 0.62
     # Top meets the tailgate. A bar left 14 cm below the gate reads as a loose step.
@@ -1064,6 +1063,9 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
 def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
     gate_top = 1.25 if spec["family"] == "modern" else spec["belt"]
     gate_h = gate_top - floor_y - 0.01
+    # Styleside gate spans the bed side, so the rear reads as one closed face.
+    if spec.get("bed") == "styleside":
+        inner = float(spec["half"]) * 0.96
     # Closed gate: local +Y is up, local -Z is the rear face. Hinge is the bottom edge.
     nu, nv = 14, 8
     rows = []

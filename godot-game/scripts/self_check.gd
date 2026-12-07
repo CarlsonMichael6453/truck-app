@@ -406,6 +406,10 @@ static func _hero(hero_id: String) -> bool:
 	var joined := " ".join(names)
 	for needle in ["grille", "headlamp", "fueldoor", "mirrorl", "mirrorr", "chassis", "exhaust", "tiedown", "bedfloor", "tailgate", "latch"]:
 		failed = _expect(needle in joined, "%s has %s" % [hero_id, needle]) or failed
+	var gate := _find_named(truck, "tailgate")
+	if gate:
+		print("TAIL %s rot %s" % [hero_id, gate.rotation])
+		failed = _expect(is_zero_approx(gate.rotation.x) and is_zero_approx(gate.rotation.y) and is_zero_approx(gate.rotation.z), "%s tailgate rotation is 0 at spawn, got %s" % [hero_id, gate.rotation]) or failed
 	var lod0 := _tris(truck, "", true)
 	var lod1 := _tris(truck, "lod1", false)
 	var lod2 := _tris(truck, "lod2", false)
@@ -517,6 +521,16 @@ static func _expect(ok: bool, message: String) -> bool:
 	push_error("FAIL " + message)
 	print("FAIL ", message)
 	return true
+
+
+static func _find_named(node: Node, needle: String) -> Node3D:
+	if needle in node.name.to_lower() and node is Node3D:
+		return node as Node3D
+	for child in node.get_children():
+		var found := _find_named(child, needle)
+		if found:
+			return found
+	return null
 
 
 static func _names(node: Node, into: PackedStringArray) -> void:

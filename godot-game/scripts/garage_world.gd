@@ -68,7 +68,30 @@ func frame_for_shot() -> void:
 	_hold = 999.0
 
 
+func pose_ortho_side() -> void:
+	# True side, no perspective. The painted profile is what the silhouette cannot show.
+	yaw = PI * 0.5
+	pitch = 0.0
+	distance = 16.0
+	_target = Vector3(0.0, 0.85, 0.0)
+	_yaw_s = yaw
+	_pitch_s = pitch
+	_dist_s = distance
+	_target_s = _target
+	_user_framed = true
+	_spin = false
+	_hold = 999.0
+	if _table:
+		_table.rotation.y = 0.0
+	if _camera:
+		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		_camera.size = 7.6
+	_apply_camera()
+
+
 func pose(yaw_value: float, pitch_value: float, dist: float, table_yaw := 0.15) -> void:
+	if _camera:
+		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	yaw = yaw_value
 	pitch = pitch_value
 	distance = dist

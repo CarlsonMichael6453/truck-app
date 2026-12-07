@@ -51,7 +51,11 @@ func setup(body: Node3D, wheels: Array, spins: Array, stats_in: Dictionary) -> v
 		_spins.append(spin as Node3D)
 	_tail = _find(self, "tailgate")
 	if _tail:
-		_tail_rest = _tail.rotation.x
+		# Closed is identity. A leftover hinge angle was reading as a dropped gate.
+		_tail.rotation = Vector3.ZERO
+		_tail_rest = 0.0
+		_tail_target = 0.0
+		_tail_open = false
 	set_physics_process(true)
 
 

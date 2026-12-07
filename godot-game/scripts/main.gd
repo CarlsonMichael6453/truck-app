@@ -1319,13 +1319,16 @@ func _capture_pass(dir: String) -> void:
 	Game.finish_tutorial()
 	for truck_id in ["ridgehaul-crest", "fieldstone-ledger"]:
 		Game.select_truck(truck_id)
+		_garage.open_tailgate(false)
 		await _shot(dir.path_join("garage-%s.png" % truck_id), Vector2i(1280, 720), func():
 			_phase = "lobby"
 			_show_tab("garage")
+			_garage.open_tailgate(false)
 			_garage.frame_for_shot()
 		)
 		await _shot(dir.path_join("side-%s.png" % truck_id), Vector2i(1280, 720), func():
 			_show_tab("garage")
+			_garage.open_tailgate(false)
 			_garage.pose(0.95 + PI / 2.0, 0.18, 8.0, 0.0)
 		)
 		await _shot(dir.path_join("rear-%s.png" % truck_id), Vector2i(1280, 720), func():
@@ -1335,6 +1338,11 @@ func _capture_pass(dir: String) -> void:
 		await _shot(dir.path_join("wheel-%s.png" % truck_id), Vector2i(1280, 720), func():
 			_show_tab("garage")
 			_garage.focus_wheel(true)
+		)
+		await _shot(dir.path_join("ortho-side-%s.png" % truck_id), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.open_tailgate(false)
+			_garage.pose_ortho_side()
 		)
 	print("captured pass")
 
