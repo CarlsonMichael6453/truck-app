@@ -24,6 +24,8 @@ var _env: Environment
 var _table: Node3D
 var _truck: Node3D
 var _blob: MeshInstance3D
+var _sign_brand: Label3D
+var _sign_line: Label3D
 var _signature := ""
 var _fitted_truck := ""
 var _spin := true
@@ -342,7 +344,16 @@ func _rebuild() -> void:
 	_truck = TruckBuilder.build(Game.truck_id, Game.loadout())
 	_truck.name = "Truck"
 	_table.add_child(_truck)
+	_refresh_bay_sign()
 	_fit_to_truck()
+
+
+func _refresh_bay_sign() -> void:
+	if _sign_brand == null or _sign_line == null:
+		return
+	var spec := Game.truck()
+	_sign_brand.text = str(spec.get("brand", "")).to_upper()
+	_sign_line.text = "%s  ·  SHOWROOM" % str(spec.get("model", "")).to_upper()
 
 
 func current_stats() -> Dictionary:
@@ -644,27 +655,63 @@ func _build_room() -> void:
 	sub.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(sub)
 	var poster := MeshInstance3D.new()
+	poster.name = "BaySign"
 	var poster_mesh := QuadMesh.new()
 	poster_mesh.size = Vector2(2.2, 0.62)
 	poster.mesh = poster_mesh
 	poster.position = Vector3(-4.6, 1.85, -6.18)
 	var poster_mat := StandardMaterial3D.new()
-	poster_mat.albedo_texture = load("res://environment/sign.png")
+	poster_mat.albedo_color = Color.html("#14161c")
 	poster_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	poster_mat.roughness = 0.6
 	poster_mat.emission_enabled = true
-	poster_mat.emission_texture = poster_mat.albedo_texture
-	poster_mat.emission = Color(1, 1, 1)
-	poster_mat.emission_energy_multiplier = 0.25
+	poster_mat.emission = Color.html("#14161c")
+	poster_mat.emission_energy_multiplier = 0.15
 	poster.material_override = poster_mat
 	poster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(poster)
+	var frame := MeshInstance3D.new()
+	var frame_mesh := QuadMesh.new()
+	frame_mesh.size = Vector2(2.28, 0.7)
+	frame.mesh = frame_mesh
+	frame.position = Vector3(0, 0, -0.01)
+	var frame_mat := StandardMaterial3D.new()
+	frame_mat.albedo_color = Color.html("#c9844a")
+	frame_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	frame_mat.roughness = 0.55
+	frame.material_override = frame_mat
+	frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	poster.add_child(frame)
+	_sign_brand = Label3D.new()
+	_sign_brand.name = "BayBrand"
+	_sign_brand.font = load("res://fonts/Oswald.ttf")
+	_sign_brand.font_size = 72
+	_sign_brand.pixel_size = 0.0034
+	_sign_brand.modulate = Color.html("#f3efe6")
+	_sign_brand.outline_size = 0
+	_sign_brand.position = Vector3(0, 0.08, 0.02)
+	_sign_brand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sign_brand.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	poster.add_child(_sign_brand)
+	_sign_line = Label3D.new()
+	_sign_line.name = "BayLine"
+	_sign_line.font = load("res://fonts/Figtree-SemiBold.ttf")
+	_sign_line.font_size = 32
+	_sign_line.pixel_size = 0.0032
+	_sign_line.modulate = Color.html("#e07a32")
+	_sign_line.outline_size = 0
+	_sign_line.position = Vector3(0, -0.14, 0.02)
+	_sign_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sign_line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	poster.add_child(_sign_line)
+	_refresh_bay_sign()
 
 	var cabinet := MeshInstance3D.new()
 	var cab := BoxMesh.new()
 	cab.size = Vector3(0.72, 1.05, 0.42)
 	cabinet.mesh = cab
-	cabinet.position = Vector3(-4.4, 0.52, -2.0)
+	# Far corner, off every capture sightline. The old spot sat in front of the rear cameras.
+	cabinet.position = Vector3(-14.2, 0.52, 13.2)
 	var cab_mat := StandardMaterial3D.new()
 	cab_mat.albedo_color = Color.html("#2a241e")
 	cab_mat.roughness = 0.62
