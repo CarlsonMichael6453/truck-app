@@ -66,7 +66,7 @@ CREST = {
     "cab_front": 1.28,
     "cab_rear": -1.10,
     "nose_scale": 0.98,
-    "flare": 0.08,
+    "flare": 0.028,
     "crown": 0.055,
     "bulge": 0.028,
     "rake": 0.52,
@@ -114,17 +114,66 @@ def _style(spec: dict) -> dict:
 
 
 def build_sides(spec: dict, mats: dict, bounds) -> list:
-    z0 = spec["tail"] + 0.04
+    # Square-body rocker stops at the cab so the pontoon can sit behind a gap.
+    z0 = spec["cab_rear"] + 0.05 if spec["family"] == "square" else spec["tail"] + 0.04
     z1 = spec["nose"] - 0.015
     zs = insert_seams(sample_zs(spec, z0, z1, 0.105 if spec["family"] == "modern" else 0.098), spec["door_seams"])
     rows = [side_column(spec, z) for z in zs]
     door_channel(rows, zs, spec)
-    # Crease the lip outer row (index 3) and the character row (index 6).
     made = []
     for side, name in ((1.0, "FenderR"), (-1.0, "FenderL")):
         grid = rows if side > 0 else mirror_x(rows)
         obj = emit_grid(name, _transpose(grid), mats["paint"], crease_rows=())
-        made.append(finish(obj, (side, 0.2, 0.0), smooth=1, bounds=bounds))
+        made.append(finish(obj, (side, 0.2, 0.0), thickness=0.008, bounds=bounds))
+    if spec["family"] == "square":
+        made.extend(build_pontoon(spec, mats, bounds))
+    return [o for o in made if o]
+
+
+def build_pontoon(spec: dict, mats: dict, bounds) -> list:
+    """Rounded stepside fender with a wheel opening, thickness, and a gap ahead of the cab."""
+    made = []
+    axle = float(spec["axle_r"])
+    z0 = axle + 0.62
+    z1 = axle - 0.55
+    inner = float(spec["inner_half"]) + 0.008
+    bulge_max = max(0.18, spec["track_h"] + 0.16 - inner)
+    y_top = spec["belt"] - 0.02
+    nu, nv = 16, 8
+    for side, tag in ((1.0, "R"), (-1.0, "L")):
+        rows = []
+        for j in range(nv):
+            v = j / (nv - 1)
+            row = []
+            for i in range(nu):
+                u = i / (nu - 1)
+                z = lerp(z0, z1, u)
+                span = math.sin(u * math.pi) ** 0.75
+                dz = abs(z - axle)
+                opening = math.cos(math.pi * min(1.0, dz / 0.48)) * 0.22 if dz < 0.48 else 0.0
+                y_lip = spec["clearance"] + 0.20 + max(0.0, opening)
+                y = lerp(y_top, y_lip, v)
+                # Top edge sits on the bed wall. The crown and the opening lip roll outward.
+                reach = math.sin(min(1.0, v * 1.15) * math.pi * 0.5)
+                bulge = bulge_max * max(0.05, span) * reach
+                # Rolled lip: the last row turns back toward the tire.
+                if v > 0.86:
+                    bulge *= lerp(1.0, 0.72, (v - 0.86) / 0.14)
+                    y -= 0.012 * (v - 0.86) / 0.14
+                row.append(V(side * (inner + bulge), y, z))
+            rows.append(row)
+        obj = emit_grid(f"Pontoon{tag}", rows, mats["paint"])
+        made.append(finish(obj, (side, 0.4, 0.0), thickness=0.014, bounds=bounds))
+        for index, u in enumerate((0.28, 0.72)):
+            bz = lerp(z0, z1, u)
+            bolt = tube(
+                f"PontoonBolt{tag}{index}",
+                [(side * (inner - 0.006), y_top - 0.06, bz), (side * (inner + 0.016), y_top - 0.06, bz)],
+                0.012,
+                mats["chrome"],
+                6,
+            )
+            made.append(finish(bolt, (side, 0.0, 0.0), bounds=bounds))
     return [o for o in made if o]
 
 
@@ -202,6 +251,13 @@ def build_roof(spec: dict, mats: dict, bounds):
     return finish(obj, (0.0, 1.0, 0.0), smooth=1, bounds=bounds)
 
 
+def _rear_window_box(spec: dict) -> tuple[float, float, float, float]:
+    """Inset rear glass. Modern crew cab is a small slider. Square-body is a modest rounded pane."""
+    if spec["family"] == "modern":
+        return -0.26, 0.26, spec["belt"] + 0.34, spec["belt"] + 0.50
+    return -0.42, 0.42, spec["belt"] + 0.14, spec["belt"] + 0.40
+
+
 def build_greenhouse(spec: dict, mats: dict, bounds) -> list:
     """Cab sides from the belt to the roof, with a thick A-pillar and an open window."""
     made = []
@@ -243,18 +299,36 @@ def build_greenhouse(spec: dict, mats: dict, bounds) -> list:
             return z_win0 + 0.04 < z < z_win1 - 0.04 and y_win0 < y < y_win1
 
         obj = emit_grid(f"Cab{tag}", rows, mats["paint"], skip=_window, crease_rows=(0, nv - 2))
-        made.append(finish(obj, (side, 0.3, 0.2), smooth=1, bounds=bounds))
+        made.append(finish(obj, (side, 0.3, 0.2), thickness=0.006, bounds=bounds))
+    # Full-width cab back, flush with the bed. The window is a hole in the panel.
     wall = []
-    z = spec["cab_rear"] + 0.015
-    for j in range(8):
-        y = lerp(spec["bed_floor"], spec["roof"] - 0.05, j / 7)
+    z = spec["cab_rear"] + 0.01
+    nu, nv = 16, 12
+    y_lo = spec["bed_floor"] + 0.02
+    y_hi = spec["roof"] - 0.02
+    wx0, wx1, wy0, wy1 = _rear_window_box(spec)
+    for j in range(nv):
+        y = lerp(y_lo, y_hi, j / (nv - 1))
         row = []
-        hw = spec["half"] * 0.84
-        for i in range(10):
-            x = lerp(-hw, hw, i / 9)
+        above = 0.0
+        if y > spec["belt"]:
+            above = (y - spec["belt"]) / max(0.2, spec["roof"] - spec["belt"])
+        hw = half_width(spec, z, 0.0) * lerp(0.995, 0.90, above)
+        for i in range(nu):
+            x = lerp(-hw, hw, i / (nu - 1))
             row.append(V(x, y, z))
         wall.append(row)
-    made.append(finish(emit_grid("CabBack", wall, mats["paint"]), (0.0, 0.0, -1.0), smooth=1, bounds=bounds))
+
+    def _rear_hole(i, j, nu=nu, nv=nv):
+        y = lerp(y_lo, y_hi, (j + 0.5) / (nv - 1))
+        above = 0.0
+        if y > spec["belt"]:
+            above = (y - spec["belt"]) / max(0.2, spec["roof"] - spec["belt"])
+        hw = half_width(spec, z, 0.0) * lerp(0.995, 0.90, above)
+        x = lerp(-hw, hw, (i + 0.5) / (nu - 1))
+        return wx0 < x < wx1 and wy0 < y < wy1
+
+    made.append(finish(emit_grid("CabBack", wall, mats["paint"], skip=_rear_hole), (0.0, 0.0, -1.0), thickness=0.008, bounds=bounds))
     return [o for o in made if o]
 
 
@@ -301,7 +375,7 @@ def build_doors(spec: dict, mats: dict, bounds) -> list:
             return y_win0 < y < y_win1 and 0.12 < u < 0.88
 
         obj = emit_grid(f"Door{tag}", rows, mats["paint"], skip=_window, crease_rows=(7,))
-        made.append(finish(obj, (side, 0.1, 0.0), smooth=1, bounds=bounds))
+        made.append(finish(obj, (side, 0.1, 0.0), thickness=0.005, smooth=1, bounds=bounds))
         # Pull handle in the pocket.
         hz = lerp(z0, z1, 0.72)
         hy = lerp(y0, y1, 0.34)
@@ -418,18 +492,29 @@ def build_glass(spec: dict, mats: dict, bounds) -> list:
         gasket.append([V(p.x * 1.04, p.y, p.z - 0.008) for p in row])
     # Only the perimeter reads; a full sheet behind the glass would z-fight. Build a frame from four strips.
     made.append(_frame("Gasket", rows, mats["rubber"], 0.012, bounds))
-    # Rear glass.
+    # Rear glass sits inside the cab-back hole, a few millimetres into the cab.
+    wx0, wx1, wy0, wy1 = _rear_window_box(spec)
     back = []
-    for j in range(8):
-        v = j / 7
-        y = lerp(spec["belt"] + 0.08, spec["roof"] - 0.12, v)
-        hw = spec["half"] * 0.62
+    for j in range(6):
+        v = j / 5
+        y = lerp(wy0 + 0.012, wy1 - 0.012, v)
         row = []
-        for i in range(12):
-            x = lerp(-hw, hw, i / 11)
-            row.append(V(x, y, spec["cab_rear"] + 0.012))
+        for i in range(8):
+            u = i / 7
+            x = lerp(wx0 + 0.012, wx1 - 0.012, u)
+            corner = min(u, 1.0 - u, v, 1.0 - v)
+            pull = 0.0 if corner > 0.16 else (0.16 - corner) * (0.55 if spec["family"] == "square" else 0.22)
+            row.append(V(x * (1.0 - pull), y, spec["cab_rear"] + 0.022))
         back.append(row)
-    made.append(finish(emit_grid("GlassRear", back, mats["glass"]), (0.0, 0.1, -1.0), thickness=0.0, bevel=0.0, bounds=bounds))
+    made.append(finish(emit_grid("GlassRear", back, mats["glass"]), (0.0, 0.1, -1.0), bounds=bounds))
+    made.append(_window_seal("RearSeal", wx0, wx1, wy0, wy1, spec["cab_rear"] + 0.006, mats["rubber"], bounds))
+    if spec["family"] == "modern":
+        # Center bar so the pane reads as a slider, not one sheet of glass.
+        bar = [
+            [V(-0.012, wy0 + 0.01, spec["cab_rear"] + 0.018), V(0.012, wy0 + 0.01, spec["cab_rear"] + 0.018)],
+            [V(-0.012, wy1 - 0.01, spec["cab_rear"] + 0.018), V(0.012, wy1 - 0.01, spec["cab_rear"] + 0.018)],
+        ]
+        made.append(finish(emit_grid("RearSlider", bar, mats["plastic"]), (0.0, 0.0, -1.0), thickness=0.008, bounds=bounds))
     z0, z1 = spec["door_z"]
     for side, tag in ((1.0, "R"), (-1.0, "L")):
         glass = []
@@ -445,6 +530,33 @@ def build_glass(spec: dict, mats: dict, bounds) -> list:
             glass.append(row)
         made.append(finish(emit_grid(f"GlassDoor{tag}", glass, mats["glass"]), (side, 0.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
     return [o for o in made if o]
+
+
+def _window_seal(name, x0, x1, y0, y1, z, mat, bounds):
+    """Thick rubber surround. Four bands so the pane reads as glass in a gasket."""
+    t = 0.022
+    bands = [
+        [[V(x0 - t, y0 - t, z), V(x1 + t, y0 - t, z)], [V(x0 - t, y0 + 0.008, z), V(x1 + t, y0 + 0.008, z)]],
+        [[V(x0 - t, y1 - 0.008, z), V(x1 + t, y1 - 0.008, z)], [V(x0 - t, y1 + t, z), V(x1 + t, y1 + t, z)]],
+        [[V(x0 - t, y0, z), V(x0 + 0.012, y0, z)], [V(x0 - t, y1, z), V(x0 + 0.012, y1, z)]],
+        [[V(x1 - 0.012, y0, z), V(x1 + t, y0, z)], [V(x1 - 0.012, y1, z), V(x1 + t, y1, z)]],
+    ]
+    objs = []
+    for band in bands:
+        piece = emit_grid(name, band, mat)
+        if piece is not None:
+            objs.append(piece)
+    if not objs:
+        return None
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objs:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    with bpy.context.temp_override(active_object=objs[0], selected_objects=objs, selected_editable_objects=objs, object=objs[0]):
+        bpy.ops.object.join()
+    obj = bpy.context.view_layer.objects.active
+    obj.name = name
+    return finish(obj, (0.0, 0.0, -1.0), thickness=0.01, bounds=bounds)
 
 
 def _frame(name, rows, mat, inset, bounds):
@@ -729,7 +841,7 @@ def build_bed(spec: dict, mats: dict, bounds) -> list:
                 xx = side * (half_width(spec, zc, 0.4) - inset)
                 row.append(V(xx, y, zc))
             liner.append(row)
-        made.append(finish(emit_grid(f"Liner{tag}", liner, mats["plastic"]), (-side, 0.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
+        made.append(finish(emit_grid(f"Liner{tag}", liner, mats["plastic"]), (-side, 0.0, 0.0), thickness=0.006, bevel=0.0, bounds=bounds))
     # Tie-downs on the inner rail.
     for index, (side, z) in enumerate(((-1, z_front - 0.12), (1, z_front - 0.12), (-1, z_rear + 0.12), (1, z_rear + 0.12))):
         hook = loop_ring(
@@ -746,6 +858,54 @@ def build_bed(spec: dict, mats: dict, bounds) -> list:
         made.append(finish(hook, (0.0, -1.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
     made.append(build_tailgate(spec, mats, bounds, z_rear, floor_y, inner))
     made.extend(build_tails(spec, mats, bounds))
+    made.extend(build_bed_closeout(spec, mats, bounds, floor_y, inner))
+    return [o for o in made if o]
+
+
+def build_bed_closeout(spec, mats, bounds, floor_y, inner):
+    """Fleetside rail cap, closed rear corners, and a step bumper. Stepsides use the pontoon."""
+    made = []
+    if spec["bed"] != "styleside":
+        return made
+    z0 = spec["cab_rear"] + 0.01
+    z1 = spec["tail"] + 0.02
+    outer = spec["half"] * 0.985
+    y = spec["belt"] - 0.004
+    for side, tag in ((1.0, "R"), (-1.0, "L")):
+        rows = []
+        for j in range(3):
+            x = side * lerp(inner + 0.008, outer, j / 2)
+            rows.append([V(x, y, lerp(z0, z1, i / 10)) for i in range(11)])
+        made.append(finish(emit_grid(f"BedRail{tag}", rows, mats["paint"]), (0.0, 1.0, 0.0), thickness=0.008, bounds=bounds))
+        face = []
+        for j in range(6):
+            yy = lerp(floor_y, spec["belt"] - 0.012, j / 5)
+            face.append([
+                V(side * (inner + 0.01), yy, spec["tail"] + 0.01),
+                V(side * outer, yy, spec["tail"] + 0.01),
+            ])
+        made.append(finish(emit_grid(f"BedCorner{tag}", face, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.012, bounds=bounds))
+    hw = spec["half"] * 0.94
+    y_top = floor_y - 0.015
+    y_bot = spec["clearance"] + 0.04
+    z_back = spec["tail"] - 0.12
+    z_front = spec["tail"] + 0.01
+    face = [
+        [V(-hw, y_bot, z_back), V(hw, y_bot, z_back)],
+        [V(-hw, y_top, z_back), V(hw, y_top, z_back)],
+    ]
+    top = [
+        [V(-hw, y_top, z_front), V(hw, y_top, z_front)],
+        [V(-hw * 0.98, y_top - 0.004, z_back), V(hw * 0.98, y_top - 0.004, z_back)],
+    ]
+    made.append(finish(emit_grid("StepBumper", face, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.018, bounds=bounds))
+    made.append(finish(emit_grid("StepPad", top, mats["plastic"]), (0.0, 1.0, 0.0), thickness=0.01, bounds=bounds))
+    for side, tag in ((1.0, "R"), (-1.0, "L")):
+        cap = [
+            [V(side * hw, y_bot, z_front), V(side * hw, y_bot, z_back)],
+            [V(side * hw, y_top, z_front), V(side * hw, y_top, z_back)],
+        ]
+        made.append(finish(emit_grid(f"StepEnd{tag}", cap, mats["paint"]), (side, 0.0, 0.0), thickness=0.016, bounds=bounds))
     return [o for o in made if o]
 
 
@@ -759,7 +919,15 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
         row = []
         for i in range(nu):
             x = lerp(-(inner - 0.02), inner - 0.02, i / (nu - 1))
-            row.append(V(x, y, -0.016))
+            # Recessed panel in the outer face, with a deeper handle pocket up high.
+            nx = abs(x) / max(inner, 1e-4)
+            ny = y / max(gate_h, 1e-4)
+            z = -0.016
+            if nx < 0.78 and 0.12 < ny < 0.82:
+                z = -0.008
+            if nx < 0.18 and 0.72 < ny < 0.9:
+                z = -0.004
+            row.append(V(x, y, z))
         rows.append(row)
     obj = emit_grid("Tailgate", rows, mats["paint"])
     # A few millimetres of thickness, growing into the bed, so the side view shows a closed gate.
@@ -770,7 +938,7 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
     obj.location = hinge
     # The solidify shell's cavity was dark enough to read as a second panel. Both
     # faces stay body paint.
-    _lift_cavity(obj, 0.9)
+    _lift_cavity(obj, 1.0)
     latch = tube(
         "Latch",
         [(0.0, gate_h * 0.82, -0.02), (0.0, gate_h * 0.82, -0.038)],
@@ -826,27 +994,28 @@ def build_tails(spec, mats, bounds) -> list:
     x = spec["half"] * (0.78 if spec["bed"] == "styleside" else 0.70)
     for side, tag in ((-1.0, "L"), (1.0, "R")):
         if spec["family"] == "modern":
+            # Tall lamp on the rear corner post, facing back.
+            x = (spec["inner_half"] + spec["half"]) * 0.5
+            y = spec["belt"] - 0.26
+            z = spec["tail"] - 0.02
             rings = [
-                _rounded_rect(V(side * x, y, z), 0.11, 0.045, 0.012, 6),
-                _rounded_rect(V(side * x, y, z + 0.02), 0.08, 0.03, 0.01, 6),
+                _rounded_rect(V(side * x, y, z - 0.006), 0.06, 0.17, 0.016, 5),
+                _rounded_rect(V(side * x, y, z + 0.018), 0.042, 0.13, 0.012, 5),
             ]
-            # rounded rect is in XY; the lamp should face -Z. Offset the second ring rearward.
-            rings[1] = [V(p.x, p.y, z + 0.025) for p in rings[0]]
-            rings[0] = [V(p.x, p.y, z - 0.005) for p in rings[0]]
             housing = _loft_rings(f"Taillamp{tag}", rings, mats["chrome"])
             made.append(finish(housing, (0.0, 0.0, -1.0), thickness=0.0, bevel=0.001, bounds=bounds))
-            lens = _loft_rings(
+            lens = emit_grid(
                 f"TaillampLens{tag}",
                 [
-                    [V(p.x * 0.8 + side * x * 0.2, p.y * 0.15 + y * 0.85, z - 0.012) for p in rings[0]],
-                    [V(p.x * 0.72 + side * x * 0.28, p.y * 0.12 + y * 0.88, z - 0.02) for p in rings[0]],
+                    [V(side * x - 0.04, y - 0.13, z - 0.012), V(side * x + 0.04, y - 0.13, z - 0.012)],
+                    [V(side * x - 0.04, y + 0.13, z - 0.012), V(side * x + 0.04, y + 0.13, z - 0.012)],
                 ],
                 mats["tail"],
             )
-            made.append(finish(lens, (0.0, 0.0, -1.0), thickness=0.0, bevel=0.0, bounds=bounds))
+            made.append(finish(lens, (0.0, 0.0, -1.0), bounds=bounds))
         else:
             # A rear-facing lamp on the bed corner, not a disc stuck in the arch.
-            origin = V(side * float(spec["inner_half"]) * 0.72, spec["belt"] - 0.14, spec["tail"] + 0.01)
+            origin = V(side * float(spec["inner_half"]) * 0.88, spec["belt"] - 0.16, spec["tail"] - 0.02)
             rings = [
                 _rounded_rect(origin, 0.07, 0.04, 0.012, 5),
                 _rounded_rect(origin + V(0, 0, 0.02), 0.05, 0.028, 0.01, 5),
@@ -1238,6 +1407,7 @@ def render_hero(raw: dict, preview: Path) -> None:
         "side": (Vector((length * 0.95, spec["roof"] * 0.55, (spec["nose"] + spec["tail"]) * 0.5)), target, 52),
         "rear34": (Vector((length * 0.42, spec["roof"] * 0.72, spec["tail"] - 1.15)), Vector((0.0, spec["bed_floor"] + 0.35, spec["tail"] + 0.55)), 38),
         "grille": (Vector((0.55, spec["clearance"] + 0.7, spec["nose"] + 0.85)), Vector((0.15, spec["clearance"] + 0.58, spec["nose"] - 0.1)), 28),
+        "below": (Vector((0.4, -0.15, (spec["nose"] + spec["tail"]) * 0.5)), Vector((0.0, 0.4, (spec["nose"] + spec["tail"]) * 0.45)), 42),
     }
     for obj in bpy.data.objects:
         if "lod" in obj.name.lower():

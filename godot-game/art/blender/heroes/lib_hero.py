@@ -156,6 +156,7 @@ def solidify(obj: bpy.types.Object, thickness: float) -> None:
     mod.offset = -1.0
     mod.use_even_offset = True
     mod.use_quality_normals = True
+    mod.use_rim = True
     _apply(obj, mod.name)
 
 

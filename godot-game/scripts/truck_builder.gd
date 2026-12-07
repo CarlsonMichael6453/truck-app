@@ -451,7 +451,10 @@ static func _role(label: String) -> String:
 		return "interior"
 	if "rubber" in label:
 		return "rubber"
-	if "tail" in label:
+	# "tail" also matches the tailgate. Only the lamp housing and lens are lamps.
+	if "taillamp" in label or "taillight" in label:
+		if "chrome" in label:
+			return "chrome"
 		return "tail"
 	if "light" in label:
 		return "light"

@@ -1328,6 +1328,10 @@ func _capture_heroes(dir: String) -> void:
 			_show_tab("garage")
 			_garage.pose(0.95 + PI, 0.32, 7.8, 0.0)
 		)
+		await _shot(dir.path_join("top-%s.png" % truck_id), Vector2i(1280, 720), func():
+			_show_tab("garage")
+			_garage.pose(0.35, 1.25, 11.0, 0.0)
+		)
 	for hero_id in ["ridgehaul-crest", "fieldstone-ledger"]:
 		Game.select_truck(hero_id)
 		await _shot(dir.path_join("grille-%s.png" % hero_id), Vector2i(1280, 720), func():
