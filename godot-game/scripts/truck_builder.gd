@@ -282,15 +282,16 @@ static func _spawn(path: String) -> Node3D:
 
 static func _brake(pivot: Node3D, spin: Node3D, radius: float, slots: Dictionary) -> void:
 	var disc := CylinderMesh.new()
-	disc.top_radius = radius * 0.68
-	disc.bottom_radius = radius * 0.68
-	disc.height = 0.018
-	disc.radial_segments = 24
+	disc.top_radius = radius * 0.46
+	disc.bottom_radius = radius * 0.46
+	disc.height = 0.016
+	disc.radial_segments = 20
 	var rotor := MeshInstance3D.new()
 	rotor.name = "Rotor"
 	rotor.mesh = disc
 	rotor.rotation.z = PI * 0.5
-	rotor.position.x = 0.02 if pivot.position.x > 0.0 else -0.02
+	# Just behind the spokes, so the disc reads through the openings.
+	rotor.position.x = 0.038 if pivot.position.x > 0.0 else -0.038
 	rotor.material_override = slots["rotor"]
 	rotor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	spin.add_child(rotor)

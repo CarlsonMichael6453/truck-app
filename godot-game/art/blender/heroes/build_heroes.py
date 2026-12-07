@@ -1031,9 +1031,10 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
         made.append(finish(emit_grid(f"BedCorner{tag}", post, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.06, bevel=0.003, bounds=bounds))
     # Step bumper: a beam whose rear face is the tailgate plane, running forward onto the frame.
     hw = 0.62
-    y0 = float(spec["clearance"]) + 0.05
-    y1 = float(spec["clearance"]) + 0.22
-    z_face = spec["tail"] + 0.04
+    # Top meets the tailgate. A bar left 14 cm below the gate reads as a loose step.
+    y1 = floor_y - 0.008
+    y0 = y1 - 0.14
+    z_face = spec["tail"] + 0.05
     z_in = spec["tail"] + 0.18
     rear = []
     front = []
@@ -1172,7 +1173,7 @@ def build_tails(spec, mats, bounds) -> list:
             made.append(finish(lens, (0.0, 0.0, -1.0), bounds=bounds))
         else:
             # A rear-facing lamp on the bed corner, not a disc stuck in the arch.
-            origin = V(side * float(spec["inner_half"]) * 0.88, spec["belt"] - 0.16, spec["tail"] - 0.02)
+            origin = V(side * float(spec["inner_half"]) * 0.88, spec["belt"] - 0.16, spec["tail"] + 0.055)
             rings = [
                 _rounded_rect(origin, 0.07, 0.04, 0.012, 5),
                 _rounded_rect(origin + V(0, 0, 0.02), 0.05, 0.028, 0.01, 5),

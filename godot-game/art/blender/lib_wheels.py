@@ -48,13 +48,13 @@ def _profile(width: float, radius: float, kind: str = "street") -> list[tuple[fl
         (-0.02, bead + 0.012),
         (-half * 0.45, radius * 0.60),
         (-half * 1.42, radius * 0.76),
-        (-half * 1.18, radius * 0.90),
-        (-half * 0.55, radius * 0.98),
+        (-half * 1.02, radius * 0.94),
+        (-half * 0.48, radius * 0.99),
         (-half * 0.22, radius * 0.992),
         (0.0, radius),
         (half * 0.22, radius * 0.992),
-        (half * 0.55, radius * 0.98),
-        (half * 1.18, radius * 0.90),
+        (half * 0.48, radius * 0.99),
+        (half * 1.02, radius * 0.94),
         (half * 1.42, radius * 0.76),
         (half * 0.45, radius * 0.60),
         (0.02, bead + 0.012),
@@ -70,9 +70,9 @@ def _tread(kind: str, seg: int, segments: int, x: float, width: float) -> float:
         if kind == "slick":
             return 0.0
         # Blocks around the tire, not only rings. A face-on close-up sees the notches.
-        block = (seg // 5) % 2 == 0
-        # Cut the shoulder too, so a face-on close-up shows the notches on the outer edge.
-        return 0.0 if block else -0.028
+        block = (seg // 4) % 2 == 0
+        # Deep enough that the close-up shows blocks, including on the shoulder.
+        return 0.0 if block else -0.04
     blocks = 16 if kind == "at" else 12 if kind == "mud" else 10
     seg_per = max(1, segments // blocks)
     local = seg % seg_per
@@ -272,10 +272,10 @@ def build_rim(kind: str, chrome, plastic) -> list:
         face.data.name = "Accent"
     made.append(face)
     cap_mat = make_mat("Cap", (0.62, 0.64, 0.68), 0.2, 0.42)
-    cap = _disc("Cap", cap_mat, 0.066, 0.092, 28)
+    cap = _disc("Cap", cap_mat, 0.064, 0.042, 16)
     made.append(cap)
     lugs = 6 if kind in ("steel", "bead", "six", "dial", "ring") else 5
-    made.extend(_lug_ring(chrome, 0.045, lugs, 0.072, "Lug"))
+    made.extend(_lug_ring(chrome, 0.06, lugs, 0.064, "Lug"))
     if kind in ("bead", "ring"):
         ring = _annulus("Accent", plastic, 0.055, 0.08, 0.198, 0.234, 36)
         made.append(ring)

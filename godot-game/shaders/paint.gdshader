@@ -97,17 +97,17 @@ void fragment() {
 	base = mix(base, base * vec3(0.42, 0.36, 0.28) + vec3(0.04, 0.03, 0.02), dirt);
 	rough_out = mix(rough_out, min(rough_out + 0.28, 0.92), dirt);
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float fresnel = pow(1.0 - ndv, 4.0);
+	float fresnel = pow(1.0 - ndv, 2.2);
 	base += vec3(0.08, 0.1, 0.12) * pearl * fresnel;
 	ALBEDO = base;
 	METALLIC = metal_out * (1.0 - scratch * 0.45);
 	float coat_mix = fresnel * coat_out;
-	float coat_floor = max(coat_rough, 0.18);
-	ROUGHNESS = mix(mix(rough_out, coat_floor, coat_mix * 0.62), min(rough_out + 0.55, 0.96), scratch);
-	// The coat lobe. Broad enough that a highlight is a band, not a blown white point.
-	SPECULAR = mix(0.5, 0.82, coat_out) * (1.0 - metal_out * 0.2);
+	float coat_floor = max(coat_rough, 0.16);
+	// A wide, soft streak. Facing panels stay at the paint roughness; the edge dips.
+	ROUGHNESS = mix(mix(rough_out, min(rough_out, 0.14), coat_mix * 0.75), min(rough_out + 0.55, 0.96), scratch);
+	SPECULAR = mix(0.42, 0.68, coat_out) * (1.0 - metal_out * 0.15);
 	if (luma > 0.55) {
-		SPECULAR *= 0.55;
+		SPECULAR *= 0.72;
 	}
 	EMISSION = vec3(0.008, 0.009, 0.01) * fresnel * coat_out * (1.0 - scratch);
 	if (shift_on > 0.5) {
