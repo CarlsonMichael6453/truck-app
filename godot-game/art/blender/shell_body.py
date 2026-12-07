@@ -62,7 +62,12 @@ def _crown_y(spec: dict, z: float) -> float:
         return lerp(cowl_y, roof, max(0.0, min(1.0, t)))
     if z > cowl:
         t = smoothstep(cowl, nose - 0.10, min(z, nose - 0.10))
-        return lerp(cowl_y, header_y, t)
+        crown = lerp(cowl_y, header_y, t)
+        if spec.get("family") == "modern":
+            span = max(float(spec["nose"]) - cowl, 0.2)
+            u = max(0.0, min(1.0, (z - cowl) / span))
+            crown += 0.06 * math.sin(u * math.pi)
+        return crown
     return roof
 
 
@@ -197,6 +202,24 @@ def shell_point(spec: dict, z: float, v: float) -> Vector:
             (1.00, 0.0, top),
         ]
     x, y = _sample(controls, v)
+    # Stamped crown on the square-body cab. The edge stays at the drip; the middle rises.
+    if spec.get("family") == "square" and not on_hood and not on_bed:
+        rear = float(spec["cab_rear"])
+        cowl = float(spec["cab_front"])
+        rise = float(spec["roof"]) - (_hood_header(spec) + 0.02)
+        glass_top = cowl - rise * math.tan(math.radians(55.0))
+        if rear + 0.04 < z < glass_top - 0.02 and y > float(spec["roof"]) - 0.08:
+            u = (z - rear) / max(glass_top - rear, 0.2)
+            dome = 0.05 * math.sin(max(0.0, min(1.0, u)) * math.pi)
+            dome *= max(0.0, 1.0 - (abs(x) / max(hw, 0.01)) ** 2)
+            y += dome
+    # A few millimetres of door crown so the skin is a panel, not a flat sheet.
+    for a, b in spec.get("door_spans") or []:
+        if a + 0.08 < z < b - 0.08 and float(spec["belt"]) - 0.35 < y < float(spec["belt"]) + 0.02:
+            if abs(x) > float(spec["half"]) * 0.7:
+                u = (z - a) / max(b - a, 1e-4)
+                x += math.copysign(0.007 * math.sin(u * math.pi), x if x else 1.0)
+                break
     return V(x, y, z)
 
 
@@ -261,13 +284,7 @@ def _skip(spec: dict, z0: float, z1: float, y0: float, y1: float, x0: float, x1:
     if min(z0, z1) < spec["cab_rear"] - 0.02 and max(z0, z1) > spec["cab_rear"] - 0.04:
         if y_lo > spec["belt"] - 0.02:
             return True
-    spans = spec.get("door_spans") or [spec["door_z"]]
-    glass_lo = spec["belt"] + 0.12
-    glass_hi = spec["roof"] - 0.16
-    side = min(abs(x0), abs(x1)) > spec["half"] * 0.70
-    if side and y_lo > glass_lo and y_hi < glass_hi:
-        if any(a + 0.05 <= min(z0, z1) + 1e-3 and max(z0, z1) <= b - 0.05 + 1e-3 for a, b in spans):
-            return True
+    # Door glass is a quad proud of a closed skin. Cutting the skin left a chevron hole.
     return False
 
 
@@ -415,6 +432,7 @@ def _report_shell(obj: bpy.types.Object, spec: dict) -> None:
 
 def _roof_skin(spec: dict, mats: dict, bounds) -> list:
     """A closed roof panel. The cage roof stays; this skin seals the crown if a window quad ate the edge."""
+    from lib_geom import tube
     from lib_hero import emit_grid, finish
 
     z0 = float(spec["cab_rear"]) + 0.02
@@ -430,11 +448,33 @@ def _roof_skin(spec: dict, mats: dict, bounds) -> list:
         for i in range(12):
             u = i / 11
             x = lerp(-hw, hw, u)
-            dome = crown * 0.18 * (1.0 - (abs(u * 2 - 1)) ** 2)
-            row.append(V(x, float(spec["roof"]) - 0.012 + dome, z))
+            dome = (0.055 if spec.get("family") == "square" else crown * 0.18) * (1.0 - (abs(u * 2 - 1)) ** 2)
+            row.append(V(x, float(spec["roof"]) - 0.008 + dome, z))
         rows.append(row)
     skin = emit_grid("RoofSkin", rows, mats["paint"])
-    return [finish(skin, (0.0, 1.0, 0.0), thickness=0.028, bevel=0.002, bounds=bounds)]
+    made = [finish(skin, (0.0, 1.0, 0.0), thickness=0.028, bevel=0.002, bounds=bounds)]
+    if spec.get("family") == "square":
+        # Drip seated in the roof edge, not a rod floating above the cab.
+        for side, tag in ((1.0, "R"), (-1.0, "L")):
+            x = side * (float(spec["half"]) - 0.012)
+            rail = tube(
+                f"Drip{tag}",
+                [(x, float(spec["roof"]) + 0.006, z0 + 0.06), (x, float(spec["roof"]) + 0.008, (z0 + z1) * 0.5), (x * 0.98, float(spec["roof"]) + 0.004, z1 - 0.04)],
+                0.01,
+                mats["paint"],
+                3,
+            )
+            made.append(finish(rail, (side, 1.0, 0.0), bounds=bounds))
+        belt = float(spec["belt"])
+        # A horizontal belt crease on each side, not a sheet across the glass.
+        for side, tag in ((1.0, "R"), (-1.0, "L")):
+            x = side * (float(spec["half"]) + 0.004)
+            line = [
+                [V(x, belt - 0.004, z0 + 0.06), V(x, belt - 0.004, z1 - 0.06)],
+                [V(x, belt + 0.004, z0 + 0.06), V(x, belt + 0.004, z1 - 0.06)],
+            ]
+            made.append(finish(emit_grid(f"Belt{tag}", line, mats["plastic"]), (side, 0.0, 0.0), thickness=0.002, bounds=bounds))
+    return [obj for obj in made if obj]
 
 
 def _shut_lines(spec: dict, mats: dict, bounds) -> list:
@@ -538,15 +578,18 @@ def _pontoons(spec: dict, mats: dict, bounds) -> list:
             else:
                 lip = clear + 0.24
             hem = max(bed + 0.06, x_out - 0.07)
+            belly = lerp(belt - 0.02, lip, 0.5)
             rows.append(
                 [
-                    V(side * bed, belt - 0.03, z),
-                    V(side * lerp(bed, x_out, 0.5), belt - 0.015, z),
-                    V(side * x_out, belt - 0.025, z),
-                    V(side * x_out, lerp(belt - 0.025, lip, 0.5), z),
-                    V(side * x_out, lip, z),
-                    # Hem at the same height as the arch, turned in. It does not hang below the opening.
-                    V(side * hem, lip, z),
+                    V(side * bed, belt - 0.02, z),
+                    V(side * lerp(bed, x_out, 0.4), belt - 0.01, z),
+                    V(side * x_out, belt - 0.015, z),
+                    # Round section, about 8 cm thick, so the fender is a pod and not a skirt.
+                    V(side * (x_out + 0.07), belly, z),
+                    V(side * (x_out + 0.03), lip, z),
+                    V(side * (x_out - 0.02), lip - 0.045, z),
+                    V(side * hem, lip - 0.01, z),
+                    V(side * bed, belt - 0.10, z),
                 ]
             )
         pod = emit_grid(f"Pontoon{tag}", rows, mats["paint"])
@@ -575,9 +618,13 @@ def _liners(spec: dict, mats: dict, bounds) -> list:
                     # Just inside the lip, so the well reads in the arch.
                     outer = _half_width(spec, z) - 0.06
                 row = []
-                for i in range(5):
-                    t = i / 4
-                    row.append(V(side * lerp(outer, outer - 0.20, t), y - t * t * 0.10, z))
+                for i in range(6):
+                    t = i / 5
+                    # The outer hem curls over the arch cut so the opening edge is a liner, not a ragged skin.
+                    if i == 0:
+                        row.append(V(side * (outer + 0.015), y + 0.012, z))
+                    else:
+                        row.append(V(side * lerp(outer, outer - 0.22, (i - 1) / 4), y - ((i - 1) / 4) ** 2 * 0.10, z))
                 rows.append(row)
             made.append(finish(emit_grid(f"Liner{tag}{side_tag}", rows, mats["plastic"]), (-side, 0.0, 0.0), thickness=0.01, bounds=bounds))
     return made
@@ -588,27 +635,42 @@ def _shell_glass(spec: dict, mats: dict, bounds) -> list:
     from lib_hero import emit_grid, finish
 
     made = []
+    cowl = float(spec["cab_front"])
     cowl_y = _hood_header(spec) + (0.07 if spec.get("family") == "modern" else 0.02)
     rise = float(spec["roof"]) - cowl_y
     rake = rise * math.tan(math.radians(55.0))
-    y0 = cowl_y + 0.06
-    y1 = float(spec["roof"]) - 0.03
-    z0 = float(spec["cab_front"]) - 0.02
-    z1 = z0 - rake * 0.98
-    # Stay inboard of the A-pillar so the pane does not cross the door glass.
-    hx0 = float(spec["half"]) * 0.48
-    hx1 = float(spec["half"]) * 0.36
+    z_bot = cowl - 0.04
+    z_top = cowl - rake + 0.08
+
+    def _corner(z: float, v: float, side: float) -> Vector:
+        p = shell_point(spec, z, v)
+        return Vector((side * abs(p.x), p.y, p.z))
+
+    bl = _corner(z_bot, 0.955, -1.0)
+    br = _corner(z_bot, 0.955, 1.0)
+    tl = _corner(z_top, 0.968, -1.0)
+    tr = _corner(z_top, 0.968, 1.0)
+    # One quad, a couple of centimetres proud of the cage so the facets stay behind it.
+    normal = (tl - bl).cross(br - bl)
+    if normal.length < 1e-6:
+        normal = Vector((0.0, 0.4, 1.0))
+    else:
+        normal.normalize()
+    if normal.z < 0.0:
+        normal = -normal
+    off = normal * 0.02 + Vector((0.0, 0.012, 0.04))
     pane = [
-        [V(-hx0, y0, z0), V(hx0, y0, z0)],
-        [V(-hx1, y1, z1), V(hx1, y1, z1)],
+        [bl + off, br + off],
+        [tl + off, tr + off],
     ]
     made.append(finish(emit_grid("GlassWindshield", pane, mats["glass"]), (0.0, 0.15, 1.0), bounds=bounds))
     for index, (a, b) in enumerate(spec.get("door_spans") or [spec["door_z"]]):
         for side, tag in ((1.0, "R"), (-1.0, "L")):
-            hx = float(spec["half"]) - 0.02
+            # Proud of the skin so a jagged shell hole cannot read as a chevron.
+            hx = float(spec["half"]) + 0.006
             glass = [
-                [V(side * hx, spec["belt"] + 0.10, a + 0.12), V(side * hx, spec["belt"] + 0.10, b - 0.08)],
-                [V(side * hx, spec["roof"] - 0.12, a + 0.12), V(side * hx, spec["roof"] - 0.12, b - 0.08)],
+                [V(side * hx, spec["belt"] + 0.06, a + 0.03), V(side * hx, spec["belt"] + 0.06, b - 0.03)],
+                [V(side * hx, spec["roof"] - 0.08, a + 0.03), V(side * hx, spec["roof"] - 0.08, b - 0.03)],
             ]
             made.append(finish(emit_grid(f"GlassDoor{tag}{index}", glass, mats["glass"]), (side, 0.0, 0.0), bounds=bounds))
     half = float(spec["half"]) * 0.36

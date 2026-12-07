@@ -444,8 +444,8 @@ func _build_room() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	# Compatibility is LDR and has no glow or clearcoat. Lift the studio so the
 	# paint still has a highlight and chrome has something to reflect.
-	env.tonemap_exposure = 1.05 if compat else 0.96
-	env.ambient_light_energy = 1.85 if compat else 1.45
+	env.tonemap_exposure = 0.90 if compat else 0.96
+	env.ambient_light_energy = 1.35 if compat else 1.45
 	env.background_energy_multiplier = 0.85 if compat else 0.7
 	env.glow_enabled = not compat
 	env.glow_intensity = 0.35
@@ -613,7 +613,7 @@ func _build_room() -> void:
 	var probe := ReflectionProbe.new()
 	probe.size = Vector3(14, 7, 14)
 	probe.origin_offset = Vector3(0, 1.8, 0)
-	probe.intensity = 0.55 if compat else 0.7
+	probe.intensity = 0.9 if compat else 0.75
 	probe.interior = true
 	probe.box_projection = true
 	probe.enable_shadows = false

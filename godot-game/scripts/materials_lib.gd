@@ -82,7 +82,7 @@ static func rotor() -> StandardMaterial3D:
 
 
 static func caliper() -> StandardMaterial3D:
-	return _pbr(Color.html("#7a2420"), 0.25, 0.48, 0.15, 0.35)
+	return _pbr(Color.html("#3e4248"), 0.35, 0.5, 0.08, 0.4)
 
 
 static func lamp() -> StandardMaterial3D:
@@ -129,8 +129,8 @@ static func _paint_shader(color: Color, metal: float, rough: float, coat: float,
 	mat.shader = PAINT_SHADER
 	var compat := compatibility_renderer()
 	var peak := maxf(color.r, maxf(color.g, color.b))
-	if peak > 0.8:
-		color = color * (0.8 / peak)
+	if peak > 0.82:
+		color = color * (0.82 / peak)
 	mat.set_shader_parameter("paint_color", Color(color.r, color.g, color.b, 1.0))
 	mat.set_shader_parameter("metallic", metal)
 	# Compatibility has no separate clearcoat lobe. The shader fakes the coat
