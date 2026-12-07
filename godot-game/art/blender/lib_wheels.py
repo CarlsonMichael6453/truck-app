@@ -67,7 +67,7 @@ def _tread(kind: str, seg: int, segments: int, x: float, width: float) -> float:
     nx = abs(x) / max(width * 0.5, 1e-4)
     if kind in ("street", "slick", "seventy"):
         # Circumferential ribs. Seventy-series ribs are deep enough to read as tread.
-        depth = 0.022 if kind == "seventy" else 0.016
+        depth = 0.034 if kind == "seventy" else 0.028
         rib = depth if abs(math.sin(nx * math.pi * 4.0)) > 0.35 else depth * 0.28
         return 0.004 if kind == "slick" else rib
     blocks = 16 if kind == "at" else 12 if kind == "mud" else 10
@@ -132,12 +132,16 @@ def _sharpen_tread(obj) -> None:
 
 
 def _disc(name, mat, x, radius, segments=24):
-    """Solid center cap. An open annulus was letting the red caliper read as the cap."""
+    """Double-sided center cap so the hub cannot show the red caliper."""
     verts = [Vector((x, 0.0, 0.0))]
     for i in range(segments):
         ang = math.tau * i / segments
         verts.append(Vector((x, math.cos(ang) * radius, math.sin(ang) * radius)))
-    faces = [(0, 1 + i, 1 + ((i + 1) % segments)) for i in range(segments)]
+    faces = []
+    for i in range(segments):
+        nxt = 1 + ((i + 1) % segments)
+        cur = 1 + i
+        faces.append((0, cur, nxt))
     return new_mesh(name, verts, faces, mat)
 
 
@@ -265,7 +269,7 @@ def build_rim(kind: str, chrome, plastic) -> list:
         face.data.name = "Accent"
     made.append(face)
     cap_mat = make_mat("Cap", (0.62, 0.64, 0.68), 0.2, 0.42)
-    cap = _disc("Cap", cap_mat, 0.064, 0.072, 24)
+    cap = _disc("Cap", cap_mat, 0.066, 0.092, 28)
     made.append(cap)
     lugs = 6 if kind in ("steel", "bead", "six", "dial", "ring") else 5
     made.extend(_lug_ring(chrome, 0.045, lugs, 0.072, "Lug"))

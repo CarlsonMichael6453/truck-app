@@ -1322,7 +1322,7 @@ func _capture_pass(dir: String) -> void:
 		await _shot(dir.path_join("garage-%s.png" % truck_id), Vector2i(1280, 720), func():
 			_phase = "lobby"
 			_show_tab("garage")
-			_garage.pose(0.95, 0.32, 7.6, 0.0)
+			_garage.frame_for_shot()
 		)
 		await _shot(dir.path_join("side-%s.png" % truck_id), Vector2i(1280, 720), func():
 			_show_tab("garage")

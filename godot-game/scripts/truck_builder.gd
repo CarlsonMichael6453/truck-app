@@ -293,8 +293,8 @@ static func _brake(pivot: Node3D, spin: Node3D, radius: float, slots: Dictionary
 	caliper.name = "Caliper"
 	caliper.mesh = block
 	# Behind the center cap. On the face it read as a red-orange cap.
-	var inboard := -0.095 if pivot.position.x > 0.0 else 0.095
-	caliper.position = Vector3(inboard, radius * 0.02, 0.0)
+	var inboard := -0.13 if pivot.position.x > 0.0 else 0.13
+	caliper.position = Vector3(inboard, 0.0, 0.0)
 	caliper.material_override = slots["caliper"]
 	caliper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pivot.add_child(caliper)

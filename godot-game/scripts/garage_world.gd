@@ -19,6 +19,7 @@ const DIST_MAX := 26.0
 const PITCH_MIN := -0.08
 const PITCH_MAX := 1.46
 var _camera: Camera3D
+var _cam_fill: DirectionalLight3D
 var _env: Environment
 var _table: Node3D
 var _truck: Node3D
@@ -53,6 +54,18 @@ func set_active(active: bool) -> void:
 	var env_node := get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if env_node:
 		env_node.environment = _env if active else null
+
+
+func frame_for_shot() -> void:
+	# Fit the whole truck in the bay pane, then add about 10% so the nose is not cropped.
+	_user_framed = false
+	_fitted_truck = ""
+	_fitted_aspect = 0.0
+	_fit_to_truck()
+	_dist_s = distance
+	_user_framed = true
+	_spin = false
+	_hold = 999.0
 
 
 func pose(yaw_value: float, pitch_value: float, dist: float, table_yaw := 0.15) -> void:
@@ -393,7 +406,7 @@ func _frame_truck(length: float, width: float, height: float, clearance: float, 
 	var fov_h := 2.0 * atan(tan(fov_v * 0.5) * maxf(aspect, 0.35))
 	var horiz := sqrt(length * length + width * width) * 0.58
 	var vert := height * 0.58 + length * 0.08
-	var margin := 1.38
+	var margin := 1.18
 	var dist_h := (horiz * margin) / maxf(tan(fov_h * 0.5), 0.2)
 	var dist_v := (vert * margin) / maxf(tan(fov_v * 0.5), 0.2)
 	distance = clampf(maxf(dist_h, dist_v), 7.2, 22.0)
@@ -594,7 +607,7 @@ func _build_room() -> void:
 	# Key light is off to the side. A head-on key is what clipped the old windshield.
 	# Matched key and fill so the shadow side stays the same paint, not a black panel.
 	_sun(Vector3(6.2, 3.2, 3.4), Vector3(0, 0.9, 0.1), Color(1.0, 0.97, 0.92), 0.85 if compat else 0.75, true)
-	_sun(Vector3(-6.4, 2.8, 2.8), Vector3(0, 0.95, 0), Color(0.96, 0.97, 1.0), 1.35 if compat else 1.15, false)
+	_sun(Vector3(-6.4, 2.8, 2.8), Vector3(0, 0.95, 0), Color(0.96, 0.97, 1.0), 1.55 if compat else 1.25, false)
 	_sun(Vector3(0.2, 2.4, -7.0), Vector3(0, 1.05, 0.3), Color(1.0, 0.96, 0.9), 0.7 if compat else 0.55, false)
 	_spot(Vector3(0.0, 7.6, 0.2), Vector3(0, 0.8, 0.1), Color(1, 0.98, 0.94), 0.12 if compat else 0.16)
 	var probe := ReflectionProbe.new()
@@ -705,6 +718,15 @@ func _apply_camera() -> void:
 	_camera.global_position = eye
 	if eye.distance_to(_target_s) > 0.05:
 		_camera.look_at(_target_s, Vector3.UP)
+	# Fill from the camera side so a vertical door is the same paint as the roof.
+	if _cam_fill == null:
+		_cam_fill = DirectionalLight3D.new()
+		_cam_fill.name = "CameraFill"
+		_cam_fill.light_color = Color(0.94, 0.95, 1.0)
+		_cam_fill.light_energy = 0.95
+		_cam_fill.shadow_enabled = false
+		add_child(_cam_fill)
+	_cam_fill.look_at_from_position(eye.lerp(_target_s, 0.15) + Vector3(0, 0.6, 0), _target_s, Vector3.UP)
 
 
 func crash_test(speed_mps: float) -> void:

@@ -782,7 +782,7 @@ def _face_panel(spec, mats, bounds):
     modern = spec["family"] == "modern"
     header = 1.25 if modern else float(spec["belt"]) + 0.01
     y0 = 0.50 if modern else 0.46
-    z = spec["nose"] - 0.018
+    z = spec["nose"] - 0.012
     hw = spec["half"] * 0.97
     nu, nv = 12, 8
     rows = []
@@ -803,6 +803,23 @@ def _face_panel(spec, mats, bounds):
 
     panel = emit_grid("Fascia", rows, mats["paint"], skip=_open)
     return finish(panel, (0.0, 0.0, 1.0), thickness=0.012, bevel=0.003, bounds=bounds)
+
+
+def _square_bumper(spec, mats, face_z, hw, bounds) -> list:
+    """Chrome front bar and amber signals for the square-body face."""
+    made = []
+    y0, y1 = 0.34, 0.50
+    z = face_z + 0.012
+    bar = []
+    for j in range(3):
+        y = lerp(y0, y1, j / 2)
+        bar.append([V(lerp(-hw * 0.98, hw * 0.98, i / 14), y, z) for i in range(15)])
+    made.append(finish(emit_grid("ChromeBumper", bar, mats["chrome"]), (0.0, 0.0, 1.0), thickness=0.016, bevel=0.003, bounds=bounds))
+    for side, tag in ((-1.0, "L"), (1.0, "R")):
+        origin = V(side * hw * 0.78, 0.42, z + 0.006)
+        signal = _bucket_rect(f"TurnSignal{tag}", origin, 0.055, 0.032, 0.018, mats["light"])
+        made.append(finish(signal, (0.0, 0.0, 1.0), bounds=bounds))
+    return [obj for obj in made if obj]
 
 
 def _lamps(spec, mats, face_z, hw, bounds) -> list:
@@ -1009,17 +1026,7 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
         [V(-hw * 0.7, y1, z_out + 0.008), V(hw * 0.7, y1, z_out + 0.008)],
         [V(-hw * 0.7, y1, z_in), V(hw * 0.7, y1, z_in)],
     ]
-    made.append(finish(emit_grid("StepPad", pad, mats["plastic"]), (0.0, 1.0, 0.0), thickness=0.01, bounds=bounds))
-    for side, tag in ((1.0, "R"), (-1.0, "L")):
-        x = side * 0.42
-        # Bracket runs from the rail end into the back of the beam.
-        bracket = [
-            [V(x - 0.025, rail_y - 0.02, spec["tail"] + 0.24), V(x + 0.025, rail_y - 0.02, spec["tail"] + 0.24)],
-            [V(x - 0.025, rail_y + 0.04, spec["tail"] + 0.24), V(x + 0.025, rail_y + 0.04, spec["tail"] + 0.24)],
-            [V(x - 0.025, y0 + 0.02, z_in), V(x + 0.025, y0 + 0.02, z_in)],
-            [V(x - 0.025, y1 - 0.02, z_in), V(x + 0.025, y1 - 0.02, z_in)],
-        ]
-        made.append(finish(emit_grid(f"StepBracket{tag}", bracket, mats["plastic"]), (0.0, 0.0, 1.0), thickness=0.008, bounds=bounds))
+    made.append(finish(emit_grid("StepPad", pad, mats["plastic"]), (0.0, 1.0, 0.0), thickness=0.006, bounds=bounds))
     return [o for o in made if o]
 
 
@@ -1052,7 +1059,7 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
     obj = finish(obj, (0.0, 0.0, -1.0), thickness=0.008, bounds=bounds)
     # Verts stay in hinge space (local +Y up, local -Z the rear face). Moving the
     # object, not the verts, parks the closed gate on the fender's rear edge.
-    hinge = V(0.0, floor_y, spec["tail"] + 0.055)
+    hinge = V(0.0, floor_y, spec["tail"] + 0.008)
     obj.location = hinge
     # The solidify shell's cavity was dark enough to read as a second panel. Both
     # faces stay body paint.
@@ -1417,7 +1424,7 @@ def build_hero(raw: dict) -> list:
         from shell_body import build_shell
 
         objects.extend(build_shell(spec, mats, rough))
-        face_z = spec["nose"] - 0.012
+        face_z = spec["nose"] - 0.006
         if spec["family"] == "modern":
             # Opening in the fascia: tall grille, lamps in the top corners under the 1.25 m hood.
             y_lo, y_hi = 0.62, 1.02
@@ -1430,6 +1437,8 @@ def build_hero(raw: dict) -> list:
             objects.append(panel)
         objects.extend(_grille(spec, mats, face_z, hw, y_lo, y_hi, rough))
         objects.extend(_lamps(spec, mats, face_z, hw, rough))
+        if spec["family"] == "square":
+            objects.extend(_square_bumper(spec, mats, face_z, hw, rough))
     else:
         objects.extend(build_sides(spec, mats, rough))
         objects.extend(build_hood(spec, mats, rough))
@@ -1573,6 +1582,10 @@ def render_silhouettes(raw: dict, preview: Path) -> None:
         ),
         "sil-front": (
             Matrix(((1, 0, 0, 0.0), (0, 1, 0, mid_y), (0, 0, 1, spec["nose"] + 8.0), (0, 0, 0, 1))),
+            max(spec["width"], spec["roof"]) * 1.8,
+        ),
+        "sil-rear": (
+            Matrix(((-1, 0, 0, 0.0), (0, 1, 0, mid_y), (0, 0, -1, spec["tail"] - 8.0), (0, 0, 0, 1))),
             max(spec["width"], spec["roof"]) * 1.8,
         ),
         "sil-top": (
