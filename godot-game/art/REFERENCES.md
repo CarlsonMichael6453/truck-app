@@ -20,8 +20,8 @@ a 5.5 ft bed, and the same class as a Silverado 1500 Crew or Ram 1500 Crew.
 | Track | about 1.70 | 1.70 |
 | Width, mirrors off | about 2.03 | 2.02 |
 | Overall length | about 5.89 | 5.85 |
-| Height | about 1.92 | roof 1.86, clearance 0.23 |
-| Belt | window sill near 1.05–1.12 | 1.08 |
+| Height | about 1.92 | roof 1.90, clearance 0.23 |
+| Belt | window sill near 1.05–1.12 | 1.06 |
 | Hood | long, cowl near the front axle | cowl at 1.28, nose at 2.805 |
 | Cab | four-door, long | cab from 1.28 back to -1.10 |
 | Bed | short, styleside | stepside off, bed behind the cab |

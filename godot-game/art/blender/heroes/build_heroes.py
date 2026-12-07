@@ -61,7 +61,7 @@ CREST = {
     "rear_over": 1.20,
     "width": 2.02,
     "clearance": 0.23,
-    "belt": 1.00,
+    "belt": 1.06,
     "roof": 1.90,
     "cab_front": 1.28,
     "cab_rear": -1.10,
@@ -1412,13 +1412,24 @@ def build_hero(raw: dict) -> list:
         V(spec["half"] + 0.2, spec["roof"] + 0.1, spec["nose"] + 0.1),
     )
     objects = []
-    objects.extend(build_sides(spec, mats, rough))
-    objects.extend(build_hood(spec, mats, rough))
-    objects.append(build_roof(spec, mats, rough))
-    objects.extend(build_greenhouse(spec, mats, rough))
-    objects.extend(build_doors(spec, mats, rough))
-    objects.extend(build_glass(spec, mats, rough))
-    objects.extend(build_fascia(spec, mats, rough))
+    if spec["family"] in ("modern", "square"):
+        from shell_body import build_shell
+
+        objects.extend(build_shell(spec, mats, rough))
+        face_z = spec["bumper_z"] + 0.012
+        y_lo = spec["clearance"] + 0.34
+        y_hi = spec["clearance"] + (0.70 if spec["family"] == "modern" else 0.66)
+        hw = spec["half"] * float(spec["nose_scale"]) * 0.96
+        objects.extend(_grille(spec, mats, face_z, hw, y_lo, y_hi, rough))
+        objects.extend(_lamps(spec, mats, face_z, hw, rough))
+    else:
+        objects.extend(build_sides(spec, mats, rough))
+        objects.extend(build_hood(spec, mats, rough))
+        objects.append(build_roof(spec, mats, rough))
+        objects.extend(build_greenhouse(spec, mats, rough))
+        objects.extend(build_doors(spec, mats, rough))
+        objects.extend(build_glass(spec, mats, rough))
+        objects.extend(build_fascia(spec, mats, rough))
     objects.extend(build_bed(spec, mats, rough))
     objects.extend(build_mirrors(spec, mats, rough))
     objects.extend(build_details(spec, mats, rough))
