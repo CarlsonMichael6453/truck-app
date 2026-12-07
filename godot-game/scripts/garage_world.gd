@@ -333,9 +333,9 @@ func focus_wheel(on: bool) -> void:
 	var radius := float(tire.get("look", {}).get("radius", 0.38))
 	var local := Vector3(float(spec.get("track", 1.6)) * 0.5, radius, float(spec.get("wheelbase", 3.2)) * 0.5)
 	_target = _table.global_transform * local if _table else local
-	yaw = 1.15
-	pitch = 0.18
-	distance = 2.15
+	yaw = 1.35
+	pitch = 0.42
+	distance = 1.25
 	_spin = false
 	_hold = 999.0
 	_user_framed = true

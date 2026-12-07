@@ -806,6 +806,22 @@ def _face_panel(spec, mats, bounds):
     return finish(panel, (0.0, 0.0, 1.0), thickness=0.012, bevel=0.003, bounds=bounds)
 
 
+def _nose_bumper(spec, mats, bounds) -> list:
+    """A bar on the fascia plane, overlapping the panel so the front silhouette is one piece."""
+    from lib_hero import emit_grid, finish
+
+    z = spec["nose"] - 0.004
+    y0 = float(spec["clearance"]) + 0.05
+    y1 = 0.54
+    hw = float(spec["half"]) * 0.97
+    rows = []
+    for j in range(5):
+        y = lerp(y0, y1, j / 4)
+        rows.append([V(lerp(-hw, hw, i / 14), y, z - 0.02 * (abs(lerp(-1, 1, i / 14)) ** 2)) for i in range(15)])
+    bar = finish(emit_grid("NoseBumper", rows, mats["paint"]), (0.0, 0.0, 1.0), thickness=0.018, bevel=0.003, bounds=bounds)
+    return [bar] if bar else []
+
+
 def _square_bumper(spec, mats, face_z, hw, bounds) -> list:
     """Chrome front bar and amber signals for the square-body face."""
     made = []
@@ -1001,38 +1017,46 @@ def build_bed_closeout(spec, mats, bounds, floor_y, inner):
             x = side * lerp(inner + 0.008, outer, j / 2)
             rows.append([V(x, y, lerp(z0, z1, i / 10)) for i in range(11)])
         made.append(finish(emit_grid(f"BedRail{tag}", rows, mats["paint"]), (0.0, 1.0, 0.0), thickness=0.008, bounds=bounds))
-        face = []
+        # Corner post: fills the gap between the inner wall and the outer skin, flush with the gate.
+        top = 1.25 if spec["family"] == "modern" else spec["belt"] - 0.012
+        z_face = spec["tail"] + 0.045
+        z_in = spec["tail"] + 0.11
+        post = []
         for j in range(6):
-            top = 1.25 if spec["family"] == "modern" else spec["belt"] - 0.012
             yy = lerp(floor_y, top, j / 5)
-            face.append([
-                V(side * (inner + 0.01), yy, spec["tail"] + 0.01),
-                V(side * outer, yy, spec["tail"] + 0.01),
+            post.append([
+                V(side * (inner - 0.01), yy, z_face),
+                V(side * outer, yy, z_face),
             ])
-        made.append(finish(emit_grid(f"BedCorner{tag}", face, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.012, bounds=bounds))
-    # A step bumper is a box under the tailgate, not a sheet hanging behind it.
+        made.append(finish(emit_grid(f"BedCorner{tag}", post, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.06, bevel=0.003, bounds=bounds))
+    # Step bumper: a beam whose rear face is the tailgate plane, running forward onto the frame.
     hw = 0.62
-    rail_y = float(spec["clearance"]) + 0.16
-    y0 = rail_y - 0.13
-    y1 = rail_y + 0.01
-    z_rear = spec["tail"] - 0.01
-    z_front = spec["tail"] + 0.12
-    box = []
-    for j, y in enumerate((y0, y0 + 0.04, y1 - 0.03, y1)):
-        box.append([V(lerp(-hw, hw, i / 10), y, z_rear) for i in range(11)])
-    made.append(finish(emit_grid("StepBumper", box, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.12, bevel=0.004, bounds=bounds))
-    pad = [
-        [V(-hw * 0.55, y1 + 0.004, z_rear + 0.02), V(hw * 0.55, y1 + 0.004, z_rear + 0.02)],
-        [V(-hw * 0.55, y1 + 0.004, z_front - 0.02), V(hw * 0.55, y1 + 0.004, z_front - 0.02)],
+    y0 = float(spec["clearance"]) + 0.05
+    y1 = float(spec["clearance"]) + 0.22
+    z_face = spec["tail"] + 0.04
+    z_in = spec["tail"] + 0.18
+    rear = []
+    front = []
+    for j in range(4):
+        y = lerp(y0, y1, j / 3)
+        rear.append([V(lerp(-hw, hw, i / 10), y, z_face) for i in range(11)])
+        front.append([V(lerp(-hw, hw, i / 10), y, z_in) for i in range(11)])
+    made.append(finish(emit_grid("StepBumper", rear, mats["paint"]), (0.0, 0.0, -1.0), thickness=0.016, bevel=0.003, bounds=bounds))
+    made.append(finish(emit_grid("StepBumperFront", front, mats["paint"]), (0.0, 0.0, 1.0), thickness=0.012, bounds=bounds))
+    top = [
+        [V(-hw, y1, z_face), V(hw, y1, z_face)],
+        [V(-hw, y1, z_in), V(hw, y1, z_in)],
     ]
-    made.append(finish(emit_grid("StepPad", pad, mats["plastic"]), (0.0, 1.0, 0.0), thickness=0.006, bounds=bounds))
+    made.append(finish(emit_grid("StepPad", top, mats["plastic"]), (0.0, 1.0, 0.0), thickness=0.008, bounds=bounds))
+    rail_y = float(spec["clearance"]) + 0.28
     for side, tag in ((1.0, "R"), (-1.0, "L")):
-        x = side * 0.40
+        x = side * 0.42
+        # Bracket stays between the bumper faces. It does not stick out past the gate.
         strap = [
-            [V(x - 0.012, y1 - 0.02, spec["tail"] + 0.04), V(x + 0.012, y1 - 0.02, spec["tail"] + 0.04)],
-            [V(x - 0.012, rail_y + 0.06, spec["tail"] + 0.16), V(x + 0.012, rail_y + 0.06, spec["tail"] + 0.16)],
+            [V(x - 0.015, y1 - 0.01, z_face + 0.03), V(x + 0.015, y1 - 0.01, z_face + 0.03)],
+            [V(x - 0.015, rail_y, z_face + 0.08), V(x + 0.015, rail_y, z_face + 0.08)],
         ]
-        made.append(finish(emit_grid(f"StepStrap{tag}", strap, mats["paint"]), (0.0, 0.0, 1.0), thickness=0.008, bounds=bounds))
+        made.append(finish(emit_grid(f"StepStrap{tag}", strap, mats["paint"]), (0.0, 0.0, 1.0), thickness=0.01, bounds=bounds))
     return [o for o in made if o]
 
 
@@ -1056,8 +1080,8 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
             # Two stamped ribs on the outer face, plus the handle pocket.
             if nx < 0.7 and (0.30 < ny < 0.36 or 0.52 < ny < 0.58):
                 z = -0.022
-            if nx < 0.18 and 0.72 < ny < 0.9:
-                z = -0.004
+            if nx < 0.22 and 0.68 < ny < 0.78:
+                z = 0.006
             row.append(V(x, y, z))
         rows.append(row)
     obj = emit_grid("Tailgate", rows, mats["paint"])
@@ -1066,7 +1090,8 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
     # Verts stay in hinge space (local +Y up, local -Z the rear face). Moving the
     # object, not the verts, parks the closed gate on the fender's rear edge.
     # Sit on the bed's rear face. A gate behind that face reads as a loose flap.
-    hinge = V(0.0, floor_y, spec["tail"] + 0.02)
+    # Rear face of the gate (local z about -0.02) lands on the bed's rear plane.
+    hinge = V(0.0, floor_y, spec["tail"] + 0.065)
     obj.location = hinge
     # The solidify shell's cavity was dark enough to read as a second panel. Both
     # faces stay body paint.
@@ -1126,21 +1151,21 @@ def build_tails(spec, mats, bounds) -> list:
     x = spec["half"] * (0.78 if spec["bed"] == "styleside" else 0.70)
     for side, tag in ((-1.0, "L"), (1.0, "R")):
         if spec["family"] == "modern":
-            # Tall lamp on the rear corner post, facing back.
+            # Lamp on the corner post, lens flush with the tail. Not a housing behind the gate.
             x = (spec["inner_half"] + spec["half"]) * 0.5
-            y = spec["belt"] - 0.26
-            z = spec["tail"] - 0.02
+            y = spec["belt"] - 0.22
+            z = spec["tail"] + 0.05
             rings = [
-                _rounded_rect(V(side * x, y, z - 0.006), 0.06, 0.17, 0.016, 5),
-                _rounded_rect(V(side * x, y, z + 0.018), 0.042, 0.13, 0.012, 5),
+                _rounded_rect(V(side * x, y, z + 0.02), 0.055, 0.14, 0.014, 5),
+                _rounded_rect(V(side * x, y, z), 0.07, 0.16, 0.016, 5),
             ]
             housing = _loft_rings(f"Taillamp{tag}", rings, mats["chrome"])
             made.append(finish(housing, (0.0, 0.0, -1.0), thickness=0.0, bevel=0.001, bounds=bounds))
             lens = emit_grid(
                 f"TaillampLens{tag}",
                 [
-                    [V(side * x - 0.04, y - 0.13, z - 0.012), V(side * x + 0.04, y - 0.13, z - 0.012)],
-                    [V(side * x - 0.04, y + 0.13, z - 0.012), V(side * x + 0.04, y + 0.13, z - 0.012)],
+                    [V(side * x - 0.045, y - 0.12, z - 0.004), V(side * x + 0.045, y - 0.12, z - 0.004)],
+                    [V(side * x - 0.045, y + 0.12, z - 0.004), V(side * x + 0.045, y + 0.12, z - 0.004)],
                 ],
                 mats["tail"],
             )
@@ -1173,9 +1198,9 @@ def build_mirrors(spec, mats, bounds) -> list:
     y = spec["belt"] + 0.16
     for side, tag in ((1.0, "R"), (-1.0, "L")):
         hx = half_width(spec, z, 0.0)
-        base = V(side * (hx - 0.028), y, z)
-        tip = V(side * (hx + 0.18), y + 0.05, z + 0.02)
-        arm = tube(f"Mirror{tag}", [tuple(base), tuple(tip)], 0.011, mats["plastic"], 4)
+        base = V(side * (hx - 0.01), y, z)
+        tip = V(side * (hx + 0.07), y + 0.015, z + 0.01)
+        arm = tube(f"Mirror{tag}", [tuple(base), tuple(tip)], 0.014, mats["plastic"], 4)
         # Housing is a small beveled shell on the arm. Glass faces outward.
         shell = []
         for j, yy in enumerate((-0.045, -0.02, 0.02, 0.05)):
@@ -1444,6 +1469,8 @@ def build_hero(raw: dict) -> list:
             objects.append(panel)
         objects.extend(_grille(spec, mats, face_z, hw, y_lo, y_hi, rough))
         objects.extend(_lamps(spec, mats, face_z, hw, rough))
+        if spec["family"] == "modern":
+            objects.extend(_nose_bumper(spec, mats, rough))
         if spec["family"] == "square":
             objects.extend(_square_bumper(spec, mats, face_z, hw, rough))
     else:

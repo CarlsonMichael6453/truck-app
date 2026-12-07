@@ -56,8 +56,15 @@ static func build(truck_id: String, loadout: Dictionary, with_damage := true, lo
 		_assign(body_glb, slots, false)
 		body.add_child(body_glb)
 	var anchors := _anchors(spec)
-	_mount(body, "BumperFront", anchors["bumper_front"], str(loadout.get("bumper", "")), slots, false, 0.0)
-	_mount(body, "BumperRear", anchors["bumper_rear"], str(loadout.get("bumper", "")), slots, false, PI)
+	var hero := str(spec.get("id", "")) in ["ridgehaul-crest", "fieldstone-ledger"]
+	var front_at: Vector3 = anchors["bumper_front"]
+	if hero:
+		# The modeled fascia is the bumper face. Park the bar on it instead of ahead of it.
+		front_at.z -= 0.06
+	_mount(body, "BumperFront", front_at, str(loadout.get("bumper", "")), slots, false, 0.0)
+	# Heroes carry their own rear bumper. The factory bar was the piece hanging off the tail.
+	if not hero:
+		_mount(body, "BumperRear", anchors["bumper_rear"], str(loadout.get("bumper", "")), slots, false, PI)
 	_mount(body, "Lights", anchors["lightbar"], str(loadout.get("light", "")), slots, false, 0.0)
 	_mount(body, "Exhaust", anchors["exhaust"], str(loadout.get("exhaust", "")), slots, false, 0.0)
 	var spoiler := Catalog.part(str(loadout.get("spoiler", "sp-none")))

@@ -67,9 +67,12 @@ def _tread(kind: str, seg: int, segments: int, x: float, width: float) -> float:
     nx = abs(x) / max(width * 0.5, 1e-4)
     if kind in ("street", "slick", "seventy"):
         # Circumferential ribs. Seventy-series ribs are deep enough to read as tread.
-        depth = 0.042 if kind == "seventy" else 0.036
-        rib = depth if abs(math.sin(nx * math.pi * 4.0)) > 0.35 else depth * 0.28
-        return 0.004 if kind == "slick" else rib
+        if kind == "slick":
+            return 0.0
+        # Blocks around the tire, not only rings. A face-on close-up sees the notches.
+        block = (seg // 5) % 2 == 0
+        # Cut the shoulder too, so a face-on close-up shows the notches on the outer edge.
+        return 0.0 if block else -0.028
     blocks = 16 if kind == "at" else 12 if kind == "mud" else 10
     seg_per = max(1, segments // blocks)
     local = seg % seg_per

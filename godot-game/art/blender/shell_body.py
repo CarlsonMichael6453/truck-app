@@ -384,6 +384,7 @@ def build_shell(spec: dict, mats: dict, bounds) -> list:
     made.extend(_cab_back(spec, mats, bounds))
     made.extend(_pontoons(spec, mats, bounds))
     made.extend(_liners(spec, mats, bounds))
+    made.extend(_arch_flange(spec, mats, bounds))
     made.extend(_shell_glass(spec, mats, bounds))
     return [o for o in made if o]
 
@@ -552,7 +553,7 @@ def _cab_back(spec: dict, mats: dict, bounds) -> list:
 
 
 def _pontoons(spec: dict, mats: dict, bounds) -> list:
-    """Closed rear fender pods for the stepside. The skirt follows the arch and stays attached."""
+    """A round tube over the rear tire. The side view sees the tube's thickness, not a skirt."""
     if spec.get("family") != "square":
         return []
     from lib_hero import emit_grid, finish
@@ -562,38 +563,27 @@ def _pontoons(spec: dict, mats: dict, bounds) -> list:
     belt = float(spec["belt"])
     clear = float(spec["clearance"])
     bed = float(spec["half"]) * 0.70
-    outer = float(spec["track_h"]) + 0.16
-    radius = 0.46
-    count = 18
+    count = 14
+    segs = 8
     for side, tag in ((1.0, "R"), (-1.0, "L")):
         rows = []
         for i in range(count):
-            z = axle + lerp(-0.74, 0.74, i / (count - 1))
-            dz = abs(z - axle)
-            taper = min(1.0, dz / 0.74)
-            x_out = lerp(outer, bed + 0.03, taper * taper)
-            if dz < radius:
-                lip = clear + 0.16 + math.sqrt(max(0.0, radius * radius - dz * dz)) * 0.92
-                lip = min(lip, belt - 0.18)
-            else:
-                lip = clear + 0.24
-            hem = max(bed + 0.06, x_out - 0.07)
-            belly = lerp(belt - 0.02, lip, 0.5)
-            rows.append(
-                [
-                    V(side * bed, belt - 0.02, z),
-                    V(side * lerp(bed, x_out, 0.4), belt - 0.01, z),
-                    V(side * x_out, belt - 0.015, z),
-                    # Round section, about 8 cm thick, so the fender is a pod and not a skirt.
-                    V(side * (x_out + 0.07), belly, z),
-                    V(side * (x_out + 0.03), lip, z),
-                    V(side * (x_out - 0.02), lip - 0.045, z),
-                    V(side * hem, lip - 0.01, z),
-                    V(side * bed, belt - 0.10, z),
-                ]
-            )
+            t = i / (count - 1)
+            z = axle + lerp(-0.58, 0.58, t)
+            dz = abs(z - axle) / 0.58
+            fade = math.sqrt(max(0.0, 1.0 - dz * dz))
+            # From the bed edge down to the tire. The side view sees a thick round section.
+            tire_top = clear + 0.70
+            cy = lerp(belt - 0.02, (belt + tire_top) * 0.5, fade)
+            cx = lerp(bed + 0.02, float(spec["track_h"]) + 0.18, fade)
+            rad_x = lerp(0.02, 0.13, fade)
+            rad_y = lerp(0.025, (belt - tire_top) * 0.5, fade)
+            ring = []
+            for k in range(segs):
+                ang = math.tau * k / segs
+                ring.append(V(side * (cx + math.cos(ang) * rad_x), cy + math.sin(ang) * rad_y, z))
+            rows.append(ring)
         pod = emit_grid(f"Pontoon{tag}", rows, mats["paint"])
-        # No solidify. Even-offset thickness on the tapered ends was throwing spikes past the tail.
         made.append(finish(pod, (side, 0.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
     return [obj for obj in made if obj]
 
@@ -630,6 +620,35 @@ def _liners(spec: dict, mats: dict, bounds) -> list:
     return made
 
 
+def _arch_flange(spec: dict, mats: dict, bounds) -> list:
+    """A rolled lip over the arch cut, so the opening edge is a flange and not a torn skin."""
+    from lib_hero import emit_grid, finish
+
+    made = []
+    pairs = ((spec["axle_f"], 0.40, 0.34, "F"), (spec["axle_r"], 0.50, 0.48, "R"))
+    if spec.get("family") == "square":
+        pairs = ((spec["axle_f"], 0.40, 0.34, "F"),)
+    for axle, rad_z, rad_y, tag in pairs:
+        for side, side_tag in ((1.0, "R"), (-1.0, "L")):
+            rows = []
+            for j in range(14):
+                ang = lerp(0.18 * math.pi, 0.82 * math.pi, j / 13)
+                z = axle + math.cos(ang) * rad_z
+                y = float(spec["clearance"]) + 0.16 + math.sin(ang) * rad_y
+                hw = _half_width(spec, z)
+                rows.append(
+                    [
+                        V(side * (hw - 0.015), y + 0.045, z),
+                        V(side * (hw + 0.012), y + 0.02, z),
+                        V(side * (hw + 0.02), y, z),
+                        V(side * (hw + 0.01), y - 0.028, z),
+                        V(side * (hw - 0.01), y - 0.045, z),
+                    ]
+                )
+            made.append(finish(emit_grid(f"ArchLip{tag}{side_tag}", rows, mats["paint"]), (side, -0.2, 0.0), thickness=0.006, bevel=0.002, bounds=bounds))
+    return [obj for obj in made if obj]
+
+
 def _shell_glass(spec: dict, mats: dict, bounds) -> list:
     """One quad per opening. A lofted glass sheet was shading as triangular shards."""
     from lib_hero import emit_grid, finish
@@ -658,12 +677,31 @@ def _shell_glass(spec: dict, mats: dict, bounds) -> list:
         normal.normalize()
     if normal.z < 0.0:
         normal = -normal
-    off = normal * 0.02 + Vector((0.0, 0.012, 0.04))
+    # Flush with the shell. The old 6 cm offset made the pane a chunk sitting in front of the cab.
+    off = normal * 0.008 + Vector((0.0, 0.004, 0.01))
+    corners = [bl + off, br + off, tr + off, tl + off]
     pane = [
-        [bl + off, br + off],
-        [tl + off, tr + off],
+        [corners[0], corners[1]],
+        [corners[3], corners[2]],
     ]
     made.append(finish(emit_grid("GlassWindshield", pane, mats["glass"]), (0.0, 0.15, 1.0), bounds=bounds))
+    center = (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25
+    for index in range(4):
+        a = corners[index]
+        b = corners[(index + 1) % 4]
+        band = []
+        for point in (a, b):
+            away = point - center
+            if away.length > 1e-6:
+                away.normalize()
+            band.append(
+                [
+                    point,
+                    point - normal * 0.01 + away * 0.012,
+                    point - normal * 0.024 + away * 0.032,
+                ]
+            )
+        made.append(finish(emit_grid(f"WindFrame{index}", band, mats["paint"]), tuple(normal), thickness=0.004, bevel=0.001, bounds=bounds))
     for index, (a, b) in enumerate(spec.get("door_spans") or [spec["door_z"]]):
         for side, tag in ((1.0, "R"), (-1.0, "L")):
             # Proud of the skin so a jagged shell hole cannot read as a chevron.
