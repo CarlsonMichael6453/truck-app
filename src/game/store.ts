@@ -4,6 +4,7 @@ import {
   applyRun as applyRunLogic,
   buyPart,
   claimDaily as claimDailyLogic,
+  claimWeekly as claimWeeklyLogic,
   defaultPersisted,
   equipPart,
   grantProduct,
@@ -36,6 +37,7 @@ type Store = Persisted & {
   equip: (id: string) => void
   buy: (id: string, currency: "coins" | "cores") => void
   claimDaily: () => string[]
+  claimWeekly: () => string[]
   applyRun: (payout: RunPayout, announce?: boolean) => string[]
   purchase: (productId: string, outcome?: PaymentOutcome) => Promise<{ ok: boolean; message: string }>
   restore: () => Promise<void>
@@ -75,10 +77,12 @@ function snapshot(state: Store): Persisted {
     coins: state.coins,
     cores: state.cores,
     owned: state.owned,
+    trucks: state.trucks,
     truckId: state.truckId,
     loadouts: state.loadouts,
     stats: state.stats,
     questRewarded: state.questRewarded,
+    weeklyRewardedWeek: state.weeklyRewardedWeek,
     seenIntro: state.seenIntro,
     sound: state.sound,
   }
@@ -123,8 +127,13 @@ export const useGame = create<Store>((set, get) => {
       commit(dated, true)
       return dated.error ? [dated.error] : dated.toasts
     },
+    claimWeekly: () => {
+      const dated = claimWeeklyLogic(snapshot(get()), localToday())
+      commit(dated, true)
+      return dated.error ? [dated.error] : dated.toasts
+    },
     applyRun: (payout, announce = false) => {
-      const result = applyRunLogic(snapshot(get()), payout, { announce })
+      const result = applyRunLogic(snapshot(get()), payout, { announce, today: localToday() })
       commit({ ...result, toasts: announce ? result.toasts : [] }, true)
       return result.toasts
     },

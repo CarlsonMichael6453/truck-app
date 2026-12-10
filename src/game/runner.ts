@@ -2,6 +2,20 @@ import type { Lane, Track, TrackEntity } from "../content/types"
 
 export type RunStatus = "running" | "finished" | "crashed" | "bailed"
 
+/**
+ * What the equipped parts do on the trail. One honest effect per category:
+ * mud tires ignore mud, a real lift clears rocks, a steel bumper eats one
+ * hit, and a light bar makes night coin lines pay double.
+ */
+export type RunKit = {
+  mudProof: boolean
+  rockClearance: boolean
+  guard: boolean
+  lightBar: boolean
+}
+
+export const NO_KIT: RunKit = { mudProof: false, rockClearance: false, guard: false, lightBar: false }
+
 export type RunState = {
   z: number
   lane: Lane
@@ -14,9 +28,11 @@ export type RunState = {
   elapsed: number
   status: RunStatus
   resolved: Record<string, true>
+  kit: RunKit
+  guardUsed: boolean
 }
 
-export type RunEvent = { type: "coin" | "hit" | "mud" | "boost" | "finish" | "crash" }
+export type RunEvent = { type: "coin" | "hit" | "mud" | "boost" | "finish" | "crash" | "clear" | "guard" }
 
 export type RunInput = { move: -1 | 0 | 1 }
 
@@ -30,7 +46,7 @@ export type RunPayout = {
   status: Exclude<RunStatus, "running">
 }
 
-export function createRun(): RunState {
+export function createRun(kit?: Partial<RunKit>): RunState {
   return {
     z: 0,
     lane: 1,
@@ -43,6 +59,8 @@ export function createRun(): RunState {
     elapsed: 0,
     status: "running",
     resolved: {},
+    kit: { ...NO_KIT, ...kit },
+    guardUsed: false,
   }
 }
 
@@ -69,6 +87,8 @@ export function stepRun(
   let boost = Math.max(0, state.boost - step)
   let mud = Math.max(0, state.mud - step)
   let invuln = Math.max(0, state.invuln - step)
+  let guardUsed = state.guardUsed
+  const kit = state.kit
 
   for (const entity of track.entities) {
     if (resolved[entity.id]) continue
@@ -77,18 +97,28 @@ export function stepRun(
     if (entity.lane !== lane) continue
     const effect = applyEntity(entity)
     if (effect === "coin") {
-      coins += 1
+      coins += track.night && kit.lightBar ? 2 : 1
       events.push({ type: "coin" })
     } else if (effect === "mud") {
-      mud = 1.15
-      events.push({ type: "mud" })
+      if (!kit.mudProof) {
+        mud = 1.15
+        events.push({ type: "mud" })
+      }
     } else if (effect === "boost") {
       boost = 1.45
       events.push({ type: "boost" })
+    } else if (entity.kind === "rock" && kit.rockClearance) {
+      events.push({ type: "clear" })
     } else if (invuln <= 0) {
-      hits += 1
-      invuln = 0.85
-      events.push({ type: "hit" })
+      if (kit.guard && !guardUsed) {
+        guardUsed = true
+        invuln = 0.85
+        events.push({ type: "guard" })
+      } else {
+        hits += 1
+        invuln = 0.85
+        events.push({ type: "hit" })
+      }
     }
   }
 
@@ -116,6 +146,8 @@ export function stepRun(
       elapsed: state.elapsed + step,
       status,
       resolved,
+      kit,
+      guardUsed,
     },
     events,
   }

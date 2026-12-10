@@ -2,6 +2,7 @@ import {
   FINISHES,
   PAINTS,
   PARTS,
+  STARTER_TRUCK_IDS,
   TRUCKS,
   isFreePart,
   paintById,
@@ -10,7 +11,7 @@ import {
   truckById,
 } from "../content/catalog"
 import { productById } from "../content/products"
-import { DAILY_REWARDS, QUESTS } from "../content/quests"
+import { DAILY_REWARDS, QUESTS, WEEKLY_QUEST } from "../content/quests"
 import type { Loadout, Part, Quest, QuestMetric } from "../content/types"
 import type { RunPayout } from "./runner"
 
@@ -34,6 +35,8 @@ export type Stats = {
   dailiesClaimed: number
   streak: number
   lastDaily: string | null
+  weekKey: string | null
+  weekDistance: number
   purchasedProductIds: string[]
   receipts: Receipt[]
 }
@@ -43,10 +46,12 @@ export type Persisted = {
   coins: number
   cores: number
   owned: string[]
+  trucks: string[]
   truckId: string
   loadouts: Record<string, Loadout>
   stats: Stats
   questRewarded: string[]
+  weeklyRewardedWeek: string | null
   seenIntro: boolean
   sound: boolean
 }
@@ -69,6 +74,8 @@ export function emptyStats(): Stats {
     dailiesClaimed: 0,
     streak: 0,
     lastDaily: null,
+    weekKey: null,
+    weekDistance: 0,
     purchasedProductIds: [],
     receipts: [],
   }
@@ -82,10 +89,12 @@ export function defaultPersisted(): Persisted {
     coins: 750,
     cores: 0,
     owned: PARTS.filter(isFreePart).map((part) => part.id),
+    trucks: [...STARTER_TRUCK_IDS],
     truckId: TRUCKS[0]?.id ?? "ridgehaul-summit",
     loadouts,
     stats: emptyStats(),
     questRewarded: [],
+    weeklyRewardedWeek: null,
     seenIntro: false,
     sound: false,
   }
@@ -105,6 +114,23 @@ export function previousDayKey(key: string): string {
   return localDayKey(date)
 }
 
+/** The Monday of the week containing a day key, as a day key. */
+export function weekKeyOf(dayKey: string): string {
+  const [y, m, d] = dayKey.split("-").map(Number)
+  const date = new Date(y || 1970, (m || 1) - 1, d || 1)
+  date.setDate(date.getDate() - ((date.getDay() + 6) % 7))
+  return localDayKey(date)
+}
+
+export function truckUnlocked(state: Persisted, truckId: string): boolean {
+  return state.trucks.includes(truckId)
+}
+
+/** The quest that brings a truck into the bay, if it is still locked. */
+export function unlockQuestFor(truckId: string): Quest | undefined {
+  return QUESTS.find((quest) => quest.rewardTruckId === truckId)
+}
+
 export function normalize(raw: unknown): Persisted {
   const base = defaultPersisted()
   if (!raw || typeof raw !== "object") return base
@@ -113,6 +139,12 @@ export function normalize(raw: unknown): Persisted {
   if (Array.isArray(data.owned)) {
     for (const id of data.owned) {
       if (typeof id === "string" && partById(id)) owned.add(id)
+    }
+  }
+  const trucks = new Set(base.trucks)
+  if (Array.isArray(data.trucks)) {
+    for (const id of data.trucks) {
+      if (typeof id === "string" && truckById(id)) trucks.add(id)
     }
   }
   const truckId = typeof data.truckId === "string" && truckById(data.truckId) ? data.truckId : base.truckId
@@ -129,12 +161,17 @@ export function normalize(raw: unknown): Persisted {
     coins: clampCount(data.coins, base.coins),
     cores: clampCount(data.cores, base.cores),
     owned: [...owned],
+    trucks: [...trucks],
     truckId,
     loadouts,
     stats: sanitizeStats(data.stats),
     questRewarded: Array.isArray(data.questRewarded)
       ? data.questRewarded.filter((id): id is string => typeof id === "string" && QUESTS.some((quest) => quest.id === id))
       : [],
+    weeklyRewardedWeek:
+      typeof data.weeklyRewardedWeek === "string" && /^\d{4}-\d{2}-\d{2}$/.test(data.weeklyRewardedWeek)
+        ? data.weeklyRewardedWeek
+        : null,
     seenIntro: data.seenIntro === true,
     sound: data.sound === true,
   }
@@ -192,6 +229,8 @@ function sanitizeStats(value: unknown): Stats {
     dailiesClaimed: clampCount(stats.dailiesClaimed, 0),
     streak: clampCount(stats.streak, 0),
     lastDaily: typeof stats.lastDaily === "string" && /^\d{4}-\d{2}-\d{2}$/.test(stats.lastDaily) ? stats.lastDaily : null,
+    weekKey: typeof stats.weekKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(stats.weekKey) ? stats.weekKey : null,
+    weekDistance: clampCount(stats.weekDistance, 0),
     purchasedProductIds: purchased,
     receipts,
   }
@@ -235,7 +274,12 @@ export function grantReadyQuests(state: Persisted): { state: Persisted; toasts: 
 }
 
 function applyQuestReward(state: Persisted, quest: Quest): { state: Persisted; toasts: string[] } {
-  let next: Persisted = { ...state, questRewarded: [...state.questRewarded, quest.id], owned: [...state.owned] }
+  let next: Persisted = {
+    ...state,
+    questRewarded: [...state.questRewarded, quest.id],
+    owned: [...state.owned],
+    trucks: [...state.trucks],
+  }
   const toasts: string[] = []
   if (quest.rewardCoins) {
     next = { ...next, coins: next.coins + quest.rewardCoins }
@@ -250,6 +294,17 @@ function applyQuestReward(state: Persisted, quest: Quest): { state: Persisted; t
       const coins = quest.duplicateCoins ?? 0
       next = { ...next, coins: next.coins + coins }
       toasts.push(`${quest.title}: you already had that part. +${coins} coins.`)
+    }
+  }
+  if (quest.rewardTruckId) {
+    const truck = truckById(quest.rewardTruckId)
+    if (truck && !next.trucks.includes(truck.id)) {
+      next = { ...next, trucks: [...next.trucks, truck.id] }
+      toasts.push(`${truck.brand} ${truck.model} unlocked. It's in the bay.`)
+    } else {
+      const coins = quest.duplicateCoins ?? 0
+      next = { ...next, coins: next.coins + coins }
+      toasts.push(`${quest.title}: that truck is already in the bay. +${coins} coins.`)
     }
   }
   return { state: next, toasts }
@@ -269,17 +324,35 @@ export function selectTruck(state: Persisted, truckId: string): ActionResult {
   return { state: { ...state, truckId }, toasts: [] }
 }
 
+/** Locked trucks can be looked at, but not painted, fitted, or run. */
+function currentTruckLocked(state: Persisted): ActionResult | null {
+  if (truckUnlocked(state, state.truckId)) return null
+  const quest = unlockQuestFor(state.truckId)
+  const truck = truckById(state.truckId)
+  const name = truck ? `${truck.brand} ${truck.model}` : "That truck"
+  return fail(
+    state,
+    quest ? `${name} is locked. Quest: ${quest.title} — ${quest.detail}` : `${name} is locked.`,
+  )
+}
+
 export function setPaint(state: Persisted, paintId: string): ActionResult {
+  const locked = currentTruckLocked(state)
+  if (locked) return locked
   if (!PAINTS.some((paint) => paint.id === paintId)) return fail(state, "Unknown paint.")
   return { state: updateLoadout(state, { paint: paintId }), toasts: [] }
 }
 
 export function setFinish(state: Persisted, finishId: string): ActionResult {
+  const locked = currentTruckLocked(state)
+  if (locked) return locked
   if (!FINISHES.some((finish) => finish.id === finishId)) return fail(state, "Unknown finish.")
   return { state: updateLoadout(state, { finish: finishId }), toasts: [] }
 }
 
 export function equipPart(state: Persisted, partId: string): ActionResult {
+  const locked = currentTruckLocked(state)
+  if (locked) return locked
   const part = partById(partId)
   if (!part) return fail(state, "Unknown part.")
   if (!state.owned.includes(partId)) return fail(state, "You don't own that yet.")
@@ -287,6 +360,8 @@ export function equipPart(state: Persisted, partId: string): ActionResult {
 }
 
 export function buyPart(state: Persisted, partId: string, currency: "coins" | "cores"): ActionResult {
+  const locked = currentTruckLocked(state)
+  if (locked) return locked
   const part = partById(partId)
   if (!part) return fail(state, "Unknown part.")
   if (state.owned.includes(partId)) return fail(state, "Already in the garage.")
@@ -352,8 +427,14 @@ export function claimDaily(state: Persisted, today: string): ActionResult {
   return withQuests(next, toasts)
 }
 
-export function applyRun(state: Persisted, payout: RunPayout, options?: { announce?: boolean }): ActionResult {
+export function applyRun(
+  state: Persisted,
+  payout: RunPayout,
+  options?: { announce?: boolean; today?: string },
+): ActionResult {
   const counted = payout.finished || payout.distance >= 40
+  const week =
+    options?.today && /^\d{4}-\d{2}-\d{2}$/.test(options.today) ? weekKeyOf(options.today) : null
   const next: Persisted = {
     ...state,
     coins: state.coins + Math.max(0, payout.coins),
@@ -365,10 +446,43 @@ export function applyRun(state: Persisted, payout: RunPayout, options?: { announ
       gulchFinishes: state.stats.gulchFinishes + (payout.finished && payout.trackId === "gulch" ? 1 : 0),
       bestDistance: Math.max(state.stats.bestDistance, payout.distance),
       bestCoins: Math.max(state.stats.bestCoins, payout.coins),
+      weekKey: week ?? state.stats.weekKey,
+      weekDistance:
+        week === null
+          ? state.stats.weekDistance
+          : state.stats.weekKey === week
+            ? state.stats.weekDistance + payout.distance
+            : payout.distance,
     },
   }
   const toasts = options?.announce ? [`Banked ${payout.coins} coins from the trail.`] : []
   return withQuests(next, toasts)
+}
+
+export function weeklyView(state: Persisted, today: string) {
+  const week = weekKeyOf(today)
+  const current = state.stats.weekKey === week
+  return {
+    ...WEEKLY_QUEST,
+    week,
+    raw: current ? state.stats.weekDistance : 0,
+    value: Math.min(current ? state.stats.weekDistance : 0, WEEKLY_QUEST.goal),
+    claimed: state.weeklyRewardedWeek === week,
+    ready: current && state.stats.weekDistance >= WEEKLY_QUEST.goal && state.weeklyRewardedWeek !== week,
+  }
+}
+
+export function claimWeekly(state: Persisted, today: string): ActionResult {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return fail(state, "Bad date.")
+  const view = weeklyView(state, today)
+  if (view.claimed) return fail(state, "Already claimed this week.")
+  if (!view.ready) return fail(state, "The long haul isn't covered yet.")
+  const next: Persisted = {
+    ...state,
+    coins: state.coins + WEEKLY_QUEST.rewardCoins,
+    weeklyRewardedWeek: view.week,
+  }
+  return { state: next, toasts: [`${WEEKLY_QUEST.title}: +${WEEKLY_QUEST.rewardCoins} coins.`] }
 }
 
 export function grantProduct(

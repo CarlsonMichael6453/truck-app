@@ -1,15 +1,23 @@
 import { describe, expect, it } from "vitest"
-import { PARTS, TRUCKS, isFreePart, paintById, partById } from "./catalog"
+import { PARTS, STARTER_TRUCK_IDS, TRUCKS, isFreePart, paintById, partById, truckById } from "./catalog"
 import { PRODUCTS } from "./products"
 import { QUESTS } from "./quests"
 import { TRACKS } from "./tracks"
 
 describe("catalog", () => {
-  it("ships at least 25 parts and four fictional trucks", () => {
+  it("ships at least 25 parts and fifteen fictional trucks", () => {
     expect(PARTS.length).toBeGreaterThanOrEqual(25)
-    expect(TRUCKS).toHaveLength(4)
+    expect(TRUCKS).toHaveLength(15)
     expect(new Set(PARTS.map((part) => part.id)).size).toBe(PARTS.length)
     expect(new Set(TRUCKS.map((truck) => truck.id)).size).toBe(TRUCKS.length)
+    for (const id of STARTER_TRUCK_IDS) expect(truckById(id)).toBeTruthy()
+  })
+
+  it("gives every non-starter truck exactly one unlock quest", () => {
+    const rewarded = QUESTS.flatMap((quest) => (quest.rewardTruckId ? [quest.rewardTruckId] : []))
+    const unlockable = TRUCKS.map((truck) => truck.id).filter((id) => !STARTER_TRUCK_IDS.includes(id))
+    expect(new Set(rewarded).size).toBe(rewarded.length)
+    expect([...rewarded].sort()).toEqual([...unlockable].sort())
   })
 
   it("gives every paid part a coin price so it can be earned", () => {
@@ -33,6 +41,7 @@ describe("catalog", () => {
   it("points quests and truck paints at real ids", () => {
     for (const quest of QUESTS) {
       if (quest.rewardPartId) expect(partById(quest.rewardPartId)?.coins).toBeGreaterThan(0)
+      if (quest.rewardTruckId) expect(truckById(quest.rewardTruckId), quest.id).toBeTruthy()
     }
     for (const truck of TRUCKS) expect(paintById(truck.paint)).toBeTruthy()
   })
@@ -46,7 +55,13 @@ describe("catalog", () => {
     }
   })
 
-  it("uses two distinct tracks", () => {
-    expect(TRACKS.map((track) => track.id)).toEqual(["switchback", "gulch"])
+  it("uses four distinct tracks, one of them a night run", () => {
+    expect(TRACKS.map((track) => track.id)).toEqual([
+      "switchback",
+      "gulch",
+      "veldt-crossing",
+      "northline-night",
+    ])
+    expect(TRACKS.filter((track) => track.night).map((track) => track.id)).toEqual(["northline-night"])
   })
 })

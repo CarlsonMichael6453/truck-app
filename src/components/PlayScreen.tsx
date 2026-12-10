@@ -4,12 +4,25 @@ import { DAILY_REWARDS } from "../content/quests"
 import { TRACKS } from "../content/tracks"
 import type { Loadout } from "../content/types"
 import { drawRun, type Dust, type RunLook } from "../game/drawRun"
-import { previewStreak, questViews } from "../game/logic"
-import { bailRun, createRun, previewCoins, settleRun, stepRun, type RunPayout, type RunState } from "../game/runner"
-import { playTone } from "../game/sfx"
+import { previewStreak, questViews, truckUnlocked, unlockQuestFor, weeklyView } from "../game/logic"
+import { bailRun, createRun, previewCoins, settleRun, stepRun, type RunKit, type RunPayout, type RunState } from "../game/runner"
+import { playTone, setEngineEnabled, setEngineSpeed, startEngine, stopEngine } from "../game/sfx"
 import { useGame } from "../game/store"
 import { formatCount } from "../lib/format"
 import { Button } from "./ui/button"
+
+function kitOf(loadout: Loadout | undefined): RunKit {
+  const tire = partById(loadout?.tire ?? "ti-hwy")
+  const lift = partById(loadout?.lift ?? "lf-0")
+  const bumper = partById(loadout?.bumper ?? "bp-factory")
+  const light = partById(loadout?.light ?? "lt-pods")
+  return {
+    mudProof: tire?.slot === "tire" && tire.look.tread === "mud",
+    rockClearance: lift?.slot === "lift" && lift.look.inches >= 4,
+    guard: bumper?.slot === "bumper" && bumper.look.kind !== "factory",
+    lightBar: light?.slot === "light" && (light.look.kind === "bar" || light.look.kind === "dual"),
+  }
+}
 
 function lookOf(loadout: Loadout | undefined): RunLook {
   const paint = paintById(loadout?.paint ?? "copper")?.hex ?? "#c4622d"
@@ -84,6 +97,9 @@ function Lobby({ trackId, onTrack, onStart }: { trackId: string; onTrack: (id: s
   const reward = DAILY_REWARDS[(Math.max(1, streak) - 1) % DAILY_REWARDS.length]
   const claimed = state.stats.lastDaily === today
   const quests = questViews(state)
+  const weekly = weeklyView(state, today)
+  const currentLocked = !truckUnlocked(state, state.truckId)
+  const currentQuest = currentLocked ? unlockQuestFor(state.truckId) : undefined
   return (
     <div className="mx-auto h-full max-w-xl overflow-auto px-4 py-4">
       <div className="rounded-3xl border border-white/10 bg-panel p-4">
@@ -98,6 +114,23 @@ function Lobby({ trackId, onTrack, onStart }: { trackId: string; onTrack: (id: s
           </Button>
         </div>
       </div>
+      <div className="mt-3 rounded-3xl border border-white/10 bg-panel p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs uppercase tracking-[0.16em] text-copper">Weekly quest</p>
+            <h2 className="font-display text-3xl leading-none">{weekly.title}</h2>
+            <p className="mt-1 text-sm text-muted">
+              {weekly.detail} {formatCount(weekly.value)} of {formatCount(weekly.goal)} m this week · +{formatCount(weekly.rewardCoins)} coins.
+            </p>
+          </div>
+          <Button disabled={!weekly.ready} onClick={() => state.claimWeekly()}>
+            {weekly.claimed ? "Claimed" : "Claim"}
+          </Button>
+        </div>
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-ink">
+          <div className="h-full bg-copper" style={{ width: `${(weekly.value / weekly.goal) * 100}%` }} />
+        </div>
+      </div>
       <div className="mt-4 flex items-center justify-between">
         <h2 className="font-display text-3xl">Trails</h2>
         <button type="button" className="text-xs text-muted" onClick={() => state.toggleSound()}>
@@ -107,8 +140,14 @@ function Lobby({ trackId, onTrack, onStart }: { trackId: string; onTrack: (id: s
       <p className="text-sm text-muted">Best haul {formatCount(state.stats.bestCoins)} coins · {formatCount(state.stats.bestDistance)} m</p>
       <div className="mt-3 grid gap-3">
         {TRACKS.map((trail) => {
-          const locked = state.stats.finishes < trail.unlockFinishes
+          const locked =
+            state.stats.finishes < trail.unlockFinishes ||
+            state.stats.gulchFinishes < (trail.unlockGulchFinishes ?? 0)
           const selected = trail.id === trackId
+          const lockNote =
+            trail.unlockGulchFinishes && state.stats.gulchFinishes < trail.unlockGulchFinishes
+              ? "Finish Gulch to open this run."
+              : `Finish any trail ${trail.unlockFinishes} time${trail.unlockFinishes === 1 ? "" : "s"} to open this route.`
           return (
             <button
               key={trail.id}
@@ -118,14 +157,19 @@ function Lobby({ trackId, onTrack, onStart }: { trackId: string; onTrack: (id: s
               className={`rounded-3xl border p-4 text-left ${selected ? "border-copper bg-panel" : "border-white/10 bg-panel-2"} disabled:opacity-50`}
             >
               <p className="font-display text-2xl leading-none">{trail.name}</p>
-              <p className="mt-1 text-sm text-muted">{locked ? "Finish Switchback once to open this wash." : trail.blurb}</p>
+              <p className="mt-1 text-sm text-muted">{locked ? lockNote : trail.blurb}</p>
             </button>
           )
         })}
       </div>
-      <Button className="mt-4 w-full" size="lg" onClick={onStart}>
-        Run {TRACKS.find((item) => item.id === trackId)?.name}
+      <Button className="mt-4 w-full" size="lg" disabled={currentLocked} onClick={onStart}>
+        {currentLocked ? "Current truck is locked" : `Run ${TRACKS.find((item) => item.id === trackId)?.name}`}
       </Button>
+      {currentLocked && currentQuest ? (
+        <p className="mt-2 text-sm text-muted">
+          Quest: {currentQuest.title} — {currentQuest.detail} Pick an unlocked truck in the garage to run.
+        </p>
+      ) : null}
       <h2 className="mt-6 font-display text-3xl">Quests</h2>
       <ul className="mt-2 space-y-2 pb-6">
         {quests.map((quest) => (
@@ -152,15 +196,17 @@ function localDay() {
 
 function RunView({ track, onDone }: { track: (typeof TRACKS)[number]; onDone: (payout: RunPayout, notes: string[]) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const stateRef = useRef<RunState>(createRun())
+  const loadout = useGame((s) => s.loadouts[s.truckId])
+  const stateRef = useRef<RunState>(createRun(kitOf(loadout)))
   const inputRef = useRef<-1 | 0 | 1>(0)
   const pausedRef = useRef(false)
   const settled = useRef(false)
   const dust = useRef<Dust[]>([])
   const onDoneRef = useRef(onDone)
   onDoneRef.current = onDone
-  const look = lookOf(useGame((s) => s.loadouts[s.truckId]))
+  const look = lookOf(loadout)
   const lookRef = useRef(look)
+  const hudZ = useRef(0)
   lookRef.current = look
   const sound = useGame((s) => s.sound)
   const soundRef = useRef(sound)
@@ -171,9 +217,11 @@ function RunView({ track, onDone }: { track: (typeof TRACKS)[number]; onDone: (p
 
   useEffect(() => {
     useGame.getState().setRunActive(true)
+    startEngine(soundRef.current)
     const timer = window.setTimeout(() => setHint(false), 4500)
     return () => {
       window.clearTimeout(timer)
+      stopEngine()
       useGame.getState().setRunActive(false)
       if (!settled.current && stateRef.current.z > 20) {
         settled.current = true
@@ -181,6 +229,10 @@ function RunView({ track, onDone }: { track: (typeof TRACKS)[number]; onDone: (p
       }
     }
   }, [track])
+
+  useEffect(() => {
+    setEngineEnabled(sound)
+  }, [sound])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -209,10 +261,13 @@ function RunView({ track, onDone }: { track: (typeof TRACKS)[number]; onDone: (p
         for (const event of stepped.events) {
           if (event.type === "coin") playTone(soundRef.current, 880, 0.05, 0.03)
           if (event.type === "hit") playTone(soundRef.current, 90, 0.12, 0.05)
+          if (event.type === "guard") playTone(soundRef.current, 220, 0.1, 0.045)
+          if (event.type === "clear") playTone(soundRef.current, 340, 0.05, 0.025)
           if (event.type === "finish") playTone(soundRef.current, 520, 0.14, 0.04)
         }
         if (stepped.state.status !== "running") {
           settled.current = true
+          stopEngine()
           const payout = settleRun(stepped.state, track)
           const questNotes = useGame.getState().applyRun(payout, false)
           onDoneRef.current(payout, questNotes)
@@ -226,7 +281,11 @@ function RunView({ track, onDone }: { track: (typeof TRACKS)[number]; onDone: (p
         drawRun(ctx, canvas.clientWidth, canvas.clientHeight, stateRef.current, track, lookRef.current, now / 1000, dust.current)
       }
       if (now - hudAt > 100) {
+        const dz = stateRef.current.z - hudZ.current
+        const interval = Math.max(0.001, (now - hudAt) / 1000)
+        hudZ.current = stateRef.current.z
         hudAt = now
+        setEngineSpeed(dz / interval / (track.speed * 1.45))
         setHud({
           distance: Math.floor(stateRef.current.z),
           coins: previewCoins(stateRef.current),

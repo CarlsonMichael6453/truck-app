@@ -1,14 +1,43 @@
 import { ContactShadows, Environment, Lightformer, OrbitControls } from "@react-three/drei"
-import { Canvas } from "@react-three/fiber"
+import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing"
-import { Suspense, useEffect, useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import * as THREE from "three"
 import { TRUCKS } from "../content/catalog"
 import type { Loadout, TruckSpec } from "../content/types"
+import { makeCapture, registerCapture } from "./capture"
 import { preloadTrucks, TruckModel } from "./TruckModel"
 import { makeBlobTexture, makeConcreteTexture, makePosterTexture, makeWallTexture } from "./textures"
 
 const TARGET: [number, number, number] = [0, 0.9, 0.1]
+
+export type GarageView = "orbit" | "front" | "bed" | "wheel"
+
+function presetFor(view: GarageView, spec: TruckSpec): { pos: [number, number, number]; target: [number, number, number] } {
+  const frontZ = spec.wheelbase / 2 + spec.frontOverhang
+  const rearZ = -spec.wheelbase / 2 - spec.rearOverhang
+  switch (view) {
+    case "front":
+      return { pos: [2.0, 0.95, frontZ + 2.3], target: [0, 0.8, frontZ - 0.5] }
+    case "bed":
+      return { pos: [-2.6, 2.1, rearZ - 1.4], target: [0, 0.95, rearZ + 0.7] }
+    case "wheel":
+      return { pos: [spec.track / 2 + 1.15, 0.5, spec.wheelbase / 2 + 0.85], target: [spec.track / 2, 0.38, spec.wheelbase / 2] }
+    default:
+      return { pos: [4.6, 1.7, 5.5], target: TARGET }
+  }
+}
+
+function CaptureBridge() {
+  const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
+  const camera = useThree((s) => s.camera)
+  useEffect(() => {
+    registerCapture(makeCapture(gl, scene, camera))
+    return () => registerCapture(null)
+  }, [gl, scene, camera])
+  return null
+}
 
 function shotView(): { pos: [number, number, number]; target: [number, number, number] } | null {
   if (typeof window === "undefined") return null
@@ -96,31 +125,85 @@ function Lights() {
   )
 }
 
-function LookControls({ active }: { active: boolean }) {
+type OrbitControlsImpl = {
+  object: THREE.Camera
+  target: THREE.Vector3
+  update: () => void
+}
+
+const glidePos = new THREE.Vector3()
+const glideTarget = new THREE.Vector3()
+
+function LookControls({
+  active,
+  view,
+  spec,
+  onFreeLook,
+}: {
+  active: boolean
+  view: GarageView
+  spec: TruckSpec
+  onFreeLook: () => void
+}) {
   const shot = useMemo(() => shotView(), [])
   const reduced = useMemo(
     () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     [],
   )
   const [moved, setMoved] = useState(false)
+  const controlsRef = useRef<OrbitControlsImpl | null>(null)
+  const gliding = useRef(false)
+  const bookmarked = view !== "orbit"
+  useEffect(() => {
+    gliding.current = true
+  }, [view, spec.id])
+  useFrame((_, dt) => {
+    const controls = controlsRef.current
+    if (!controls || !gliding.current) return
+    const preset = presetFor(view, spec)
+    glidePos.set(...preset.pos)
+    glideTarget.set(...preset.target)
+    const k = 1 - Math.exp(-Math.min(dt, 0.05) * 3.4)
+    controls.object.position.lerp(glidePos, k)
+    controls.target.lerp(glideTarget, k)
+    if (controls.object.position.distanceTo(glidePos) < 0.03) gliding.current = false
+    controls.update()
+  })
   return (
     <OrbitControls
+      ref={controlsRef as never}
       enablePan={false}
       enableDamping
       dampingFactor={0.08}
-      autoRotate={active && !reduced && !moved && !shot}
+      autoRotate={active && !reduced && !moved && !shot && !bookmarked}
       autoRotateSpeed={0.55}
-      minPolarAngle={shot ? 0.4 : 0.95}
-      maxPolarAngle={shot ? 1.7 : 1.4}
-      minDistance={shot ? 0.35 : 3.6}
+      minPolarAngle={shot || bookmarked ? 0.4 : 0.95}
+      maxPolarAngle={shot || bookmarked ? 1.7 : 1.4}
+      minDistance={shot || bookmarked ? 0.35 : 3.6}
       maxDistance={8.4}
       target={shot?.target ?? TARGET}
-      onStart={() => setMoved(true)}
+      onStart={() => {
+        setMoved(true)
+        gliding.current = false
+        onFreeLook()
+      }}
     />
   )
 }
 
-export function GarageScene({ spec, loadout, active }: { spec: TruckSpec; loadout: Loadout; active: boolean }) {
+export function GarageScene({
+  spec,
+  loadout,
+  active,
+  view = "orbit",
+  onFreeLook = () => {},
+}: {
+  spec: TruckSpec
+  loadout: Loadout
+  active: boolean
+  view?: GarageView
+  onFreeLook?: () => void
+}) {
   const shot = useMemo(() => shotView(), [])
   const fancy = useMemo(() => {
     if (typeof window === "undefined") return true
@@ -158,7 +241,8 @@ export function GarageScene({ spec, loadout, active }: { spec: TruckSpec; loadou
       <Lights />
       <SetDressing />
       <ContactShadows position={[0, 0.01, 0.1]} opacity={0.48} scale={14} blur={2.4} far={4.2} resolution={512} />
-      <LookControls active={active} />
+      <LookControls active={active} view={view} spec={spec} onFreeLook={onFreeLook} />
+      <CaptureBridge />
       {fancy ? (
         <EffectComposer enableNormalPass={false} multisampling={0}>
           <Bloom intensity={0.16} luminanceThreshold={0.86} mipmapBlur radius={0.35} />

@@ -15,9 +15,19 @@ import {
 } from "../content/catalog"
 import type { CategoryId, Rarity } from "../content/types"
 import { formatCount } from "../lib/format"
+import { unlockQuestFor } from "../game/logic"
 import { useGame } from "../game/store"
-import { GarageScene } from "../three/GarageScene"
+import { captureTruckImage } from "../three/capture"
+import { GarageScene, type GarageView } from "../three/GarageScene"
+import { Postcard } from "./Postcard"
 import { Button } from "./ui/button"
+
+const VIEW_BUTTONS: { id: GarageView; label: string }[] = [
+  { id: "orbit", label: "Orbit" },
+  { id: "front", label: "Front" },
+  { id: "bed", label: "Bed" },
+  { id: "wheel", label: "Wheel" },
+]
 
 function hasWebGL() {
   try {
@@ -32,6 +42,7 @@ export function GarageScreen({ active }: { active: boolean }) {
   const truckId = useGame((s) => s.truckId)
   const loadout = useGame((s) => s.loadouts[s.truckId])
   const owned = useGame((s) => s.owned)
+  const trucksOwned = useGame((s) => s.trucks)
   const coins = useGame((s) => s.coins)
   const cores = useGame((s) => s.cores)
   const seenIntro = useGame((s) => s.seenIntro)
@@ -43,21 +54,54 @@ export function GarageScreen({ active }: { active: boolean }) {
   const dismissIntro = useGame((s) => s.dismissIntro)
   const setTab = useGame((s) => s.setTab)
   const [category, setCategory] = useState<CategoryId>("paint")
+  const [view, setView] = useState<GarageView>("orbit")
+  const [postcard, setPostcard] = useState<string | null>(null)
   const [webgl] = useState(hasWebGL)
   const truck = truckById(truckId) ?? TRUCKS[0]
   if (!truck || !loadout) return null
+  const locked = !trucksOwned.includes(truck.id)
+  const unlockQuest = locked ? unlockQuestFor(truck.id) : undefined
   const index = TRUCKS.findIndex((item) => item.id === truck.id)
   const equipped = loadout[category === "paint" ? "wheel" : category]
   return (
     <div className="flex h-full min-h-0 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_400px]">
       <div className="relative min-h-[240px] flex-1">
         {webgl ? (
-          <GarageScene spec={truck} loadout={loadout} active={active} />
+          <GarageScene spec={truck} loadout={loadout} active={active} view={view} onFreeLook={() => setView("orbit")} />
         ) : (
           <div className="grid h-full place-items-center p-6 text-center text-sm text-muted">
             This browser can't open the 3D bay. Parts and the trail still work.
           </div>
         )}
+        {webgl ? (
+          <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+            {VIEW_BUTTONS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={view === item.id}
+                onClick={() => setView(item.id)}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold ${view === item.id ? "bg-copper text-ink" : "bg-ink/70 text-cream"}`}
+              >
+                {item.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                const shot = captureTruckImage()
+                if (shot) setPostcard(shot)
+              }}
+              className="rounded-full bg-ink/70 px-3 py-1.5 text-xs font-semibold text-cream"
+            >
+              Postcard
+            </button>
+          </div>
+        ) : null}
+        {locked ? (
+          <p className="absolute right-3 top-3 rounded-full bg-ink/80 px-3 py-1.5 text-xs font-semibold text-copper">Locked</p>
+        ) : null}
+        {postcard ? <Postcard image={postcard} onClose={() => setPostcard(null)} /> : null}
         <p className="pointer-events-none absolute bottom-3 left-4 text-xs text-cream/80">Drag to look · pinch to zoom</p>
         {seenIntro ? null : (
           <div className="absolute inset-x-4 bottom-10 rounded-3xl border border-white/10 bg-ink/90 p-4 shadow-xl">
@@ -86,6 +130,14 @@ export function GarageScreen({ active }: { active: boolean }) {
           </button>
         </div>
         <p className="px-4 pt-2 text-sm text-muted">{truck.blurb}</p>
+        {locked ? (
+          <p className="mx-4 mt-2 rounded-2xl border border-copper/40 bg-panel-2 px-3 py-2 text-sm text-cream">
+            Locked.{" "}
+            {unlockQuest
+              ? `Quest: ${unlockQuest.title} — ${unlockQuest.detail}`
+              : "Earn it on the trail to bring it into the bay."}
+          </p>
+        ) : null}
         <div className="no-scrollbar flex gap-2 overflow-x-auto px-3 py-3">
           {CATEGORIES.map((item) => (
             <button
@@ -106,6 +158,7 @@ export function GarageScreen({ active }: { active: boolean }) {
                   <button
                     key={paint.id}
                     type="button"
+                    disabled={locked}
                     aria-label={paint.name}
                     aria-pressed={loadout.paint === paint.id}
                     onClick={() => setPaint(paint.id)}
@@ -120,6 +173,7 @@ export function GarageScreen({ active }: { active: boolean }) {
                   <button
                     key={finish.id}
                     type="button"
+                    disabled={locked}
                     aria-pressed={loadout.finish === finish.id}
                     onClick={() => setFinish(finish.id)}
                     className={`rounded-full px-3 py-2 text-xs font-semibold ${loadout.finish === finish.id ? "bg-cream text-ink" : "bg-panel-2"}`}
@@ -144,15 +198,15 @@ export function GarageScreen({ active }: { active: boolean }) {
                   <h2 className="font-display text-2xl leading-none">{part.name}</h2>
                   <p className="mt-1 line-clamp-3 flex-1 text-xs text-muted">{part.blurb}</p>
                   {have ? (
-                    <Button size="sm" variant={on ? "secondary" : "default"} className="mt-3" onClick={() => equip(part.id)}>
+                    <Button size="sm" variant={on ? "secondary" : "default"} className="mt-3" disabled={locked} onClick={() => equip(part.id)}>
                       {on ? "Equipped" : "Equip"}
                     </Button>
                   ) : (
                     <div className="mt-3 grid gap-2">
-                      <Button size="sm" disabled={!isFreePart(part) && coins < part.coins} onClick={() => buy(part.id, "coins")}>
+                      <Button size="sm" disabled={locked || (!isFreePart(part) && coins < part.coins)} onClick={() => buy(part.id, "coins")}>
                         {formatCount(part.coins)} coins
                       </Button>
-                      <Button size="sm" variant="secondary" disabled={cores < part.cores} onClick={() => buy(part.id, "cores")}>
+                      <Button size="sm" variant="secondary" disabled={locked || cores < part.cores} onClick={() => buy(part.id, "cores")}>
                         {part.cores} Cores
                       </Button>
                       {cores < part.cores ? (
@@ -168,7 +222,7 @@ export function GarageScreen({ active }: { active: boolean }) {
           )}
         </div>
         <p className="px-4 pb-3 text-xs text-muted">
-          {owned.length} of {PARTS.length} parts in the bay
+          {owned.length} of {PARTS.length} parts · {trucksOwned.length} of {TRUCKS.length} trucks in the bay
         </p>
       </section>
     </div>

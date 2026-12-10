@@ -4,11 +4,14 @@ import {
   applyRun,
   buyPart,
   claimDaily,
+  claimWeekly,
   defaultPersisted,
   equipPart,
   grantProduct,
   normalize,
   restorePurchases,
+  selectTruck,
+  setPaint,
 } from "./logic"
 import type { RunPayout } from "./runner"
 
@@ -120,6 +123,47 @@ describe("economy", () => {
     const cores = grantProduct(defaultPersisted(), "cores_small", "tx-c", "2026-11-24T00:00:00.000Z")
     const wiped = { ...cores.state, cores: 0 }
     expect(restorePurchases(wiped).state.cores).toBe(0)
+  })
+
+  it("starts with the four starter trucks and unlocks the Wren after five runs", () => {
+    let state = defaultPersisted()
+    expect(state.trucks).toEqual([
+      "ridgehaul-summit",
+      "veldt-meridian",
+      "northline-harbor",
+      "kestrel-talon",
+    ])
+    for (let i = 0; i < 5; i += 1) {
+      state = applyRun(state, payout({ distance: 60, coins: 50 })).state
+    }
+    expect(state.trucks).toContain("pebble-wren")
+    expect(state.questRewarded).toContain("truck-wren")
+  })
+
+  it("lets you look at a locked truck but not paint, fit, or buy for it", () => {
+    const viewing = selectTruck(defaultPersisted(), "pebble-wren")
+    expect(viewing.error).toBeUndefined()
+    expect(viewing.state.truckId).toBe("pebble-wren")
+    expect(setPaint(viewing.state, "ink").error).toMatch(/locked/i)
+    expect(equipPart(viewing.state, "wh-five").error).toMatch(/locked/i)
+    expect(buyPart(viewing.state, "ti-at", "coins").error).toMatch(/locked/i)
+  })
+
+  it("banks distance into the week and pays the weekly once", () => {
+    const run = applyRun(defaultPersisted(), payout({ distance: 4100, coins: 10 }), { today: "2026-11-23" })
+    expect(run.state.stats.weekKey).toBe("2026-11-23")
+    expect(run.state.stats.weekDistance).toBe(4100)
+    const claimed = claimWeekly(run.state, "2026-11-25")
+    expect(claimed.error).toBeUndefined()
+    expect(claimed.state.coins).toBe(run.state.coins + 1200)
+    expect(claimWeekly(claimed.state, "2026-11-26").error).toMatch(/already/i)
+    const nextWeek = applyRun(claimed.state, payout({ distance: 100, coins: 0 }), { today: "2026-11-30" })
+    expect(nextWeek.state.stats.weekKey).toBe("2026-11-30")
+    expect(nextWeek.state.stats.weekDistance).toBe(100)
+  })
+
+  it("refuses the weekly before the distance is covered", () => {
+    expect(claimWeekly(defaultPersisted(), "2026-11-25").error).toMatch(/covered/i)
   })
 
   it("repairs a corrupt save without dropping the free garage", () => {

@@ -6,8 +6,10 @@ describe("layoutTruck", () => {
   it("keeps every fictional truck in a drivable envelope", () => {
     for (const truck of TRUCKS) {
       const layout = layoutTruck(truck, 0, 0.38, 0.26)
-      expect(layout.length).toBeGreaterThan(4.2)
-      expect(layout.length).toBeLessThan(6.3)
+      // The envelope grew with the catalog: the compact Wren is 3.88 long
+      // and the 6x6 Sextant is 6.69.
+      expect(layout.length).toBeGreaterThan(3.8)
+      expect(layout.length).toBeLessThan(6.8)
       expect(layout.bed.length).toBeGreaterThan(0.8)
       expect(layout.cab.length).toBeGreaterThan(1)
       expect(layout.frontZ).toBeGreaterThan(layout.frontAxle)

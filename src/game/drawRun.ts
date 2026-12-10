@@ -36,32 +36,59 @@ export function drawRun(
   time: number,
   dust: Dust[],
 ) {
+  const night = Boolean(track.night)
   const sky = ctx.createLinearGradient(0, 0, 0, height)
-  sky.addColorStop(0, "#24160f")
-  sky.addColorStop(0.38, "#c45a32")
-  sky.addColorStop(0.58, "#f0b15a")
-  sky.addColorStop(1, "#6a4632")
+  if (night) {
+    sky.addColorStop(0, "#05070f")
+    sky.addColorStop(0.42, "#101a30")
+    sky.addColorStop(0.62, "#1d2c47")
+    sky.addColorStop(1, "#0c1220")
+  } else {
+    sky.addColorStop(0, "#24160f")
+    sky.addColorStop(0.38, "#c45a32")
+    sky.addColorStop(0.58, "#f0b15a")
+    sky.addColorStop(1, "#6a4632")
+  }
   ctx.fillStyle = sky
   ctx.fillRect(0, 0, width, height)
 
-  const sun = ctx.createRadialGradient(width * 0.72, height * 0.4, 8, width * 0.72, height * 0.4, width * 0.34)
-  sun.addColorStop(0, "rgba(255,236,200,0.95)")
-  sun.addColorStop(1, "rgba(255,170,80,0)")
-  ctx.fillStyle = sun
-  ctx.beginPath()
-  ctx.arc(width * 0.72, height * 0.4, width * 0.34, 0, Math.PI * 2)
-  ctx.fill()
+  if (night) {
+    for (let i = 0; i < 42; i += 1) {
+      const sx = ((i * 137.5 + 31) % 100) / 100
+      const sy = ((i * 89.3 + 17) % 55) / 100
+      ctx.fillStyle = `rgba(230,238,255,${0.35 + ((i * 7) % 10) / 18})`
+      ctx.fillRect(sx * width, sy * height, 2, 2)
+    }
+    const moon = ctx.createRadialGradient(width * 0.74, height * 0.2, 6, width * 0.74, height * 0.2, width * 0.16)
+    moon.addColorStop(0, "rgba(226,236,255,0.95)")
+    moon.addColorStop(0.25, "rgba(190,208,245,0.5)")
+    moon.addColorStop(1, "rgba(160,180,230,0)")
+    ctx.fillStyle = moon
+    ctx.beginPath()
+    ctx.arc(width * 0.74, height * 0.2, width * 0.16, 0, Math.PI * 2)
+    ctx.fill()
+  } else {
+    const sun = ctx.createRadialGradient(width * 0.72, height * 0.4, 8, width * 0.72, height * 0.4, width * 0.34)
+    sun.addColorStop(0, "rgba(255,236,200,0.95)")
+    sun.addColorStop(1, "rgba(255,170,80,0)")
+    ctx.fillStyle = sun
+    ctx.beginPath()
+    ctx.arc(width * 0.72, height * 0.4, width * 0.34, 0, Math.PI * 2)
+    ctx.fill()
+  }
 
-  drawMesa(ctx, width, height, state.z * 0.15, "#31425c", 0.34)
-  drawMesa(ctx, width, height, state.z * 0.28, "#6a4034", 0.4)
+  drawMesa(ctx, width, height, state.z * 0.15, night ? "#0d1626" : "#31425c", 0.34)
+  drawMesa(ctx, width, height, state.z * 0.28, night ? "#131f33" : "#6a4034", 0.4)
 
   for (let i = 16; i >= 0; i -= 1) {
     const a0 = i * 3.2
     const a1 = (i + 1) * 3.2
     const stripe = Math.floor((state.z + a0) / 6) % 2 === 0
-    roadQuad(ctx, width, height, a0, a1, -1.7, 1.7, stripe ? "#3a342f" : "#463e38")
-    roadQuad(ctx, width, height, a0, a1, -3.4, -1.7, "#8a6244")
-    roadQuad(ctx, width, height, a0, a1, 1.7, 3.4, "#8a6244")
+    const road = night ? (stripe ? "#232a36" : "#2b333f") : stripe ? "#3a342f" : "#463e38"
+    const shoulder = night ? "#141a26" : "#8a6244"
+    roadQuad(ctx, width, height, a0, a1, -1.7, 1.7, road)
+    roadQuad(ctx, width, height, a0, a1, -3.4, -1.7, shoulder)
+    roadQuad(ctx, width, height, a0, a1, 1.7, 3.4, shoulder)
   }
 
   const entities = track.entities
@@ -71,7 +98,18 @@ export function drawRun(
   for (const item of entities) {
     if (state.resolved[item.entity.id] && item.entity.kind === "coin") continue
     const p = project(width, height, item.ahead, item.entity.lane - 1)
-    drawEntity(ctx, item.entity.kind, p.x, p.y, p.s * Math.min(width, 520) / 390, time)
+    drawEntity(ctx, item.entity.kind, p.x, p.y, p.s * Math.min(width, 520) / 390, time, night)
+  }
+
+  if (night && (look.light === "bar" || look.light === "dual")) {
+    const pool = project(width, height, 7, state.lanePos - 1)
+    const glow = ctx.createRadialGradient(pool.x, pool.y, 4, pool.x, pool.y, width * 0.3)
+    glow.addColorStop(0, "rgba(214,230,255,0.28)")
+    glow.addColorStop(1, "rgba(214,230,255,0)")
+    ctx.fillStyle = glow
+    ctx.beginPath()
+    ctx.arc(pool.x, pool.y, width * 0.3, 0, Math.PI * 2)
+    ctx.fill()
   }
 
   const player = project(width, height, 0.35, state.lanePos - 1)
@@ -132,8 +170,17 @@ function roadQuad(
   ctx.fill()
 }
 
-function drawEntity(ctx: CanvasRenderingContext2D, kind: string, x: number, y: number, s: number, time: number) {
+function drawEntity(ctx: CanvasRenderingContext2D, kind: string, x: number, y: number, s: number, time: number, night = false) {
   if (kind === "coin") {
+    if (night) {
+      const halo = ctx.createRadialGradient(x, y - 18 * s, 1, x, y - 18 * s, 20 * s)
+      halo.addColorStop(0, "rgba(242,197,110,0.55)")
+      halo.addColorStop(1, "rgba(242,197,110,0)")
+      ctx.fillStyle = halo
+      ctx.beginPath()
+      ctx.arc(x, y - 18 * s, 20 * s, 0, Math.PI * 2)
+      ctx.fill()
+    }
     ctx.fillStyle = "#f2c56e"
     ctx.beginPath()
     ctx.arc(x, y - 18 * s, 8 * s, 0, Math.PI * 2)

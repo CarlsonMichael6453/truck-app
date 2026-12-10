@@ -145,7 +145,17 @@ export type Quest = {
   goal: number
   rewardCoins?: number
   rewardPartId?: string
+  rewardTruckId?: string
   duplicateCoins?: number
+}
+
+/** The repeating weekly long-haul. Progress lives in Stats.weekDistance. */
+export type WeeklyQuest = {
+  id: string
+  title: string
+  detail: string
+  goal: number
+  rewardCoins: number
 }
 
 export type DailyReward = {
@@ -171,5 +181,9 @@ export type Track = {
   length: number
   speed: number
   unlockFinishes: number
+  /** Extra gate: Gulch finishes required on top of unlockFinishes. */
+  unlockGulchFinishes?: number
+  /** Night route: dark palette, and coin lines pay double with a light bar. */
+  night?: boolean
   entities: TrackEntity[]
 }

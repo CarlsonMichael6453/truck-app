@@ -1,4 +1,4 @@
-import type { DailyReward, Quest } from "./types"
+import type { DailyReward, Quest, WeeklyQuest } from "./types"
 
 export const QUESTS: Quest[] = [
   {
@@ -68,7 +68,115 @@ export const QUESTS: Quest[] = [
     rewardPartId: "ti-mud",
     duplicateCoins: 800,
   },
+  {
+    id: "truck-wren",
+    title: "Five trips",
+    detail: "Log five counted runs. Unlocks the Pebble Wren.",
+    metric: "runs",
+    goal: 5,
+    rewardTruckId: "pebble-wren",
+    duplicateCoins: 600,
+  },
+  {
+    id: "truck-quarry",
+    title: "Twice unmarked",
+    detail: "Finish two trails without taking a hit. Unlocks the Fieldstone Quarry.",
+    metric: "clean",
+    goal: 2,
+    rewardTruckId: "fieldstone-quarry",
+    duplicateCoins: 800,
+  },
+  {
+    id: "truck-ledger",
+    title: "Six-bolt garage",
+    detail: "Buy six parts with coins or Cores. Unlocks the Fieldstone Ledger.",
+    metric: "parts",
+    goal: 6,
+    rewardTruckId: "fieldstone-ledger",
+    duplicateCoins: 800,
+  },
+  {
+    id: "truck-sundial",
+    title: "Four mornings",
+    detail: "Claim the daily bay on four different days. Unlocks the Marigold Sundial.",
+    metric: "dailies",
+    goal: 4,
+    rewardTruckId: "marigold-sundial",
+    duplicateCoins: 900,
+  },
+  {
+    id: "truck-deckhand",
+    title: "Full kilometer",
+    detail: "Cover 1,000 meters in one run. Unlocks the Keel Deckhand.",
+    metric: "bestDistance",
+    goal: 1000,
+    rewardTruckId: "keel-deckhand",
+    duplicateCoins: 1000,
+  },
+  {
+    id: "truck-broadside",
+    title: "Gulch regular",
+    detail: "Finish Gulch twice. Unlocks the Halcyon Broadside.",
+    metric: "gulch",
+    goal: 2,
+    rewardTruckId: "halcyon-broadside",
+    duplicateCoins: 1200,
+  },
+  {
+    id: "truck-crest",
+    title: "Big bank",
+    detail: "Bank 900 coins in a single run. Unlocks the Ridgehaul Crest.",
+    metric: "bestCoins",
+    goal: 900,
+    rewardTruckId: "ridgehaul-crest",
+    duplicateCoins: 1500,
+  },
+  {
+    id: "truck-cairn",
+    title: "The long crossing",
+    detail: "Cover 1,400 meters in one run. Unlocks the Ashfall Cairn.",
+    metric: "bestDistance",
+    goal: 1400,
+    rewardTruckId: "ashfall-cairn",
+    duplicateCoins: 1400,
+  },
+  {
+    id: "truck-twinline",
+    title: "Heavy pockets",
+    detail: "Bank 1,200 coins in a single run. Unlocks the Haulwright Twinline.",
+    metric: "bestCoins",
+    goal: 1200,
+    rewardTruckId: "haulwright-twinline",
+    duplicateCoins: 1600,
+  },
+  {
+    id: "truck-lowline",
+    title: "Three clean lines",
+    detail: "Finish three trails without taking a hit. Unlocks the Vesper Lowline.",
+    metric: "clean",
+    goal: 3,
+    rewardTruckId: "vesper-lowline",
+    duplicateCoins: 1600,
+  },
+  {
+    id: "truck-sextant",
+    title: "Gulch master",
+    detail: "Finish Gulch four times. Unlocks the Hexline Sextant.",
+    metric: "gulch",
+    goal: 4,
+    rewardTruckId: "hexline-sextant",
+    duplicateCoins: 2200,
+  },
 ]
+
+/** Repeating weekly long-haul. Progress is the distance banked this week. */
+export const WEEKLY_QUEST: WeeklyQuest = {
+  id: "long-week",
+  title: "Long week",
+  detail: "Cover 4,000 meters across the week, any trails, any truck.",
+  goal: 4000,
+  rewardCoins: 1200,
+}
 
 export const DAILY_REWARDS: DailyReward[] = [
   { label: "Morning shift", coins: 200 },
