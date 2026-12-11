@@ -76,18 +76,21 @@ static func caliper() -> StandardMaterial3D:
 
 
 static func lamp() -> StandardMaterial3D:
-	var mat := _pbr(Color.html("#fff8ee"), 0.0, 0.28, 0.2, 0.15)
+	var mat := _pbr(Color.html("#f0e6d4"), 0.0, 0.34, 0.08, 0.28)
+	mat.resource_name = "Lamp"
 	mat.emission_enabled = true
 	mat.emission = Color.html("#ffe6bf")
-	mat.emission_energy_multiplier = 1.6
+	# A hotter energy turns the lens into a flat white sticker on both renderers.
+	mat.emission_energy_multiplier = 0.95
 	return mat
 
 
 static func tail() -> StandardMaterial3D:
-	var mat := _pbr(Color.html("#ff4a4a"), 0.0, 0.36, 0.15, 0.2)
+	var mat := _pbr(Color.html("#ff4a4a"), 0.0, 0.4, 0.08, 0.28)
+	mat.resource_name = "Tail"
 	mat.emission_enabled = true
 	mat.emission = Color.html("#ff2424")
-	mat.emission_energy_multiplier = 1.35
+	mat.emission_energy_multiplier = 0.8
 	return mat
 
 
@@ -120,14 +123,14 @@ static func _paint_shader(color: Color, metal: float, rough: float, coat: float,
 	var compat := compatibility_renderer()
 	mat.set_shader_parameter("paint_color", Color(color.r, color.g, color.b, 1.0))
 	mat.set_shader_parameter("metallic", metal)
-	# Compatibility has no separate clearcoat lobe. The shader fakes the coat
-	# with a fresnel roughness dip, and a slightly tighter base roughness keeps
-	# gloss from going flat on the web build.
-	mat.set_shader_parameter("roughness", clampf(rough * (0.94 if compat else 1.0), 0.22 if compat else 0.16, 0.96))
-	mat.set_shader_parameter("coat", coat * (0.45 if compat else 0.85))
-	mat.set_shader_parameter("coat_rough", clampf(maxf(coat_rough, 0.18), 0.18, 0.96))
+	# Compatibility has no separate clearcoat lobe. A slightly tighter base
+	# roughness keeps gloss from going flat, and the shader floors it at 0.22
+	# so a panel cannot mirror the bay into white.
+	mat.set_shader_parameter("roughness", clampf(rough * (0.94 if compat else 1.0), 0.22, 0.96))
+	mat.set_shader_parameter("coat", coat * (0.5 if compat else 0.85))
+	mat.set_shader_parameter("coat_rough", clampf(maxf(coat_rough, 0.2), 0.2, 0.96))
 	mat.set_shader_parameter("pearl", pearl)
-	mat.set_shader_parameter("ao_strength", 0.9 if compat else 0.82)
+	mat.set_shader_parameter("ao_strength", 0.75 if compat else 0.7)
 	mat.set_shader_parameter("grime", 1.0 if Game.show_grime else 0.0)
 	return mat
 

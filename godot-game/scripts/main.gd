@@ -1145,6 +1145,10 @@ func _run_capture(dir: String) -> void:
 		await _capture_heroes(dir)
 		get_tree().quit()
 		return
+	if mode == "inspect" or mode == "inspect-hero":
+		await _capture_inspect(dir, mode != "inspect-hero")
+		get_tree().quit()
+		return
 	if mode == "ui":
 		await _capture_ui(dir)
 		get_tree().quit()
@@ -1193,7 +1197,7 @@ func _shot(path: String, window_size: Vector2i, setup: Callable) -> void:
 	for child in _toasts.get_children():
 		child.free()
 	_layout_key = ""
-	var frames := 6 if "part" in path or "lot" in path else (10 if "bounce" in path else (32 if "bed" in path or "garage" in path else 12))
+	var frames := 6 if "part" in path or "lot" in path else (10 if "bounce" in path or "inspect" in path else (32 if "bed" in path or "garage" in path else 12))
 	for _i in frames:
 		_relayout()
 		await RenderingServer.frame_post_draw
@@ -1309,6 +1313,57 @@ func _capture_trucks(dir: String, mode: String) -> void:
 			_garage.nudge()
 		)
 	print("captured trucks ", mode, " ", Catalog.TRUCKS.size())
+
+
+func _capture_inspect(dir: String, fleet := true) -> void:
+	# Clean bay, no parts sheet. Orthographic side and rear so the tailgate
+	# and the tire contact can be checked without perspective stretch.
+	Game.finish_tutorial()
+	Game.mark_tip("photo")
+	Game.mark_tip("garage")
+	Game.mark_tip("livery")
+	_capture_clean = true
+	if _tip:
+		_tip.visible = false
+	for truck_id in ["ridgehaul-crest", "fieldstone-ledger"]:
+		Game.select_truck(truck_id)
+		await _shot(dir.path_join("inspect-%s-bay.png" % truck_id), Vector2i(1280, 720), func():
+			_phase = "lobby"
+			_set_photo(true)
+			_capture_clean = true
+			_show_tab("garage")
+			_garage.frame_stock()
+		)
+		await _shot(dir.path_join("inspect-%s-quarter.png" % truck_id), Vector2i(1280, 720), func():
+			_set_photo(true)
+			_capture_clean = true
+			_show_tab("garage")
+			_garage.pose(0.95, 0.2, 8.4, 0.0)
+		)
+		await _shot(dir.path_join("inspect-%s-ortho-side.png" % truck_id), Vector2i(1280, 720), func():
+			_set_photo(true)
+			_capture_clean = true
+			_show_tab("garage")
+			_garage.pose_ortho(true)
+		)
+		await _shot(dir.path_join("inspect-%s-ortho-rear.png" % truck_id), Vector2i(1280, 720), func():
+			_set_photo(true)
+			_capture_clean = true
+			_show_tab("garage")
+			_garage.pose_ortho(false)
+		)
+	if fleet:
+		for spec in Catalog.TRUCKS:
+			var id := str(spec["id"])
+			Game.select_truck(id)
+			await _shot(dir.path_join("inspect-fleet-%s.png" % id), Vector2i(480, 270), func():
+				_set_photo(true)
+				_capture_clean = true
+				_show_tab("garage")
+				_garage.pose_ortho(true)
+			)
+	_capture_clean = false
+	print("captured inspect")
 
 
 func _capture_heroes(dir: String) -> void:

@@ -26,7 +26,11 @@ uniform float grime : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	float authored = 1.0 - smoothstep(0.2, 0.85, COLOR.b);
-	float ao = mix(1.0, COLOR.r, authored * ao_strength);
+	// The restyle stores cavity in red and leaves blue at 0, so the shader
+	// treats it as authored AO. Lift the floor so creases stay dark without
+	// swallowing the panel.
+	float cavity = mix(clamp(COLOR.r, 0.0, 1.0), 1.0, 0.45);
+	float ao = mix(1.0, cavity, authored * ao_strength);
 	float scratch = COLOR.g * authored;
 	vec3 base = paint_color.rgb;
 	float metal_out = metallic;
@@ -81,7 +85,7 @@ void fragment() {
 	// Orange peel. A fine roughness wobble keeps the clearcoat from a single white line.
 	float peel = fract(sin(dot(VERTEX.xy, vec2(127.1, 311.7))) * 43758.5);
 	float peel_b = fract(sin(dot(VERTEX.zy, vec2(269.5, 183.3))) * 12543.2);
-	rough_out = clamp(rough_out + (peel - 0.5) * 0.07 + (peel_b - 0.5) * 0.035, 0.18, 0.92);
+	rough_out = clamp(rough_out + (peel - 0.5) * 0.07 + (peel_b - 0.5) * 0.035, 0.22, 0.92);
 	// Road film on the rocker. `grime` is the settings toggle.
 	vec3 world_here = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float body_y = (inverse(MODEL_MATRIX) * vec4(world_here, 1.0)).y;
@@ -95,10 +99,15 @@ void fragment() {
 	METALLIC = metal_out * (1.0 - scratch * 0.45);
 	float coat_mix = fresnel * coat_out;
 	float coat_floor = max(coat_rough, 0.22);
-	ROUGHNESS = mix(mix(rough_out, coat_floor, coat_mix * 0.28), min(rough_out + 0.55, 0.96), scratch);
+	ROUGHNESS = mix(mix(rough_out, coat_floor, coat_mix * 0.22), min(rough_out + 0.55, 0.96), scratch);
 	// Chrome stays reflective but the lobe is broad enough that it does not pin to white.
-	SPECULAR = mix(0.45, 0.72, coat_out) * (1.0 - metal_out * 0.25);
-	EMISSION = vec3(0.03, 0.034, 0.04) * fresnel * coat_out * (1.0 - scratch);
+	SPECULAR = mix(0.45, 0.62, coat_out) * (1.0 - metal_out * 0.3);
+	// Real clearcoat on Mobile. Coat roughness stays at or above 0.2 so a flat
+	// roof does not clip to white. Compatibility ignores these outputs.
+	float coat_lobe = coat_out * (1.0 - step(0.75, metal_out)) * (1.0 - scratch);
+	CLEARCOAT = coat_lobe;
+	CLEARCOAT_ROUGHNESS = clamp(max(coat_rough, 0.2), 0.2, 0.7);
+	EMISSION = vec3(0.02, 0.022, 0.026) * fresnel * coat_out * (1.0 - scratch);
 	if (shift_on > 0.5) {
 		EMISSION += base * shift_mask * fresnel * 0.22;
 	}

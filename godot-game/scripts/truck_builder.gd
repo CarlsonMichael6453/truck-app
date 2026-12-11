@@ -313,7 +313,9 @@ static func _use_lod(root: Node, level: int) -> void:
 		if mesh_node.mesh == null:
 			continue
 		var node_name := mesh_node.name.to_lower()
-		var world := mesh_node.global_transform * mesh_node.get_aabb()
+		# global_transform is identity off the tree, which is how the lot and
+		# the self-check build a truck. Walk the local chain instead.
+		var world := _in_root(mesh_node, root) * mesh_node.get_aabb()
 		if token in node_name:
 			var count := _mesh_tris(mesh_node)
 			if count <= 0:
@@ -335,6 +337,18 @@ static func _use_lod(root: Node, level: int) -> void:
 			return
 	for mesh_node in meshes:
 		mesh_node.visible = token in mesh_node.name.to_lower()
+
+
+static func _in_root(node: Node3D, root: Node) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var cursor: Node = node
+	while cursor != null:
+		if cursor is Node3D:
+			xf = (cursor as Node3D).transform * xf
+		if cursor == root:
+			break
+		cursor = cursor.get_parent()
+	return xf
 
 
 static func _mesh_tris(mesh_node: MeshInstance3D) -> int:
@@ -441,6 +455,13 @@ static func _material_name(mat: Material) -> String:
 
 
 static func _role(label: String) -> String:
+	# "tailgate" contains "tail", so a substring test painted the whole gate
+	# with the brake-light material. Headlamp lenses are authored with the
+	# glass material; they should glow, not pick up the dark windshield shader.
+	if "tailgate" in label:
+		return "paint"
+	if ("headlamp" in label or "headlight" in label) and ("lens" in label or "bulb" in label):
+		return "light"
 	if "glass" in label:
 		return "glass"
 	if "caliper" in label:

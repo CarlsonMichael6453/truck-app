@@ -4,12 +4,12 @@ import { FINISHES, finishById } from "../content/catalog"
 import { shadeHex } from "../lib/color"
 
 export const chromeMat = new THREE.MeshPhysicalMaterial({
-  color: "#d5dde6",
-  metalness: 1,
-  roughness: 0.12,
-  clearcoat: 0.45,
-  clearcoatRoughness: 0.08,
-  envMapIntensity: 1.55,
+  color: "#c5ced6",
+  metalness: 0.92,
+  roughness: 0.24,
+  clearcoat: 0.15,
+  clearcoatRoughness: 0.28,
+  envMapIntensity: 1.05,
 })
 
 export const rubberMat = new THREE.MeshStandardMaterial({
@@ -45,12 +45,12 @@ export const tubeMat = new THREE.MeshStandardMaterial({
 export const glassMat = new THREE.MeshPhysicalMaterial({
   color: "#8eacbf",
   metalness: 0,
-  roughness: 0.03,
+  roughness: 0.08,
   transparent: true,
-  opacity: 0.14,
-  clearcoat: 1,
-  clearcoatRoughness: 0.02,
-  envMapIntensity: 2.4,
+  opacity: 0.28,
+  clearcoat: 0.35,
+  clearcoatRoughness: 0.2,
+  envMapIntensity: 0.85,
   depthWrite: false,
   side: THREE.DoubleSide,
   polygonOffset: true,
@@ -119,8 +119,8 @@ export function usePaintMaterial(color: string, finishId: string) {
       color,
       metalness: finish?.metalness ?? 0.1,
       roughness: finish?.roughness ?? 0.2,
-      clearcoat: finish?.clearcoat ?? 1,
-      clearcoatRoughness: finish?.clearcoatRoughness ?? 0.08,
+      clearcoat: Math.min(finish?.clearcoat ?? 1, 0.85),
+      clearcoatRoughness: Math.max(finish?.clearcoatRoughness ?? 0.08, 0.18),
       iridescence: finish?.iridescence ?? 0,
       iridescenceIOR: 1.4,
       iridescenceThicknessMinimum: 140,
@@ -154,10 +154,10 @@ export function useRimMaterial(color: string, metalness: number, roughness: numb
     () =>
       new THREE.MeshPhysicalMaterial({
         color,
-        metalness,
-        roughness,
-        clearcoat: metalness > 0.8 ? 0.4 : 0.1,
-        clearcoatRoughness: 0.12,
+        metalness: Math.min(metalness, 0.92),
+        roughness: Math.max(roughness, 0.22),
+        clearcoat: metalness > 0.8 ? 0.25 : 0.08,
+        clearcoatRoughness: 0.22,
         envMapIntensity: 1.3,
       }),
     [color, metalness, roughness],

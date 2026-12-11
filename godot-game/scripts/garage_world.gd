@@ -21,6 +21,8 @@ const PITCH_MAX := 1.46
 var _camera: Camera3D
 var _env: Environment
 var _table: Node3D
+var _bay_brand: Label3D
+var _bay_model: Label3D
 var _truck: Node3D
 var _blob: MeshInstance3D
 var _signature := ""
@@ -66,8 +68,54 @@ func pose(yaw_value: float, pitch_value: float, dist: float, table_yaw := 0.15) 
 	_user_framed = true
 	_spin = false
 	_hold = 999.0
+	if _camera:
+		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	if _table:
 		_table.rotation.y = table_yaw
+	_apply_camera()
+
+
+func frame_stock() -> void:
+	# The fit a player gets on arriving in the bay, held still for a capture.
+	_user_framed = false
+	_fitted_truck = ""
+	_fitted_aspect = 0.0
+	_fit_to_truck()
+	_spin = false
+	_hold = 999.0
+	if _table:
+		_table.rotation.y = 0.12
+	if _camera:
+		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	_apply_camera()
+
+
+func pose_ortho(from_side: bool) -> void:
+	_user_framed = true
+	_spin = false
+	_hold = 999.0
+	if _table:
+		_table.rotation.y = 0.0
+	if _camera == null:
+		return
+	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	var spec := Game.truck()
+	var length := float(spec.get("wheelbase", 3.2)) + float(spec.get("front_over", 0.8)) + float(spec.get("rear_over", 0.8))
+	var height := float(spec.get("roof", 1.6)) + 0.85
+	var width := float(spec.get("width", 1.9)) + 0.7
+	_target = Vector3(0.0, height * 0.38, 0.0)
+	pitch = 0.0
+	distance = 16.0
+	if from_side:
+		_camera.size = maxf(length * 1.08, height)
+		yaw = PI * 0.5
+	else:
+		_camera.size = maxf(width * 1.35, height)
+		yaw = PI
+	_yaw_s = yaw
+	_pitch_s = pitch
+	_dist_s = distance
+	_target_s = _target
 	_apply_camera()
 
 
@@ -262,7 +310,16 @@ func _rebuild() -> void:
 	_truck = TruckBuilder.build(Game.truck_id, Game.loadout())
 	_truck.name = "Truck"
 	_table.add_child(_truck)
+	_update_bay_sign()
 	_fit_to_truck()
+
+
+func _update_bay_sign() -> void:
+	var spec := Game.truck()
+	if _bay_brand:
+		_bay_brand.text = str(spec.get("brand", "KOIFLAME")).to_upper()
+	if _bay_model:
+		_bay_model.text = str(spec.get("model", "")).to_upper()
 
 
 func current_stats() -> Dictionary:
@@ -397,7 +454,8 @@ func _frame_truck(length: float, width: float, height: float, clearance: float, 
 	var dist_h := (horiz * margin) / maxf(tan(fov_h * 0.5), 0.2)
 	var dist_v := (vert * margin) / maxf(tan(fov_v * 0.5), 0.2)
 	distance = clampf(maxf(dist_h, dist_v), 7.2, 22.0)
-	pitch = 0.34
+	# Door height. A steeper pitch looks down on the roof and stretches the gate.
+	pitch = 0.2
 	yaw = 0.98
 	# Portrait viewports are the short band above the parts list. Bias the
 	# target down a touch so the truck sits in the visible middle, not under
@@ -431,9 +489,11 @@ func _build_room() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	# Compatibility is LDR and has no glow or clearcoat. Lift the studio so the
 	# paint still has a highlight and chrome has something to reflect.
-	env.tonemap_exposure = 0.92 if compat else 0.86
-	env.ambient_light_energy = 0.72 if compat else 0.62
-	env.background_energy_multiplier = 0.85 if compat else 0.7
+	# Compatibility is LDR and has no clearcoat lobe. This is the studio that
+	# still shows the paint, held just under the old lift that clipped roofs.
+	env.tonemap_exposure = 0.86 if compat else 0.88
+	env.ambient_light_energy = 0.78 if compat else 0.72
+	env.background_energy_multiplier = 0.8 if compat else 0.74
 	env.glow_enabled = not compat
 	env.glow_intensity = 0.35
 	env.glow_strength = 0.55
@@ -459,7 +519,7 @@ func _build_room() -> void:
 	if hdr is Texture2D:
 		var panorama := PanoramaSkyMaterial.new()
 		panorama.panorama = hdr
-		panorama.energy_multiplier = 1.25 if compat else 0.95
+		panorama.energy_multiplier = 1.0 if compat else 0.98
 		sky.sky_material = panorama
 	else:
 		var fallback := ProceduralSkyMaterial.new()
@@ -551,7 +611,7 @@ func _build_room() -> void:
 	title.pixel_size = 0.005
 	title.modulate = Color.html("#f3efe6")
 	title.outline_size = 0
-	title.position = Vector3(0, 3.25, -6.18)
+	title.position = Vector3(0, 2.55, -6.05)
 	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(title)
 	var sub := Label3D.new()
@@ -560,31 +620,58 @@ func _build_room() -> void:
 	sub.font_size = 64
 	sub.pixel_size = 0.004
 	sub.modulate = Color.html("#ff8a3d")
-	sub.position = Vector3(0, 2.62, -6.18)
+	sub.position = Vector3(0, 2.15, -6.05)
 	sub.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(sub)
+	# The printed poster was locked to Ridgehaul Summit. The live sign follows
+	# whichever truck is on the turntable.
 	var poster := MeshInstance3D.new()
 	var poster_mesh := QuadMesh.new()
-	poster_mesh.size = Vector2(2.2, 0.62)
+	poster_mesh.size = Vector2(3.1, 0.86)
 	poster.mesh = poster_mesh
-	poster.position = Vector3(-4.6, 1.85, -6.18)
+	poster.position = Vector3(-4.6, 1.9, -6.18)
 	var poster_mat := StandardMaterial3D.new()
-	poster_mat.albedo_texture = load("res://environment/sign.png")
+	poster_mat.albedo_color = Color.html("#16181c")
+	poster_mat.roughness = 0.7
 	poster_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	poster_mat.roughness = 0.6
-	poster_mat.emission_enabled = true
-	poster_mat.emission_texture = poster_mat.albedo_texture
-	poster_mat.emission = Color(1, 1, 1)
-	poster_mat.emission_energy_multiplier = 0.25
 	poster.material_override = poster_mat
 	poster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(poster)
+	_bay_brand = Label3D.new()
+	_bay_brand.name = "BayBrand"
+	_bay_brand.font = load("res://fonts/Oswald.ttf")
+	_bay_brand.font_size = 64
+	_bay_brand.pixel_size = 0.0026
+	_bay_brand.modulate = Color.html("#f3efe6")
+	_bay_brand.outline_size = 0
+	# Sit in front of the panel and billboard. A fixed yaw put the glyphs
+	# backwards, and a billboard against the panel clipped the last letters.
+	_bay_brand.position = Vector3(-4.6, 2.08, -5.55)
+	_bay_brand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bay_brand.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_bay_brand.width = 2400.0
+	add_child(_bay_brand)
+	_bay_model = Label3D.new()
+	_bay_model.name = "BayModel"
+	_bay_model.font = load("res://fonts/Figtree-SemiBold.ttf")
+	_bay_model.font_size = 48
+	_bay_model.pixel_size = 0.0024
+	_bay_model.modulate = Color.html("#ff8a3d")
+	_bay_model.outline_size = 0
+	_bay_model.position = Vector3(-4.6, 1.72, -5.55)
+	_bay_model.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bay_model.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_bay_model.width = 2400.0
+	add_child(_bay_model)
+	_update_bay_sign()
 
+	# The cabinet used to sit beside the tailgate and read as a crate in the
+	# rear three-quarter. It lives on the side wall now, out of that view.
 	var cabinet := MeshInstance3D.new()
 	var cab := BoxMesh.new()
 	cab.size = Vector3(0.72, 1.05, 0.42)
 	cabinet.mesh = cab
-	cabinet.position = Vector3(-4.4, 0.52, -2.0)
+	cabinet.position = Vector3(-14.6, 0.52, 9.4)
 	var cab_mat := StandardMaterial3D.new()
 	cab_mat.albedo_color = Color.html("#2a241e")
 	cab_mat.roughness = 0.62
@@ -592,14 +679,16 @@ func _build_room() -> void:
 	add_child(cabinet)
 
 	# Key light is off to the side. A head-on key is what clipped the old windshield.
-	_sun(Vector3(6.2, 9.0, 3.4), Vector3(0, 0.85, 0.1), Color(1.0, 0.97, 0.92), 1.35 if compat else 1.15, true)
-	_sun(Vector3(-7.2, 4.2, 5.0), Vector3(0, 0.9, 0), Color(0.78, 0.86, 1.0), 0.55 if compat else 0.45, false)
-	_sun(Vector3(0.4, 3.2, -8.5), Vector3(0, 1.0, 0.2), Color(1.0, 0.9, 0.78), 0.42 if compat else 0.32, false)
-	_spot(Vector3(0.0, 7.6, 0.2), Vector3(0, 0.8, 0.1), Color(1, 0.98, 0.94), 1.15 if compat else 1.6)
+	_sun(Vector3(6.2, 9.0, 3.4), Vector3(0, 0.85, 0.1), Color(1.0, 0.97, 0.92), 1.25 if compat else 1.2, true)
+	# A low fill on the key side, so a door-height side view is not a silhouette.
+	_sun(Vector3(7.4, 2.2, 1.6), Vector3(0, 0.9, 0.2), Color(1.0, 0.95, 0.88), 0.85, false)
+	_sun(Vector3(-7.2, 4.2, 5.0), Vector3(0, 0.9, 0), Color(0.78, 0.86, 1.0), 0.85 if compat else 0.8, false)
+	_sun(Vector3(0.4, 3.2, -8.5), Vector3(0, 1.0, 0.2), Color(1.0, 0.9, 0.78), 0.38 if compat else 0.34, false)
+	_spot(Vector3(0.0, 7.6, 0.2), Vector3(0, 0.8, 0.1), Color(1, 0.98, 0.94), 1.2 if compat else 1.5)
 	var probe := ReflectionProbe.new()
 	probe.size = Vector3(14, 7, 14)
 	probe.origin_offset = Vector3(0, 1.8, 0)
-	probe.intensity = 1.55 if compat else 1.35
+	probe.intensity = 1.05 if compat else 1.25
 	probe.interior = true
 	probe.box_projection = true
 	probe.enable_shadows = false
@@ -685,12 +774,13 @@ func _fit_fov() -> void:
 	if vp.y < 2.0:
 		return
 	var aspect := vp.x / maxf(vp.y, 1.0)
+	# A 30–34° lens. Wider than that bows the tailgate on a phone.
 	if aspect > 1.35:
 		_camera.fov = 30.0
 	elif aspect > 1.05:
-		_camera.fov = 33.0
+		_camera.fov = 32.0
 	else:
-		_camera.fov = 38.0
+		_camera.fov = 34.0
 	if not _user_framed and absf(aspect - _fitted_aspect) > 0.08:
 		_fitted_aspect = 0.0
 		_fit_to_truck()

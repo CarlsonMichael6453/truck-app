@@ -44,6 +44,15 @@ static func run() -> int:
 		failed = _expect("bedfloor" in joined, "%s hollow bed floor" % spec["id"]) or failed
 		failed = _expect("tailgate" in joined, "%s tailgate" % spec["id"]) or failed
 		failed = _expect(wheels == expected_wheels, "%s wheels %d" % [spec["id"], wheels]) or failed
+		var gate := _mesh_named(truck, "tailgate")
+		var gate_mat := ""
+		if gate:
+			gate_mat = gate.get_surface_override_material(0).resource_name.to_lower() if gate.get_surface_override_material(0) else ""
+		failed = _expect("paint" in gate_mat and "tail" not in gate_mat, "%s tailgate stays paint, got %s" % [spec["id"], gate_mat]) or failed
+		var lens := _mesh_named(truck, "headlamplens")
+		if lens and lens.get_surface_override_material(0):
+			var lens_mat := lens.get_surface_override_material(0).resource_name.to_lower()
+			failed = _expect(lens_mat == "lamp", "%s headlamp lens is a lamp, got %s" % [spec["id"], lens_mat]) or failed
 		var gaps: Array = PartFit.audit(truck)
 		failed = _expect(gaps.is_empty(), "%s mounts flush, %s" % [spec["id"], " | ".join(gaps)]) or failed
 		if truck is SuspensionRig:
@@ -293,6 +302,8 @@ static func run() -> int:
 static func _lot_lods() -> bool:
 	# Every catalog truck, heroes included, must survive the lot blob and keep
 	# a real body at LOD1 and LOD2, close enough that the wheels stay in the arches.
+	# Bounds stay in truck space. global_transform errors and returns identity
+	# until the node is in the tree, which used to report a fake 0 m gap.
 	var failed := false
 	for spec in Catalog.TRUCKS:
 		var id := str(spec["id"])
@@ -307,6 +318,17 @@ static func _lot_lods() -> bool:
 			failed = _expect(gap <= 0.02, "%s lod%d body-to-wheel %.3fm" % [id, level, gap]) or failed
 			truck.free()
 	return failed
+
+
+static func _mesh_named(node: Node, needle: String) -> MeshInstance3D:
+	var low := node.name.to_lower()
+	if node is MeshInstance3D and needle in low and not ("lod" in low):
+		return node as MeshInstance3D
+	for child in node.get_children():
+		var found := _mesh_named(child, needle)
+		if found:
+			return found
+	return null
 
 
 static func _visible_body_tris(node: Node) -> int:
@@ -331,7 +353,7 @@ static func _visible_body_tris(node: Node) -> int:
 
 
 static func _body_wheel_gap(truck: Node3D) -> float:
-	var found: Array = _collect_aabb(truck, true)
+	var found: Array = _collect_aabb(truck, truck, true)
 	if not bool(found[0]):
 		return 1.0
 	var body: AABB = found[1]
@@ -340,7 +362,7 @@ static func _body_wheel_gap(truck: Node3D) -> float:
 	for child in truck.get_children():
 		if not (child is Node3D) or not str(child.name).begins_with("Wheel"):
 			continue
-		var wheel_found: Array = _collect_aabb(child, false)
+		var wheel_found: Array = _collect_aabb(child, truck, false)
 		if not bool(wheel_found[0]):
 			continue
 		saw = true
@@ -348,7 +370,19 @@ static func _body_wheel_gap(truck: Node3D) -> float:
 	return worst if saw else 1.0
 
 
-static func _collect_aabb(node: Node, skip_wheels: bool) -> Array:
+static func _to_truck(node: Node3D, truck: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var cursor: Node = node
+	while cursor != null:
+		if cursor is Node3D:
+			xf = (cursor as Node3D).transform * xf
+		if cursor == truck:
+			break
+		cursor = cursor.get_parent()
+	return xf
+
+
+static func _collect_aabb(node: Node, truck: Node3D, skip_wheels: bool) -> Array:
 	var box := AABB()
 	var started := false
 	var stack: Array[Node] = [node]
@@ -360,7 +394,7 @@ static func _collect_aabb(node: Node, skip_wheels: bool) -> Array:
 		if current is MeshInstance3D and current.visible:
 			var mesh_node := current as MeshInstance3D
 			if mesh_node.mesh != null:
-				var world := mesh_node.global_transform * mesh_node.get_aabb()
+				var world := _to_truck(mesh_node, truck) * mesh_node.get_aabb()
 				box = world if not started else box.merge(world)
 				started = true
 		for child in current.get_children():

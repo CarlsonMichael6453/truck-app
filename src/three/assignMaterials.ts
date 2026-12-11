@@ -53,6 +53,11 @@ function materialLabel(mesh: Mesh): string {
 }
 
 function choose(name: string, paint: Material, rim?: Material): Material {
+  // "tailgate" contains "tail". A substring match lit the whole gate red.
+  if (name.includes("tailgate")) return paint
+  if ((name.includes("headlamp") || name.includes("headlight")) && (name.includes("lens") || name.includes("bulb"))) {
+    return lampMat
+  }
   if (name.includes("glass")) return glassMat
   if (name.includes("caliper")) return caliperMat
   if (name.includes("rotor")) return rotorMat
