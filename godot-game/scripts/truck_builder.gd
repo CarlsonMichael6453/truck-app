@@ -462,6 +462,19 @@ static func _role(label: String) -> String:
 		return "paint"
 	if ("headlamp" in label or "headlight" in label) and ("lens" in label or "bulb" in label):
 		return "light"
+	# Mesh-cleanup audit guards (2026-12-11): the Taillamp bezels are Chrome
+	# (only the separate TaillampLens surfaces carry the Tail material);
+	# MirrorGlass carries the Chrome slot; Underbody and PlateRecess carry
+	# the Plastic slot. Without these the cascade below misfires on "tail",
+	# "glass", "body", and "plate" inside their names.
+	if "taillamp" in label and not "lens" in label:
+		return "chrome"
+	if "mirrorglass" in label:
+		return "chrome"
+	if "underbody" in label:
+		return "plastic"
+	if "platerecess" in label:
+		return "plastic"
 	if "glass" in label:
 		return "glass"
 	if "caliper" in label:
