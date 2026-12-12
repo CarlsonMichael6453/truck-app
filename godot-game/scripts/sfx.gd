@@ -16,6 +16,8 @@ var _engine_on := false
 
 
 var _ambience: AudioStreamPlayer
+var _trail_music: AudioStreamPlayer
+var _trail_music_on := false
 var _ui_names := ["tap", "purchase", "equip", "tick"]
 
 
@@ -59,6 +61,13 @@ func _ready() -> void:
 	_ambience.volume_db = -18.0
 	_ambience.bus = _bus("Music")
 	add_child(_ambience)
+	var music := _load_wav("trail_music", true)
+	if music:
+		_trail_music = AudioStreamPlayer.new()
+		_trail_music.stream = music
+		_trail_music.volume_db = -9.0
+		_trail_music.bus = _bus("Music")
+		add_child(_trail_music)
 	Game.changed.connect(_on_game)
 	if not Game.ui_click.is_connected(_on_click):
 		Game.ui_click.connect(_on_click)
@@ -81,6 +90,25 @@ func ambience(on: bool) -> void:
 		return
 	if not _ambience.playing:
 		_ambience.play()
+
+
+## The trail loop. It starts with the countdown, holds its place while the run is
+## paused, and stops when the run ends. It sits on the Music bus with the room tone.
+func trail_music(on: bool, hold: bool = false) -> void:
+	if _trail_music == null:
+		return
+	if not on or not Game.sound:
+		if _trail_music_on:
+			_trail_music_on = false
+			_trail_music.stream_paused = false
+			_trail_music.stop()
+		return
+	if not _trail_music_on:
+		_trail_music_on = true
+		_trail_music.stream_paused = false
+		_trail_music.play()
+	if _trail_music.stream_paused != hold:
+		_trail_music.stream_paused = hold
 
 
 static func unlock_web_audio() -> String:
@@ -183,6 +211,10 @@ func _load_wav(name: String, loop: bool) -> AudioStream:
 	if stream is AudioStreamWAV and loop:
 		var copy := (stream as AudioStreamWAV).duplicate() as AudioStreamWAV
 		copy.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		# A file with no loop markers comes in with the loop ending at zero.
+		if copy.loop_end <= 0:
+			copy.loop_begin = 0
+			copy.loop_end = int(copy.get_length() * copy.mix_rate)
 		return copy
 	return stream
 
@@ -248,6 +280,7 @@ func _on_game() -> void:
 			_engine_high.stop()
 		if _ambience and _ambience.playing:
 			_ambience.stop()
+		trail_music(false)
 
 
 func _ensure_buses() -> void:

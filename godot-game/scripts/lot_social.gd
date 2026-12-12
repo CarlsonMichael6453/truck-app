@@ -4,6 +4,8 @@ extends RefCounted
 ## Display names, local blocks, and local reports. Nothing here is written to Supabase.
 
 const SAVE_PATH := "user://lot_social.json"
+const MAX_NAME := 15
+const FALLBACK_NAME := "Driver"
 const FIRST: PackedStringArray = [
 	"Mesa", "Copper", "Harbor", "Pebble", "Kiln", "Switch", "Dune", "Glacier",
 	"Signal", "Pit", "Bay", "Ridge", "Quarry", "Sundial", "Deck", "Cairn",
@@ -25,7 +27,8 @@ static func random_name() -> String:
 
 static func filter_name(raw: String) -> String:
 	var text := raw.strip_edges()
-	if text.length() < 2 or text.length() > 14:
+	# The longest name random_name() can make is 15 characters, so the cap has to allow it.
+	if text.length() < 2 or text.length() > MAX_NAME:
 		return ""
 	var lower := text.to_lower()
 	for banned in BLOCKED:
@@ -37,6 +40,13 @@ static func filter_name(raw: String) -> String:
 		if not ok:
 			return ""
 	return text
+
+
+## A name sent by another player gets the same check as one typed on this device
+## before it is shown on a plate, in the roster, or kept in a report.
+static func remote_name(raw: String) -> String:
+	var clean := filter_name(raw)
+	return clean if clean != "" else FALLBACK_NAME
 
 
 static func load_state() -> Dictionary:

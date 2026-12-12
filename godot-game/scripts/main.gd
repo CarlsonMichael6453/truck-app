@@ -99,7 +99,9 @@ func _process(delta: float) -> void:
 		var mud := _trail.run != null and _trail.run.mud > 0.0
 		var speed01 := 0.15 if _trail.phase == "count" else (1.0 if boost else (0.2 if mud else 0.6))
 		_sfx.engine(not _trail.paused and _trail.running() and _tab == "play", speed01)
+		_sfx.trail_music(_trail.running() and _tab == "play", _trail.paused)
 	else:
+		_sfx.trail_music(false)
 		var revving := _tab == "garage" and _garage.revving()
 		if _tab == "lot" and _lot and _lot.active:
 			_sfx.engine(true, clampf(absf(_lot._speed) / 14.0, 0.0, 1.0))

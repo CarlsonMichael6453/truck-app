@@ -85,7 +85,7 @@ func _build() -> void:
 	box.add_child(UiKit.label("Master", 14, UiKit.MUTED))
 	_master = _slider(box)
 	_master.value_changed.connect(func(v): Game.set_volume("master", v))
-	box.add_child(UiKit.label("Music  ·  garage ambience", 14, UiKit.MUTED))
+	box.add_child(UiKit.label("Music  ·  trail and garage", 14, UiKit.MUTED))
 	_music = _slider(box)
 	_music.value_changed.connect(func(v): Game.set_volume("music", v))
 	box.add_child(UiKit.label("SFX  ·  engine, trail, rev", 14, UiKit.MUTED))

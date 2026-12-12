@@ -284,6 +284,10 @@ static func run() -> int:
 	failed = _expect(LotSocial.filter_name("Mesa Wren") == "Mesa Wren", "name allowed") or failed
 	failed = _expect(LotSocial.filter_name("x") == "", "short name rejected") or failed
 	failed = _expect(LotSocial.filter_name("shithead") == "", "name filtered") or failed
+	failed = _expect(LotSocial.filter_name("Sundial Lantern") == "Sundial Lantern", "longest random name allowed") or failed
+	failed = _expect(LotSocial.remote_name("Mesa Wren") == "Mesa Wren", "remote name kept") or failed
+	failed = _expect(LotSocial.remote_name("[b]shithead[/b]") == "Driver", "remote name filtered") or failed
+	failed = _expect(LotSocial.remote_name("") == "Driver", "empty remote name replaced") or failed
 	var cfg_text := FileAccess.get_file_as_string("res://config/realtime.json")
 	var cfg: Variant = JSON.parse_string(cfg_text)
 	var cfg_ok := cfg is Dictionary and str(cfg.get("url", "")).begins_with("https://saxnfrqinxsoaoljfxsq") and str(cfg.get("publishable_key", "")).begins_with("sb_publishable_")

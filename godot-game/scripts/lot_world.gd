@@ -397,9 +397,10 @@ func _spawn_local() -> void:
 	_rig.add_child(_bubble)
 
 
-func _add_remote(id: String, who: String, blob: String) -> void:
+func _add_remote(id: String, raw_name: String, blob: String) -> void:
 	if LotSocial.is_blocked(id):
 		return
+	var who := LotSocial.remote_name(raw_name)
 	var decoded := LotBuild.decode(blob)
 	if _remotes.has(id):
 		var old: Node = _remotes[id].get("truck")

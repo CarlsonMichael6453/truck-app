@@ -3,6 +3,9 @@ extends VBoxContainer
 
 signal buy_pressed(product_id: String)
 
+const RESET_LABEL := "Reset this device"
+const RESET_CONFIRM_SECONDS := 4.0
+
 
 func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -51,8 +54,8 @@ func refresh() -> void:
 			return
 		Game.restore_purchases()
 	)
-	var reset := UiKit.button("Reset this device", "ghost")
-	reset.pressed.connect(func(): Game.reset_progress())
+	var reset := UiKit.button(RESET_LABEL, "ghost")
+	reset.pressed.connect(func(): _confirm_reset(reset))
 	actions.add_child(restore)
 	actions.add_child(reset)
 	box.add_child(actions)
@@ -61,6 +64,29 @@ func refresh() -> void:
 	box.add_child(provider_line)
 	scroll.add_child(box)
 	add_child(scroll)
+
+
+## The first press only arms the button. A second press inside a few seconds clears
+## the save. The button sits beside Restore, so one stray tap must not wipe a garage.
+func _confirm_reset(button: Button) -> void:
+	if bool(button.get_meta("armed", false)):
+		button.set_meta("armed", false)
+		Game.reset_progress()
+		return
+	button.set_meta("armed", true)
+	button.text = "Press again to clear everything"
+	Game.toast_emitted.emit("This clears your coins, trucks and parts on this device. Press again to confirm.")
+	# The timer lives under the button, so it goes away with it when the sheet is rebuilt.
+	var timer := Timer.new()
+	timer.one_shot = true
+	timer.wait_time = RESET_CONFIRM_SECONDS
+	button.add_child(timer)
+	timer.timeout.connect(func():
+		button.set_meta("armed", false)
+		button.text = RESET_LABEL
+		timer.queue_free()
+	)
+	timer.start()
 
 
 func _section(box: VBoxContainer, title: String, kind: String, coins_only: bool) -> void:

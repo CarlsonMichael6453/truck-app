@@ -22,5 +22,6 @@ The sounds are dedicated to the public domain under [CC0 1.0](https://creativeco
 | `door_clunk.wav` | Door clunk. |
 | `tailgate.wav` | Tailgate clunk. |
 | `spark.wav` | Short spark tick. |
+| `trail_music.wav` | Eight-bar trail loop at 112 bpm. Rendered from the music recipe in the web app's `src/game/sfxSynth.ts`, not by `synthesize.py`. Original too. |
 
 UI ticks, coins, and the bay room tone are still built in `scripts/sfx.gd` at runtime. Those are original too.
