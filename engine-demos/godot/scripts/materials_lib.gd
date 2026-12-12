@@ -1,7 +1,7 @@
 class_name MaterialsLib
 extends RefCounted
 
-## PBR slots that match the three.js garage: clearcoat paint, chrome, rubber, tinted glass.
+## PBR slots that match the game: clearcoat paint, chrome, rubber, tinted glass.
 
 const FINISHES := {
 	"gloss": {"metal": 0.12, "rough": 0.18, "coat": 1.0, "coat_rough": 0.06},

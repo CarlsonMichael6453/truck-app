@@ -2,9 +2,9 @@
 
 Unity 6 (6000.0 LTS) project using the Universal Render Pipeline. Press Play in `Assets/Scenes/Showroom.unity`. `Lot.unity` is the two-truck meetup pad. L switches between them. C / R / B / F swap paint, rim, bumper, and finish. WASD drives the Ridgehaul on the lot.
 
-The trucks are the Blender GLBs in `src/assets/models`. Nothing is copied. The loader flips Z because glTF is right-handed and Unity is left-handed, then applies the same flip to the cameras in `engine-demos/shots.json`, so the frames line up with the Godot renders.
+The trucks are the Blender GLBs in `godot-game/models`. Nothing is copied. The loader flips Z because glTF is right-handed and Unity is left-handed, then applies the same flip to the cameras in `engine-demos/shots.json`, so the frames line up with the Godot renders.
 
-Paint is a small clearcoat shader (`Assets/Shaders/TruckClearcoat.shader`): a metallic base plus a second GGX lobe. Glass, chrome, rubber, and the emissive lamps are the same material slots the three.js garage uses. A reflection probe, panoramic studio HDR, soft shadows, ACES tonemapping, bloom, and a vignette are created when the scene starts. The first time the project opens, an editor script creates a URP asset if the pipeline is still the built-in one.
+Paint is a small clearcoat shader (`Assets/Shaders/TruckClearcoat.shader`): a metallic base plus a second GGX lobe. Glass, chrome, rubber, and the emissive lamps are the same material slots the game uses. A reflection probe, panoramic studio HDR, soft shadows, ACES tonemapping, bloom, and a vignette are created when the scene starts. The first time the project opens, an editor script creates a URP asset if the pipeline is still the built-in one.
 
 Dropping a `.glb` into `Assets/` uses `TruckGlbImporter` (scale 1, meters, material names kept).
 

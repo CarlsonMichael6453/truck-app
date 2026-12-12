@@ -1,8 +1,8 @@
 class_name TruckBuilder
 extends RefCounted
 
-## Assembles a body GLB plus wheel and bumper GLBs on the anchors from src/content/fit.ts.
-## Models stay in src/assets/models. Axis is the Blender export: Y-up, +Z forward, wheel axle +X.
+## Assembles a body GLB plus wheel and bumper GLBs.
+## Models stay in godot-game/models. Axis is the Blender export: Y-up, +Z forward, wheel axle +X.
 
 const SPECS := {
 	"ridgehaul-summit": {"wheelbase": 3.4, "track": 1.56, "front_over": 0.78, "rear_over": 0.78, "clearance": 0.26, "belt": 0.96, "roof": 1.58, "cab_front": 1.18, "width": 1.86},
@@ -14,7 +14,7 @@ const SPECS := {
 
 static func models_root() -> String:
 	var project := ProjectSettings.globalize_path("res://")
-	return project.path_join("../../src/assets/models").simplify_path()
+	return project.path_join("../../godot-game/models").simplify_path()
 
 
 static func build(loadout: Dictionary) -> Node3D:

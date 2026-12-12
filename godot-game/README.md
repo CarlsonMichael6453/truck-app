@@ -1,6 +1,6 @@
 # Truck App for Godot
 
-A portrait-and-landscape Godot 4.5 game for phones. It is the native companion to the Vite garage in this repo. The web app is unchanged. Trucks, parts, paints, trails, quests, and the test register follow that catalog. Every name is fictional.
+A portrait-and-landscape Godot 4.5 game for phones. This folder is the truck customization game. Trucks, parts, paints, trails, quests, and the test register live here. Every name is fictional.
 
 The phone renderer is **Mobile** (Godot 4.5.2, the same editor line as `engine-demos/godot` on the engine-demo branch). Clearcoat, chrome, rubber, and a reflection probe stay on. Screen-space reflections stay off. Godot 4.5 only allows SSAO on Forward+. Mobile and the web Compatibility build use a soft contact blob under the truck instead. The windshield uses `shaders/windshield.gdshader`, which ignores the key light and caps its brightness.
 
@@ -44,7 +44,7 @@ godot-game/tools/render_shots.sh --xvfb
 
 ## What you can change
 
-Paint and finish are free. Gloss, metallic, matte, and satin are clearcoat `StandardMaterial3D`. Pearl adds a rim so it reads without a second shader. Parts use the same prices, rarities, and blurbs as the web catalog, including the four sleek rims: Aero Lattice, Vector Blade, Split Dish, and Monoblock.
+Paint and finish are free. Gloss, metallic, matte, and satin are clearcoat `StandardMaterial3D`. Pearl adds a rim so it reads without a second shader. Parts, prices, rarities, and blurbs live in `scripts/catalog.gd`, including the four sleek rims: Aero Lattice, Vector Blade, Split Dish, and Monoblock.
 
 The Godot bodies are rebuilt from `godot-game/art/blender/` (Blender 4.5 LTS). One script per truck lives in `trucks/`, and `lib_geom.py` / `lib_truck.py` are the shared mesh helpers. Panels are quad grids with a bevel or one subdivision level applied, plus weighted normals and vertex-color cavity shading so the Compatibility renderer still has contact darkening.
 
@@ -91,9 +91,11 @@ Android:
 2. **Project → Export → Android**. Arm64 only. Debug export runs without a release keystore.
 3. For a Play upload, create a keystore on your machine, set it in the preset locally, and keep the file out of git. The `.gitignore` already ignores `*.keystore` and `*.jks`.
 
-The GitHub Pages workflow exports this project and publishes it next to the Vite app:
+The GitHub Pages workflow exports this project and publishes it at the site root:
 
-`https://carlsonmichael6453.github.io/truck-app/godot/`
+`https://carlsonmichael6453.github.io/truck-app/`
+
+`https://carlsonmichael6453.github.io/truck-app/godot/` redirects there. The pack is uploaded once.
 
 Godot's web export cannot run the Mobile renderer, so `rendering/renderer/rendering_method.web` is Compatibility. The Web preset in `export_presets.cfg` sets `variant/thread_support=false` (no COOP/COEP headers, which GitHub Pages cannot send, and which iOS Safari needs for threads). `html/canvas_resize_policy` is Adaptive, and `web/shell.html` keeps the canvas full-screen, blocks page pinch-zoom, and caps `devicePixelRatio` at 2 so an iPhone does not allocate a 3x buffer. Textures stay uncompressed: S3TC does not work in iOS Safari.
 

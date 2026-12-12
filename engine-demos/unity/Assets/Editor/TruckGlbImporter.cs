@@ -8,7 +8,7 @@ namespace TruckDemo.EditorTools
     /// Import settings for a truck GLB dropped under Assets. Scale stays 1
     /// (the files are meters). Materials are assigned by mesh and material name
     /// the same way the runtime loader does. The demos read the canonical
-    /// files in src/assets/models directly, so nothing has to be copied.
+    /// files in godot-game/models directly, so nothing has to be copied.
     /// </summary>
     [ScriptedImporter(1, "glb")]
     public sealed class TruckGlbImporter : ScriptedImporter

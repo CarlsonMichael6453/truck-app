@@ -1,8 +1,8 @@
 # Engine demos
 
-Two small showrooms of the same Blender trucks, for a look at Godot 4 and Unity 6 before anyone commits to a native multiplayer version. The web app is unchanged.
+Two small showrooms of the same Blender trucks, for a look at Godot 4 and Unity 6 before anyone commits to a native multiplayer version. The game itself is `godot-game/`.
 
-The trucks are the fictional ones already in the repo: Ridgehaul Summit, Veldt Meridian, Northline Harbor, and Kestrel Talon. Both demos load `src/assets/models` directly (bodies, plus the detailed wheels and bumpers). Axes stay Y-up and +Z forward. Unity flips Z on the way in, because glTF is right-handed and Unity is left-handed, and it flips the cameras by the same rule. The shot list is `shots.json`, so both engines are asked for the same truck, the same loadout, and the same angle.
+The trucks are the fictional ones already in the repo: Ridgehaul Summit, Veldt Meridian, Northline Harbor, and Kestrel Talon. Both demos load `godot-game/models` directly (bodies, plus wheels and bumpers). Axes stay Y-up and +Z forward. Unity flips Z on the way in, because glTF is right-handed and Unity is left-handed, and it flips the cameras by the same rule. The shot list is `shots.json`, so both engines are asked for the same truck, the same loadout, and the same angle. The frames below were captured when this showroom still read the retired web GLBs. Wheel and tire files in `godot-game/models` have since been rebuilt, so a new capture will not match those pictures spoke for spoke.
 
 | Shot | What it is |
 | --- | --- |
@@ -35,19 +35,19 @@ Unity did not render. Unity 6000.0.64f1 was installed from the Linux editor arch
 
 ## Visual quality
 
-The meshes are the stylized Blender models, about ten thousand triangles for a body. The ceiling is the art. Neither engine is going to look like a photograph of a real truck, and the web garage already uses the same clearcoat, chrome, rubber, and tinted glass.
+The meshes are the stylized Blender models, about ten thousand triangles for a body. The ceiling is the art. Neither engine is going to look like a photograph of a real truck, and the Godot game uses the same clearcoat, chrome, rubber, and tinted glass.
 
 On the Godot frames, gloss and metal read. The copper and the teal both take a sharp highlight, the Aero Lattice spokes stay chrome against a matte tire, the winch plate reads as painted metal and plastic, and the side mirror reflects the room. The cab glass is a tint; the close-up shows the interior through it. Shadows land on the pad. The lot is a flatter outdoor setup on purpose: sunset sky, asphalt, two trucks.
 
 Two limits are visible and should not be blamed on the engine. The renderer is software Vulkan, so edges are softer than they will be on a GPU, and the hero windshield still blows out where the pane faces the key light. The project is Forward+ (clearcoat, reflection probe, HDR panorama, SSAO, SSR, glow, ACES). A desktop GPU runs that same setup. SSR is off on the lot because the ground is asphalt.
 
-Unity's URP project aims at the same cameras, the same HDR, a reflection probe, ACES, bloom, and a vignette. Paint is a small shader with a second GGX lobe, because URP's stock Lit shader does not give you the clearcoat the three.js garage uses. I cannot say from a picture whether that lands above or below the Godot frames. There is no Unity picture. HDRP would pull ahead on materials and is the wrong pipeline for a phone.
+Unity's URP project aims at the same cameras, the same HDR, a reflection probe, ACES, bloom, and a vignette. Paint is a small shader with a second GGX lobe, because URP's stock Lit shader does not give you the clearcoat the game uses. I cannot say from a picture whether that lands above or below the Godot frames. There is no Unity picture. HDRP would pull ahead on materials and is the wrong pipeline for a phone.
 
 ## Mobile
 
-Both demos are the pretty showroom, not a phone quality setting. The expensive part is the lighting: a reflection probe, SSR, and bloom. The truck is cheap. The web app already skips bloom on a phone.
+Both demos are the pretty showroom, not a phone quality setting. The expensive part is the lighting: a reflection probe, SSR, and bloom. The truck is cheap. The Godot phone build already trims that lighting.
 
-Godot's mobile renderer is the device path. Drop SSR, update the probe once, and keep a single shadow cascade. Unity's path is URP with a mobile quality tier and the same cuts. Either engine will orbit these meshes on a current phone if the showroom lighting is trimmed the way the web build already trims it.
+Godot's mobile renderer is the device path. Drop SSR, update the probe once, and keep a single shadow cascade. Unity's path is URP with a mobile quality tier and the same cuts. Either engine will orbit these meshes on a current phone if the showroom lighting is trimmed the way the Godot phone build already trims it.
 
 ## Multiplayer
 
@@ -63,7 +63,7 @@ For a meetup of a few trucks, Godot's built-in peer is the smaller system. Photo
 
 Both engines export an Xcode project. Shipping still needs a Mac and an Apple developer account. Nothing here can produce an IPA.
 
-Godot's iOS export is official, free, and less widely documented. Unity's is the one most iOS contractors already know, and it is the more beaten path for StoreKit, plugins, and odd device bugs. The truck app's own README already points at Capacitor for the web build. A native engine does not remove the Mac requirement either way.
+Godot's iOS export is official, free, and less widely documented. Unity's is the one most iOS contractors already know, and it is the more beaten path for StoreKit, plugins, and odd device bugs. A native engine does not remove the Mac requirement either way.
 
 ## Cost and licensing
 
@@ -73,8 +73,8 @@ Unity Personal is free under the revenue cap Unity publishes, and the runtime fe
 
 ## Recommendation
 
-Keep the web garage until a multiplayer design is actually the work. It already has the paint, the parts, and a mobile-minded renderer.
+The game is the Godot project in `godot-game/`. It already has the paint, the parts, and a mobile-minded renderer.
 
-If the native version is a real project, use Godot. The trucks are already glTF, the look is clearcoat and chrome rather than film lighting, and a lot with a few trucks fits the high-level multiplayer that ships with the engine. There is no license standing between a checkout and a picture, which is what happened here. The rendered showroom is good enough to judge the art in-engine, with the software-GPU softness called out above.
+That project is the one to keep building. The trucks are already glTF, the look is clearcoat and chrome rather than film lighting, and a lot with a few trucks fits the high-level multiplayer that ships with the engine. There is no license standing between a checkout and a picture, which is what happened here. The rendered showroom is good enough to judge the art in-engine, with the software-GPU softness called out above.
 
 Choose Unity if the constraint is a publisher, a console SKU, or a team that already ships with it. The URP project is ready to open on 6000.0 LTS, and the same `shots.json` cameras are wired up for a fair comparison once someone with a license runs **Truck Demo / Capture Comparison Shots**. I would not pick HDRP for this game. I would not pick Unity only because it might look a little richer. That might be true, and this run cannot show it.
