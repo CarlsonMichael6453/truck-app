@@ -429,8 +429,14 @@ func apply_run(payout: Dictionary) -> Dictionary:
 		stats["gulch_finishes"] = int(stats.get("gulch_finishes", 0)) + 1
 	stats["best_distance"] = maxi(int(stats.get("best_distance", 0)), int(payout.get("distance", 0)))
 	stats["best_coins"] = maxi(int(stats.get("best_coins", 0)), int(payout.get("coins", 0)))
+	_roll_week()
+	stats["week_distance"] = int(stats.get("week_distance", 0)) + int(payout.get("distance", 0))
 	var notes: Array[String] = ["Banked %s coins from the trail." % Catalog.commas(int(payout.get("coins", 0)))]
 	notes.append_array(_grant_ready())
+	if int(stats.get("week_distance", 0)) >= int(Catalog.WEEKLY["goal"]) and str(stats.get("week_rewarded", "")) != _week_key():
+		stats["week_rewarded"] = _week_key()
+		coins += int(Catalog.WEEKLY["coins"])
+		notes.append("Long week: +%s coins." % Catalog.commas(int(Catalog.WEEKLY["coins"])))
 	if bool(payout.get("finished", false)):
 		_note_challenge("run")
 	_commit(notes)
@@ -587,6 +593,29 @@ func load_build(index: int) -> void:
 	_commit(["Loaded %s." % str(entry.get("name", "build"))])
 
 
+func _week_key() -> String:
+	return str(int(Time.get_unix_time_from_system() / 604800.0))
+
+
+func _roll_week() -> void:
+	var key := _week_key()
+	if str(stats.get("week_key", "")) != key:
+		stats["week_key"] = key
+		stats["week_distance"] = 0
+
+
+func weekly_view() -> Dictionary:
+	_roll_week()
+	return {
+		"title": Catalog.WEEKLY["title"],
+		"detail": Catalog.WEEKLY["detail"],
+		"coins": int(Catalog.WEEKLY["coins"]),
+		"goal": int(Catalog.WEEKLY["goal"]),
+		"value": mini(int(stats.get("week_distance", 0)), int(Catalog.WEEKLY["goal"])),
+		"done": str(stats.get("week_rewarded", "")) == _week_key(),
+	}
+
+
 func challenge_view() -> Dictionary:
 	var spec := Catalog.challenge_for(today())
 	var done := str(stats.get("challenge_day", "")) == today()
@@ -723,6 +752,9 @@ func _apply_default() -> void:
 		"best_distance": 0,
 		"best_coins": 0,
 		"gulch_finishes": 0,
+		"week_key": "",
+		"week_distance": 0,
+		"week_rewarded": "",
 		"parts_bought": 0,
 		"dailies_claimed": 0,
 		"streak": 0,

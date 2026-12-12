@@ -53,6 +53,7 @@ var _tip: PanelContainer
 var _tip_label: Label
 var _photo := false
 var _photo_bar: Control
+var _postcard: PostcardOverlay
 var _articulate := false
 var _touch_start := Vector2.ZERO
 var _touch_down := false
@@ -99,9 +100,7 @@ func _process(delta: float) -> void:
 		var mud := _trail.run != null and _trail.run.mud > 0.0
 		var speed01 := 0.15 if _trail.phase == "count" else (1.0 if boost else (0.2 if mud else 0.6))
 		_sfx.engine(not _trail.paused and _trail.running() and _tab == "play", speed01)
-		_sfx.trail_music(_trail.running() and _tab == "play", _trail.paused)
 	else:
-		_sfx.trail_music(false)
 		var revving := _tab == "garage" and _garage.revving()
 		if _tab == "lot" and _lot and _lot.active:
 			_sfx.engine(true, clampf(absf(_lot._speed) / 14.0, 0.0, 1.0))
@@ -324,6 +323,10 @@ func _build() -> void:
 	add_child(_settings)
 	_build_tip()
 	_build_photo_bar()
+	_postcard = PostcardOverlay.new()
+	_postcard.visible = false
+	_postcard.z_index = 30
+	add_child(_postcard)
 	_apply_ui_scale()
 	if not OS.has_feature("web") and not OS.has_feature("mobile"):
 		_settings._apply_window()
@@ -610,6 +613,17 @@ func _on_garage_action(action: String) -> void:
 			Game.save_build("Bay %d" % (Game.builds.size() + 1))
 
 
+func _open_postcard() -> void:
+	_photo_bar.visible = false
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	if image.get_format() != Image.FORMAT_RGBA8:
+		image.convert(Image.FORMAT_RGBA8)
+	_set_photo(false)
+	_postcard.open(image)
+
+
 func _set_photo(on: bool) -> void:
 	_photo = on
 	_layout_key = ""
@@ -696,6 +710,9 @@ func _build_photo_bar() -> void:
 	var label := UiKit.label("Photo  ·  %s" % InputRig.prompt("orbit"), 16, UiKit.CREAM)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(label)
+	var postcard := UiKit.button("Postcard", "panel")
+	postcard.pressed.connect(_open_postcard)
+	row.add_child(postcard)
 	var done := UiKit.button("Done", "copper")
 	done.pressed.connect(func(): _set_photo(false))
 	row.add_child(done)
@@ -1147,10 +1164,6 @@ func _run_capture(dir: String) -> void:
 		await _capture_heroes(dir)
 		get_tree().quit()
 		return
-	if mode == "inspect" or mode == "inspect-hero":
-		await _capture_inspect(dir, mode != "inspect-hero")
-		get_tree().quit()
-		return
 	if mode == "ui":
 		await _capture_ui(dir)
 		get_tree().quit()
@@ -1199,7 +1212,7 @@ func _shot(path: String, window_size: Vector2i, setup: Callable) -> void:
 	for child in _toasts.get_children():
 		child.free()
 	_layout_key = ""
-	var frames := 6 if "part" in path or "lot" in path else (10 if "bounce" in path or "inspect" in path else (32 if "bed" in path or "garage" in path else 12))
+	var frames := 6 if "part" in path or "lot" in path else (10 if "bounce" in path else (32 if "bed" in path or "garage" in path else 12))
 	for _i in frames:
 		_relayout()
 		await RenderingServer.frame_post_draw
@@ -1315,57 +1328,6 @@ func _capture_trucks(dir: String, mode: String) -> void:
 			_garage.nudge()
 		)
 	print("captured trucks ", mode, " ", Catalog.TRUCKS.size())
-
-
-func _capture_inspect(dir: String, fleet := true) -> void:
-	# Clean bay, no parts sheet. Orthographic side and rear so the tailgate
-	# and the tire contact can be checked without perspective stretch.
-	Game.finish_tutorial()
-	Game.mark_tip("photo")
-	Game.mark_tip("garage")
-	Game.mark_tip("livery")
-	_capture_clean = true
-	if _tip:
-		_tip.visible = false
-	for truck_id in ["ridgehaul-crest", "fieldstone-ledger"]:
-		Game.select_truck(truck_id)
-		await _shot(dir.path_join("inspect-%s-bay.png" % truck_id), Vector2i(1280, 720), func():
-			_phase = "lobby"
-			_set_photo(true)
-			_capture_clean = true
-			_show_tab("garage")
-			_garage.frame_stock()
-		)
-		await _shot(dir.path_join("inspect-%s-quarter.png" % truck_id), Vector2i(1280, 720), func():
-			_set_photo(true)
-			_capture_clean = true
-			_show_tab("garage")
-			_garage.pose(0.95, 0.2, 8.4, 0.0)
-		)
-		await _shot(dir.path_join("inspect-%s-ortho-side.png" % truck_id), Vector2i(1280, 720), func():
-			_set_photo(true)
-			_capture_clean = true
-			_show_tab("garage")
-			_garage.pose_ortho(true)
-		)
-		await _shot(dir.path_join("inspect-%s-ortho-rear.png" % truck_id), Vector2i(1280, 720), func():
-			_set_photo(true)
-			_capture_clean = true
-			_show_tab("garage")
-			_garage.pose_ortho(false)
-		)
-	if fleet:
-		for spec in Catalog.TRUCKS:
-			var id := str(spec["id"])
-			Game.select_truck(id)
-			await _shot(dir.path_join("inspect-fleet-%s.png" % id), Vector2i(480, 270), func():
-				_set_photo(true)
-				_capture_clean = true
-				_show_tab("garage")
-				_garage.pose_ortho(true)
-			)
-	_capture_clean = false
-	print("captured inspect")
 
 
 func _capture_heroes(dir: String) -> void:

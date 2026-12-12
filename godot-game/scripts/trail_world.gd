@@ -19,6 +19,10 @@ var _track: Dictionary = {}
 var _truck: Node3D
 var _camera: Camera3D
 var _env: Environment
+var _sky_mat: ProceduralSkyMaterial
+var _sun_main: DirectionalLight3D
+var _sun_fill: DirectionalLight3D
+var _night := false
 var _ground: Node3D
 var _entities: Node3D
 var _move := 0
@@ -70,11 +74,12 @@ func start(id: String) -> bool:
 	var track := Catalog.track(id)
 	if track.is_empty():
 		return false
-	if int(Game.stats.get("finishes", 0)) < int(track["unlock"]):
+	if Catalog.locked(track, Game.stats):
 		return false
 	_load(id)
 	_sync_truck()
 	run = TrailRun.new()
+	run.coin_value = 2 if _night and _light_kind() in ["bar", "dual"] else 1
 	phase = "count"
 	paused = false
 	_count = COUNTDOWN
@@ -306,6 +311,8 @@ func _load(id: String) -> void:
 		track = Catalog.tracks()[0]
 	track_id = str(track["id"])
 	_track = track
+	_night = bool(track.get("night", false))
+	_apply_day_night()
 	if _entities:
 		_entities.free()
 	_entities = Node3D.new()
@@ -421,6 +428,7 @@ func _build_desert() -> void:
 	proc.ground_horizon_color = Color(0.62, 0.46, 0.32)
 	proc.ground_bottom_color = Color(0.32, 0.24, 0.18)
 	proc.sun_angle_max = 10.0
+	_sky_mat = proc
 	sky.sky_material = proc
 	env.sky = sky
 	_env = env
@@ -488,8 +496,8 @@ func _build_desert() -> void:
 		_scenery.append({"node": mesa, "span": 160.0})
 	_build_dust()
 
-	_sun(Vector3(-10, 12, 8), Vector3(0, 0.6, 0), Color(1.0, 0.9, 0.74), 1.65 if compat else 1.45, true)
-	_sun(Vector3(8, 4, -6), Vector3(0, 1, 0), Color(0.5, 0.62, 0.95), 0.42 if compat else 0.28, false)
+	_sun_main = _sun(Vector3(-10, 12, 8), Vector3(0, 0.6, 0), Color(1.0, 0.9, 0.74), 1.65 if compat else 1.45, true)
+	_sun_fill = _sun(Vector3(8, 4, -6), Vector3(0, 1, 0), Color(0.5, 0.62, 0.95), 0.42 if compat else 0.28, false)
 
 	_camera = Camera3D.new()
 	_camera.current = true
@@ -517,7 +525,7 @@ func _entity_mesh(kind: String) -> MeshInstance3D:
 			mat.roughness = 0.28
 			mat.emission_enabled = true
 			mat.emission = Color.html("#f2c56e")
-			mat.emission_energy_multiplier = 0.45
+			mat.emission_energy_multiplier = 1.25 if _night else 0.45
 		"rock":
 			var mesh := SphereMesh.new()
 			mesh.radius = 0.55
@@ -558,7 +566,7 @@ func _entity_mesh(kind: String) -> MeshInstance3D:
 	return node
 
 
-func _sun(from: Vector3, to: Vector3, color: Color, energy: float, shadows: bool) -> void:
+func _sun(from: Vector3, to: Vector3, color: Color, energy: float, shadows: bool) -> DirectionalLight3D:
 	var light := DirectionalLight3D.new()
 	light.light_color = color
 	light.light_energy = energy
@@ -571,6 +579,46 @@ func _sun(from: Vector3, to: Vector3, color: Color, energy: float, shadows: bool
 		light.shadow_normal_bias = 1.4
 	add_child(light)
 	light.look_at_from_position(from, to, Vector3.UP)
+	return light
+
+
+func _light_kind() -> String:
+	var part := Catalog.part(str(Game.loadout().get("light", "")))
+	return str(part.get("look", {}).get("kind", ""))
+
+
+func _apply_day_night() -> void:
+	if _env == null or _sky_mat == null:
+		return
+	var compat := MaterialsLib.compatibility_renderer()
+	if _night:
+		_sky_mat.sky_top_color = Color(0.02, 0.04, 0.10)
+		_sky_mat.sky_horizon_color = Color(0.13, 0.16, 0.28)
+		_sky_mat.ground_horizon_color = Color(0.05, 0.06, 0.10)
+		_sky_mat.ground_bottom_color = Color(0.01, 0.01, 0.03)
+		_env.fog_light_color = Color(0.10, 0.13, 0.22)
+		_env.ambient_light_energy = 0.34 if compat else 0.26
+		_env.tonemap_exposure = 1.0 if compat else 0.92
+		if _sun_main:
+			_sun_main.light_color = Color(0.55, 0.65, 0.95)
+			_sun_main.light_energy = 0.5 if compat else 0.45
+		if _sun_fill:
+			_sun_fill.light_color = Color(0.2, 0.25, 0.45)
+			_sun_fill.light_energy = 0.15 if compat else 0.12
+	else:
+		_sky_mat.sky_top_color = Color(0.24, 0.42, 0.68)
+		_sky_mat.sky_horizon_color = Color(0.95, 0.64, 0.38)
+		_sky_mat.ground_horizon_color = Color(0.62, 0.46, 0.32)
+		_sky_mat.ground_bottom_color = Color(0.32, 0.24, 0.18)
+		_env.fog_light_color = Color(0.86, 0.72, 0.55)
+		_env.ambient_light_energy = 0.9 if compat else 0.62
+		_env.tonemap_exposure = 1.12 if compat else 1.0
+		if _sun_main:
+			_sun_main.light_color = Color(1.0, 0.9, 0.74)
+			_sun_main.light_energy = 1.65 if compat else 1.45
+		if _sun_fill:
+			_sun_fill.light_color = Color(0.5, 0.62, 0.95)
+			_sun_fill.light_energy = 0.42 if compat else 0.28
 
 
 func _build_dust() -> void:

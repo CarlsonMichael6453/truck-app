@@ -47,7 +47,7 @@ const TRUCKS: Array[Dictionary] = [
 
 const PARTS: Array[Dictionary] = [
 	{"id": "wh-steel", "slot": "wheel", "name": "Steel Dish", "rarity": "common", "blurb": "Plain stamped steel. Honest, heavy, easy to hose off.", "coins": 0, "cores": 0, "look": {"color": "#8d939c", "metal": 0.7, "rough": 0.38}},
-	{"id": "wh-five", "slot": "wheel", "name": "Five-Spoke", "rarity": "common", "blurb": "Five thick spokes. The look every truck leaves the bay with.", "coins": 0, "cores": 0, "look": {"color": "#d5dde6", "metal": 0.95, "rough": 0.18}},
+	{"id": "wh-five", "slot": "wheel", "name": "Five-Spoke", "rarity": "common", "blurb": "Five thick spokes. The look the Summit leaves the bay with.", "coins": 0, "cores": 0, "look": {"color": "#d5dde6", "metal": 0.95, "rough": 0.18}},
 	{"id": "wh-deep", "slot": "wheel", "name": "Deep Lip", "rarity": "rare", "blurb": "A polished outer lip that catches the bay lights.", "coins": 980, "cores": 14, "look": {"color": "#e7edf4", "metal": 1.0, "rough": 0.08}},
 	{"id": "wh-bead", "slot": "wheel", "name": "Beadlock", "rarity": "rare", "blurb": "A bolted ring for airing down without the tire walking off.", "coins": 1180, "cores": 16, "look": {"color": "#3a3e46", "metal": 0.75, "rough": 0.32}},
 	{"id": "wh-mesh", "slot": "wheel", "name": "Forged Mesh", "rarity": "epic", "blurb": "A dense mesh face, machined rather than cast.", "coins": 2500, "cores": 34, "look": {"color": "#c9d2dc", "metal": 1.0, "rough": 0.12}},
@@ -161,6 +161,8 @@ const QUESTS: Array[Dictionary] = [
 	{"id": "livery_mark", "title": "The mark", "detail": "Finish Gulch. The KoiFlame mark is the prize.", "metric": "gulch", "goal": 1, "coins": 0, "part": "lv-dc-koi-mark", "duplicate_coins": 900},
 ]
 
+const WEEKLY: Dictionary = {"id": "long-week", "title": "Long week", "detail": "Cover 4,000 meters across the week, any trails, any truck.", "goal": 4000, "coins": 1200}
+
 const DAILY: Array[Dictionary] = [
 	{"label": "Morning shift", "coins": 200, "part": "", "duplicate_coins": 0},
 	{"label": "Second cup", "coins": 300, "part": "", "duplicate_coins": 0},
@@ -205,7 +207,7 @@ static func tracks() -> Array[Dictionary]:
 				["boost", 2, 680], ["coins", 0, 730, 3, 18], ["barrier", 1, 800], ["coins", 1, 840, 3, 18],
 				["rock", 2, 910], ["coins", 0, 950, 3, 18], ["barrier", 0, 1020], ["coins", 2, 1048, 3, 16],
 			])},
-			{"id": "gulch", "name": "Gulch", "blurb": "Two lanes close at once. The open one is the whole plan.", "length": 1080, "speed": 32.0, "unlock": 1, "entities": _entities("gu", [
+			{"id": "gulch", "name": "Gulch", "blurb": "Two lanes close at once. The open one is the whole plan.", "length": 1080, "speed": 32.0, "unlock": 1, "unlock_text": "Finish a trail once to open this wash.", "entities": _entities("gu", [
 				["coins", 1, 60, 4, 16], ["coins", 2, 150, 2, 16], ["rock", 0, 190], ["barrier", 1, 190],
 				["coins", 0, 230, 2, 16], ["rock", 1, 270], ["rock", 2, 270], ["coins", 1, 310, 2, 16],
 				["barrier", 0, 350], ["barrier", 2, 350], ["coins", 2, 390, 2, 16], ["rock", 0, 430],
@@ -215,6 +217,22 @@ static func tracks() -> Array[Dictionary]:
 				["rock", 0, 780], ["barrier", 1, 780], ["boost", 2, 820], ["coins", 1, 850, 2, 16],
 				["rock", 0, 890], ["rock", 2, 890], ["coins", 0, 930, 3, 16], ["barrier", 1, 990],
 				["barrier", 2, 990],
+			])},
+			{"id": "veldt-crossing", "name": "Veldt Crossing", "blurb": "A long dusk haul across open veldt. Boost pads are plentiful; the rocks are not sorry.", "length": 1560, "speed": 34.0, "unlock": 2, "unlock_text": "Finish two trails to open the crossing.", "entities": _entities("vc", [
+				["coins", 1, 60, 5, 18], ["boost", 1, 180], ["rock", 0, 230], ["coins", 2, 260, 3, 18],
+				["barrier", 2, 330], ["coins", 0, 370, 3, 18], ["rock", 1, 440], ["rock", 2, 452],
+				["boost", 0, 500], ["coins", 1, 540, 4, 18], ["mud", 1, 620], ["coins", 2, 650, 3, 18],
+				["barrier", 0, 720], ["rock", 2, 790], ["boost", 2, 840], ["coins", 0, 880, 4, 18],
+				["rock", 0, 960], ["barrier", 1, 960], ["coins", 1, 1010, 3, 18], ["mud", 2, 1080],
+				["coins", 0, 1120, 3, 18], ["boost", 1, 1180], ["rock", 1, 1240], ["barrier", 2, 1310],
+				["coins", 2, 1350, 4, 18], ["rock", 0, 1440], ["coins", 1, 1480, 3, 16],
+			])},
+			{"id": "northline-night", "name": "Northline Night Run", "blurb": "A city run after dark. Coin lines glow faintly; a light bar makes them pay double.", "length": 1240, "speed": 33.0, "unlock": 1, "unlock_gulch": 1, "night": true, "unlock_text": "Finish Gulch once to open the night run.", "entities": _entities("nn", [
+				["coins", 1, 50, 5, 14], ["rock", 2, 170], ["coins", 0, 200, 4, 14], ["barrier", 0, 280],
+				["coins", 2, 320, 4, 14], ["rock", 0, 400], ["rock", 1, 412], ["coins", 1, 450, 5, 14],
+				["mud", 1, 540], ["barrier", 2, 600], ["coins", 2, 640, 4, 14], ["boost", 1, 720],
+				["rock", 1, 780], ["barrier", 2, 780], ["coins", 0, 830, 5, 14], ["rock", 0, 930],
+				["coins", 1, 970, 4, 14], ["barrier", 1, 1060], ["rock", 2, 1120], ["coins", 2, 1150, 4, 14],
 			])},
 		]
 	return _tracks
@@ -292,6 +310,14 @@ static func track(id: String) -> Dictionary:
 		if item["id"] == id:
 			return item
 	return {}
+
+
+static func locked(track: Dictionary, stats: Dictionary) -> bool:
+	if int(stats.get("finishes", 0)) < int(track.get("unlock", 0)):
+		return true
+	if int(track.get("unlock_gulch", 0)) > 0 and int(stats.get("gulch_finishes", 0)) < int(track["unlock_gulch"]):
+		return true
+	return false
 
 
 static func parts_for(slot: String) -> Array[Dictionary]:

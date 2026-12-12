@@ -133,6 +133,20 @@ func _rebuild_lobby() -> void:
 	challenge_box.add_child(UiKit.label(reward_line, 14, UiKit.COPPER2))
 	challenge_card.add_child(challenge_box)
 	box.add_child(challenge_card)
+	var weekly := Game.weekly_view()
+	var weekly_card := PanelContainer.new()
+	weekly_card.add_theme_stylebox_override("panel", UiKit.box(UiKit.PANEL2, 18))
+	var weekly_box := VBoxContainer.new()
+	weekly_box.add_child(UiKit.label("WEEKLY HAUL", 12, UiKit.COPPER))
+	weekly_box.add_child(UiKit.label(str(weekly["title"]), 24, UiKit.CREAM, true))
+	var weekly_detail := UiKit.label(str(weekly["detail"]), 15, UiKit.MUTED)
+	weekly_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	weekly_box.add_child(weekly_detail)
+	weekly_box.add_child(UiKit.label("%s / %s m this week" % [Catalog.commas(int(weekly["value"])), Catalog.commas(int(weekly["goal"]))], 14, UiKit.MUTED))
+	var weekly_reward := "Claimed" if bool(weekly["done"]) else "+%s coins when you do it" % Catalog.commas(int(weekly["coins"]))
+	weekly_box.add_child(UiKit.label(weekly_reward, 14, UiKit.COPPER2))
+	weekly_card.add_child(weekly_box)
+	box.add_child(weekly_card)
 	var head := HBoxContainer.new()
 	head.add_child(UiKit.label("Trails", 32, UiKit.CREAM, true))
 	var spacer := Control.new()
@@ -145,7 +159,7 @@ func _rebuild_lobby() -> void:
 	box.add_child(UiKit.label("Best haul %s coins · %s m" % [Catalog.commas(int(Game.stats.get("best_coins", 0))), Catalog.commas(int(Game.stats.get("best_distance", 0)))], 15, UiKit.MUTED))
 	for trail in Catalog.tracks():
 		var id := str(trail["id"])
-		var locked := int(Game.stats.get("finishes", 0)) < int(trail["unlock"])
+		var locked := Catalog.locked(trail, Game.stats)
 		var selected := id == track_id
 		var card := Button.new()
 		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -159,7 +173,7 @@ func _rebuild_lobby() -> void:
 		card.add_theme_stylebox_override("hover", UiKit.box(bg, 18, border))
 		card.add_theme_stylebox_override("disabled", UiKit.box(Color(UiKit.PANEL2, 0.55), 18))
 		card.add_theme_stylebox_override("pressed", UiKit.box(bg, 18, UiKit.COPPER))
-		card.text = "%s\n%s" % [trail["name"], "Finish Switchback once to open this wash." if locked else trail["blurb"]]
+		card.text = "%s\n%s" % [trail["name"], str(trail.get("unlock_text", "Finish more trails to open this one.")) if locked else trail["blurb"]]
 		card.pressed.connect(_pick_track.bind(id))
 		box.add_child(card)
 	var run := UiKit.button("Run %s" % str(Catalog.track(track_id).get("name", "Switchback")), "copper")

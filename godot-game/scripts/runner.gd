@@ -9,6 +9,7 @@ var lane := 1
 var lane_pos := 1.0
 var hits := 0
 var coins := 0
+var coin_value := 1
 var boost := 0.0
 var mud := 0.0
 var invuln := 0.0
@@ -48,7 +49,7 @@ func step(track: Dictionary, move: int, dt: float) -> Array:
 			continue
 		var kind := str(entity["kind"])
 		if kind == "coin":
-			coins += 1
+			coins += coin_value
 			events.append("coin")
 		elif kind == "mud":
 			mud = 1.15
