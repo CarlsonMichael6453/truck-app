@@ -32,35 +32,26 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	z_index = 40
 	_build()
-	set_process(true)
 	if _capturing() and _capture_mode() != "ui":
 		visible = false
 		return
 	show_splash()
 
 
-func _process(_delta: float) -> void:
-	if visible:
-		_fill_screen()
-
-
 func _fill_screen() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# Full-rect anchors fill the parent. Assigning size on top of them
+	# fights the anchors and warns every frame.
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	offset_left = 0
 	offset_top = 0
 	offset_right = 0
 	offset_bottom = 0
-	var rect := get_viewport().get_visible_rect()
-	position = Vector2.ZERO
-	size = rect.size
 	if _layer:
-		_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_layer.offset_left = 0
 		_layer.offset_top = 0
 		_layer.offset_right = 0
 		_layer.offset_bottom = 0
-		_layer.position = Vector2.ZERO
-		_layer.size = rect.size
 
 
 func show_splash() -> void:

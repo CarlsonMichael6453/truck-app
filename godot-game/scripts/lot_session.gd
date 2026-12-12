@@ -33,6 +33,11 @@ var _name := ""
 var _probing := false
 var _motion := 0.0
 var _keepalive := 0.0
+var _px := 0.0
+var _pz := 8.0
+var _yaw := 0.2
+var _stall := -1
+var _stopped := true
 
 
 func start(who: String, build_blob: String) -> void:
@@ -72,13 +77,49 @@ func set_driver(who: String) -> void:
 	_track()
 
 
+func note_pose(x: float, z: float, yaw: float) -> void:
+	_px = x
+	_pz = z
+	_yaw = yaw
+
+
+func set_stall(index: int) -> void:
+	if index == _stall:
+		_track()
+		return
+	_stall = index
+	_track()
+
+
+func park_at(x: float, z: float, yaw: float) -> void:
+	_px = x
+	_pz = z
+	_yaw = yaw
+	_stopped = false
+	_track()
+	send_pose({"x": x, "z": z, "yaw": yaw, "spd": 0.0, "t": Time.get_ticks_msec() / 1000.0})
+
+
 func send_pose(pose: Dictionary) -> void:
 	var speed := absf(float(pose.get("spd", 0.0)))
 	_motion = speed
+	_px = float(pose.get("x", _px))
+	_pz = float(pose.get("z", _pz))
+	_yaw = float(pose.get("yaw", _yaw))
 	if not _joined or _suspended:
 		return
 	if speed < 0.2:
+		if _stopped:
+			return
+		# One last packet at the real spot, so a remote truck does not coast past the stall.
+		_stopped = true
+		var parked := pose.duplicate()
+		parked["id"] = player_id
+		parked["spd"] = 0.0
+		_client.broadcast(_topic, "pose", parked)
+		_track()
 		return
+	_stopped = false
 	_send_wait -= get_process_delta_time()
 	if _send_wait > 0.0:
 		return
@@ -175,7 +216,14 @@ func _track() -> void:
 	if not _joined:
 		return
 	# Two presence keys. The build is one string, under the free-plan key cap.
-	_client.track(_topic, {"n": _name, "b": _build})
+	_client.track(_topic, {
+		"n": _name,
+		"b": _build,
+		"x": snappedf(_px, 0.05),
+		"z": snappedf(_pz, 0.05),
+		"yaw": snappedf(_yaw, 0.01),
+		"s": _stall,
+	})
 
 
 func _on_message(message: Dictionary) -> void:
@@ -185,6 +233,9 @@ func _on_message(message: Dictionary) -> void:
 	var event := str(message.get("event", ""))
 	var payload: Dictionary = message.get("payload", {}) if message.get("payload") is Dictionary else {}
 	if event == "phx_reply":
+		# Heartbeats reply on the phoenix topic. Only the lot channel is a join.
+		if topic != _topic:
+			return
 		var status := str(payload.get("status", ""))
 		if status == "ok" and not _joined:
 			_joined = true
@@ -224,9 +275,15 @@ func _apply_presence(state: Dictionary, replace_missing: bool) -> void:
 		var meta: Dictionary = metas[0] if metas[0] is Dictionary else {}
 		var blob := str(meta.get("b", ""))
 		var who := str(meta.get("n", "Driver"))
-		peers[key] = {"n": who, "b": blob}
+		var px := float(meta.get("x", 0.0))
+		var pz := float(meta.get("z", 0.0))
+		var yaw := float(meta.get("yaw", 0.0))
+		var stall := int(meta.get("s", -1))
+		peers[key] = {"n": who, "b": blob, "x": px, "z": pz, "yaw": yaw, "s": stall}
 		if blob != "":
 			peer_build.emit(key, blob, who)
+		if absf(px) > 0.05 or absf(pz) > 0.05:
+			peer_pose.emit(key, {"x": px, "z": pz, "yaw": yaw, "spd": 0.0, "t": Time.get_ticks_msec() / 1000.0})
 	if replace_missing:
 		for id in peers.keys():
 			if not seen.has(str(id)):
@@ -267,7 +324,10 @@ func _on_broadcast(payload: Dictionary) -> void:
 	elif kind == "build":
 		var blob := str(inner.get("b", ""))
 		var who := str(inner.get("n", "Driver"))
-		peers[id] = {"n": who, "b": blob}
+		var prev: Dictionary = peers.get(id, {})
+		prev["n"] = who
+		prev["b"] = blob
+		peers[id] = prev
 		peer_build.emit(id, blob, who)
 	elif kind == "ev":
 		peer_event.emit(id, str(inner.get("e", "")), inner)

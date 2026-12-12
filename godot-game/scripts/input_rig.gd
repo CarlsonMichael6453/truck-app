@@ -10,7 +10,18 @@ var device := "keyboard"
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if _prefers_touch():
+		device = "touch"
 	_install_map()
+
+
+func _prefers_touch() -> bool:
+	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
+		return true
+	# A phone browser reports a touch screen before the first finger lands.
+	if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
+		return true
+	return false
 
 
 func _input(event: InputEvent) -> void:

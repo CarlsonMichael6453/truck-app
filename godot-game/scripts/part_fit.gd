@@ -102,7 +102,6 @@ static func _note(bad: Array, label: String, gap: float) -> void:
 static func _seat_lamps(nodes: Array, fascia: Array) -> void:
 	if fascia.is_empty():
 		return
-	var face := _max_z(fascia)
 	for side in ["L", "R"]:
 		var group: Array[Node] = []
 		for node in nodes:
@@ -112,11 +111,38 @@ static func _seat_lamps(nodes: Array, fascia: Array) -> void:
 		if group.is_empty():
 			continue
 		var box := _union(group)
-		var delta := (face - EMBED) - box.position.z
+		var face := _face_z_at(fascia, box)
+		var front := box.position.z + box.size.z
+		var delta := (face - EMBED) - front
 		delta = clampf(delta, -0.2, 0.2)
 		for node in group:
 			if node is Node3D:
 				(node as Node3D).position.z += delta
+
+
+static func _face_z_at(nodes: Array, box: AABB) -> float:
+	var x0 := box.position.x - 0.05
+	var x1 := box.position.x + box.size.x + 0.05
+	var best := -1000.0
+	var found := false
+	for node in nodes:
+		if not (node is MeshInstance3D):
+			continue
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh == null:
+			continue
+		var xf := _xform(mesh_node)
+		for surface in mesh_node.mesh.get_surface_count():
+			var arrays := mesh_node.mesh.surface_get_arrays(surface)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for vert in verts:
+				var world := xf * vert
+				if world.x < x0 or world.x > x1:
+					continue
+				if world.z > best:
+					best = world.z
+					found = true
+	return best if found else _max_z(nodes)
 
 
 static func _seat_valence(valence: Array, fascia: Array) -> void:
@@ -128,6 +154,10 @@ static func _seat_valence(valence: Array, fascia: Array) -> void:
 	var top := box.position.z + box.size.z
 	var delta := (face - EMBED) - top
 	node.position.z += clampf(delta, -0.2, 0.2)
+	var fascia_box := _union(fascia)
+	var lift := fascia_box.position.y - (box.position.y + box.size.y)
+	if lift > 0.004:
+		node.position.y += clampf(lift + 0.012, 0.0, 0.12)
 
 
 static func _seat_mirrors(nodes: Array, skin_verts: PackedVector3Array) -> void:

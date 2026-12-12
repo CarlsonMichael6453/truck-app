@@ -49,6 +49,8 @@ var _pause_sound: Button
 var _front: FrontDoor
 var _settings: SettingsSheet
 var _hint: Label
+var _title_label: Label
+var _gear: Button
 var _tip: PanelContainer
 var _tip_label: Label
 var _photo := false
@@ -193,11 +195,9 @@ func _build() -> void:
 	_top.custom_minimum_size.y = 72
 	var brand := VBoxContainer.new()
 	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	brand.add_child(UiKit.label("TRUCK APP", 28, UiKit.CREAM, true))
+	_title_label = UiKit.label("TRUCK APP", 28, UiKit.CREAM, true)
+	brand.add_child(_title_label)
 	brand.add_child(UiKit.label("KOIFLAME STUDIOS", 12, UiKit.MUTED))
-	_hint = UiKit.label("", 13, UiKit.MUTED)
-	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	brand.add_child(_hint)
 	_top.add_child(brand)
 	var pills := HBoxContainer.new()
 	pills.add_theme_constant_override("separation", 8)
@@ -206,10 +206,15 @@ func _build() -> void:
 	pills.add_child(_pill(_coins_label))
 	pills.add_child(_pill(_cores_label))
 	_top.add_child(pills)
-	var gear := UiKit.button("Settings", "ghost")
-	gear.pressed.connect(_open_settings)
-	_top.add_child(gear)
+	_gear = UiKit.button("Settings", "ghost")
+	_gear.pressed.connect(_open_settings)
+	_top.add_child(_gear)
 	_vbox.add_child(_top)
+	_hint = UiKit.label("", 13, UiKit.MUTED)
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint.custom_minimum_size = Vector2(0, 0)
+	_vbox.add_child(_hint)
 	_mid = VBoxContainer.new()
 	_mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_mid.set_meta("kind", "V")
@@ -260,6 +265,7 @@ func _build() -> void:
 	_lot_sheet = LotSheet.new()
 	_lot_sheet.bind_world(_lot)
 	_lot_sheet.toast.connect(_push_toast)
+	_lot_sheet.photo_requested.connect(func(): _set_photo(true))
 	_view.add_child(_lot_sheet)
 	_sheet = PanelContainer.new()
 	_sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -478,6 +484,14 @@ func _set_paused(on: bool) -> void:
 	_pause.visible = _trail.paused
 	_pause_btn.visible = not _trail.paused
 	_pause_sound.text = "Sound %s" % ("on" if Game.sound else "off")
+	_sync_trail_music()
+
+
+func _sync_trail_music() -> void:
+	if _sfx == null:
+		return
+	var running := _phase == "run" and _trail != null and _trail.running()
+	_sfx.trail_music(running, running and _trail.paused)
 
 
 func _on_bumped(kind: String) -> void:
@@ -660,6 +674,11 @@ func _apply_ui_scale() -> void:
 		get_tree().root.content_scale_factor = Game.ui_scale
 
 
+func _dismiss_tip() -> void:
+	if _tip:
+		_tip.visible = false
+
+
 func _maybe_tip(id: String, text: String) -> void:
 	if not Game.tutorial_done or Game.tip_seen(id) or _tip == null:
 		return
@@ -668,8 +687,8 @@ func _maybe_tip(id: String, text: String) -> void:
 	var compact := id == "lot"
 	_tip.offset_left = -168 if compact else -240
 	_tip.offset_right = 168 if compact else 240
-	_tip.offset_top = 58 if compact else 86
-	_tip.offset_bottom = 148 if compact else 190
+	_tip.offset_top = 168 if compact else 96
+	_tip.offset_bottom = 268 if compact else 200
 	_tip_label.add_theme_font_size_override("font_size", 13 if compact else 16)
 	_tip.visible = true
 
@@ -726,6 +745,7 @@ func _show_tab(id: String) -> void:
 	_tab = id
 	if id != "play":
 		_phase = "lobby"
+	_dismiss_tip()
 	_layout_key = ""
 	_relayout()
 	_refresh_chrome()
@@ -739,7 +759,9 @@ func _show_tab(id: String) -> void:
 
 func _start_run(id: String) -> void:
 	if not _trail.start(id):
-		Game.toast_emitted.emit("Finish Switchback once to open this wash.")
+		var track := Catalog.track(id)
+		var note := str(track.get("unlock_text", "Finish more trails to open this one."))
+		Game.toast_emitted.emit(note)
 		return
 	_best_before = {
 		"coins": int(Game.stats.get("best_coins", 0)),
@@ -750,12 +772,14 @@ func _start_run(id: String) -> void:
 	_phase = "run"
 	_layout_key = ""
 	_relayout()
+	_sync_trail_music()
 
 
 func _bail() -> void:
 	if _phase != "run":
 		return
 	_trail.bail()
+	_sync_trail_music()
 
 
 func _on_finished(payout: Dictionary) -> void:
@@ -772,6 +796,7 @@ func _on_finished(payout: Dictionary) -> void:
 	_play_sheet.show_result(payout, result.get("notes", []), best)
 	_layout_key = ""
 	_relayout()
+	_sync_trail_music()
 
 
 func _relayout() -> void:
@@ -789,6 +814,13 @@ func _relayout() -> void:
 	_margin.add_theme_constant_override("margin_top", int(insets.y) + 6)
 	_margin.add_theme_constant_override("margin_bottom", int(insets.w) + 4)
 	_top.visible = not running
+	if _hint:
+		_hint.visible = not running and not _photo
+	var narrow := size.x < 760.0
+	if _title_label:
+		_title_label.add_theme_font_size_override("font_size", 22 if narrow else 28)
+	if _gear:
+		_gear.text = "Set" if narrow else "Settings"
 	_nav.visible = not running
 	_hud.visible = running
 	_intro.visible = false
@@ -853,9 +885,13 @@ func _relayout() -> void:
 		child.add_theme_stylebox_override("focus", UiKit.focus_style(Color(0, 0, 0, 0)))
 	if _photo:
 		_top.visible = false
+		if _hint:
+			_hint.visible = false
 		_nav.visible = false
 		_sheet.visible = false
 		_view.visible = true
+		if _lot_sheet:
+			_lot_sheet.visible = false
 		if _photo_bar:
 			_photo_bar.visible = not _capture_clean
 	elif _photo_bar:
@@ -939,6 +975,7 @@ func _refresh_chrome() -> void:
 	_cores_label.text = "%s Cores" % Catalog.commas(Game.cores)
 	_intro.visible = false
 	_apply_ui_scale()
+	_sync_trail_music()
 	if _photo_bar:
 		_photo_bar.visible = _photo
 	if _photo:
@@ -1168,6 +1205,24 @@ func _run_capture(dir: String) -> void:
 		await _capture_ui(dir)
 		get_tree().quit()
 		return
+	if mode == "audit":
+		await _capture_audit(dir)
+		get_tree().quit()
+		return
+	if mode == "fronts":
+		Game.finish_tutorial()
+		for view in [["kestrel-talon", 2.35, 8.2], ["vesper-lowline", 2.35, 7.8]]:
+			Game.select_truck(str(view[0]))
+			var yaw: float = view[1]
+			var dist: float = view[2]
+			await _shot(dir.path_join("after-%s-front.png" % str(view[0])), Vector2i(1280, 720), func():
+				_phase = "lobby"
+				_photo = false
+				_show_tab("garage")
+				_garage.pose(yaw, 0.22, dist, 0.05)
+			)
+		get_tree().quit()
+		return
 	if mode == "livery":
 		await _capture_livery(dir)
 		get_tree().quit()
@@ -1379,6 +1434,62 @@ func _capture_heroes(dir: String) -> void:
 		_lot._camera.look_at(Vector3(0.2, 0.9, 1.2), Vector3.UP)
 	)
 	print("captured heroes")
+
+
+func _capture_audit(dir: String) -> void:
+	Game.finish_tutorial()
+	for tip_id in ["garage", "lot", "photo", "play", "store"]:
+		Game.mark_tip(tip_id)
+	if _tip:
+		_tip.visible = false
+	InputRig.device = "touch"
+	InputRig.device_changed.emit("touch")
+	_refresh_hint()
+	var views: Array = [
+		["kestrel-talon", "front", 2.35, 0.22, 8.2],
+		["kestrel-talon", "side", PI * 0.5, 0.14, 9.2],
+		["vesper-lowline", "front", 2.35, 0.22, 7.8],
+		["vesper-lowline", "side", PI * 0.5, 0.14, 8.8],
+		["ridgehaul-crest", "side", PI * 0.5, 0.14, 9.4],
+		["fieldstone-ledger", "side", PI * 0.5, 0.14, 9.0],
+	]
+	for view in views:
+		Game.select_truck(str(view[0]))
+		var yaw: float = view[2]
+		var pitch: float = view[3]
+		var dist: float = view[4]
+		await _shot(dir.path_join("after-%s-%s.png" % [str(view[0]), str(view[1])]), Vector2i(1280, 720), func():
+			_phase = "lobby"
+			_photo = false
+			_show_tab("garage")
+			_garage.pose(yaw, pitch, dist, 0.05)
+		)
+	var parts := dir.path_join("contact-parts")
+	DirAccess.make_dir_recursive_absolute(parts)
+	for spec in Catalog.TRUCKS:
+		var id := str(spec["id"])
+		Game.select_truck(id)
+		await _shot(parts.path_join("%s.png" % id), Vector2i(480, 270), func():
+			_show_tab("garage")
+			_garage.pose(0.72, 0.22, 7.4, 0.08)
+		)
+	await _shot(dir.path_join("after-ui-lot-iphone.png"), Vector2i(390, 844), func():
+		_phase = "lobby"
+		_photo = false
+		_show_tab("lot")
+		if _tip:
+			_tip.visible = false
+		InputRig.device = "touch"
+		InputRig.device_changed.emit("touch")
+		_refresh_hint()
+		_lot.seed_showcase()
+		_lot.hold_camera = true
+		_lot._rig.position = Vector3(-1.2, 0.02, 2.4)
+		_lot._yaw = 0.35
+		_lot._camera.position = Vector3(0.2, 7.4, 15.2)
+		_lot._camera.look_at(Vector3(0.0, 0.2, -4.5), Vector3.UP)
+	)
+	print("captured audit")
 
 
 func _capture_ui(dir: String) -> void:

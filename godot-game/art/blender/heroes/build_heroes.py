@@ -196,7 +196,8 @@ def build_roof(spec: dict, mats: dict, bounds):
             x = lerp(-hw, hw, i / (nu - 1))
             nx = abs(x) / hw
             crown = float(spec["crown"]) * 0.55 * (1.0 - nx * nx)
-            y = spec["roof"] + crown
+            # Clear of the greenhouse top. A shared belt line reads as black shatter.
+            y = spec["roof"] + 0.014 + crown
             row.append(V(x, y, z))
         rows.append(row)
     obj = emit_grid("Roof", rows, mats["paint"], crease_rows=())
@@ -279,17 +280,15 @@ def build_doors(spec: dict, mats: dict, bounds) -> list:
                 z = lerp(z0 + 0.012, z1 - 0.012, u)
                 edge_t = min(u, 1.0 - u, v, 1.0 - v)
                 hem = smoothstep(0.0, 0.08, edge_t)
-                hx = half_width(spec, z, 0.0) - 0.012
+                # Proud of the fender skin so the shut line is air, not two coplanar sheets.
+                hx = half_width(spec, z, 0.0) + 0.008
                 x = side * hx
-                # Pull the hem back so the door edge is a real return, not a paper cut.
-                x -= side * (1.0 - hem) * 0.008
+                x -= side * (1.0 - hem) * 0.004
                 yy = y
                 if 0.42 < v < 0.50:
-                    yy -= 0.004
-                    x += side * 0.006
-                # Handle pocket.
+                    yy -= 0.006
                 if 0.28 < v < 0.40 and 0.62 < u < 0.82:
-                    x -= side * 0.009
+                    x -= side * 0.006
                 row.append(V(x, yy, z))
             rows.append(row)
 
@@ -322,7 +321,7 @@ def build_doors(spec: dict, mats: dict, bounds) -> list:
             bpy.data.objects.remove(handle, do_unlink=True)
         bar = tube(
             f"Handle{tag}",
-            [(side * (hx + 0.006), hy, hz - 0.035), (side * (hx + 0.014), hy, hz), (side * (hx + 0.006), hy, hz + 0.035)],
+            [(side * (hx + 0.016), hy, hz - 0.035), (side * (hx + 0.022), hy, hz), (side * (hx + 0.016), hy, hz + 0.035)],
             0.007,
             mats["chrome"],
             4,
@@ -345,7 +344,7 @@ def build_glass(spec: dict, mats: dict, bounds) -> list:
         # Follow the cab's rake and stay a few centimetres behind the front skin.
         lean = v * rake * 0.8
         # Sit the pane well behind the cab skin. The center bows back, not forward.
-        z = spec["cab_front"] - 0.09 - lean
+        z = spec["cab_front"] - 0.11 - lean
         hw = skin * lerp(0.82, 0.66, v)
         row = []
         for i in range(nu):
@@ -425,7 +424,7 @@ def build_glass(spec: dict, mats: dict, bounds) -> list:
         row = []
         for i in range(12):
             x = lerp(-hw, hw, i / 11)
-            row.append(V(x, y, spec["cab_rear"] + 0.012))
+            row.append(V(x, y, spec["cab_rear"] + 0.032))
         back.append(row)
     made.append(finish(emit_grid("GlassRear", back, mats["glass"]), (0.0, 0.1, -1.0), thickness=0.0, bevel=0.0, bounds=bounds))
     z0, z1 = spec["door_z"]
@@ -438,8 +437,9 @@ def build_glass(spec: dict, mats: dict, bounds) -> list:
             y = lerp(y_win0, y_win1, j / 5)
             row = []
             for i in range(10):
-                z = lerp(z0 + 0.035, z1 - 0.03, i / 9)
-                row.append(V(side * (hx - 0.006), y, z))
+                z = lerp(z0 + 0.04, z1 - 0.035, i / 9)
+                # Inboard of the door skin so the pane sits in the aperture.
+                row.append(V(side * (hx - 0.022), y, z))
             glass.append(row)
         made.append(finish(emit_grid(f"GlassDoor{tag}", glass, mats["glass"]), (side, 0.0, 0.0), thickness=0.0, bevel=0.0, bounds=bounds))
     return [o for o in made if o]
@@ -692,7 +692,7 @@ def build_bed(spec: dict, mats: dict, bounds) -> list:
     made.append(finish(emit_grid("BedFloor", rows, mats["plastic"]), (0.0, 1.0, 0.0), thickness=0.008, bevel=0.001, bounds=bounds))
     for side, tag in ((1.0, "R"), (-1.0, "L")):
         wall = []
-        x = side * inner
+        x = side * (inner - 0.016)
         for j in range(8):
             y = lerp(floor_y, spec["belt"] - 0.03, j / 7)
             row = []
@@ -723,7 +723,7 @@ def build_bed(spec: dict, mats: dict, bounds) -> list:
             zc = spec["axle_f"] + math.cos(ang) * 0.46
             row = []
             for i in range(4):
-                inset = lerp(0.02, 0.16, i / 3)
+                inset = lerp(0.045, 0.18, i / 3)
                 xx = side * (half_width(spec, zc, 0.4) - inset)
                 row.append(V(xx, y, zc))
             liner.append(row)
@@ -764,7 +764,8 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
     obj = finish(obj, (0.0, 0.0, -1.0), thickness=0.008, bounds=bounds)
     # Verts stay in hinge space (local +Y up, local -Z the rear face). Moving the
     # object, not the verts, parks the closed gate on the fender's rear edge.
-    hinge = V(0.0, floor_y, spec["tail"] + 0.055)
+    # The fender's rear station is tail+0.04. Park the gate 1 cm proud of that plane.
+    hinge = V(0.0, floor_y, spec["tail"] + 0.046)
     obj.location = hinge
     # The solidify shell's cavity was dark enough to read as a second panel. Both
     # faces stay body paint.
@@ -782,8 +783,8 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
     plate = emit_grid(
         "Plate",
         [
-            [V(-0.16, gate_h * 0.28, -0.018), V(0.16, gate_h * 0.28, -0.018)],
-            [V(-0.16, gate_h * 0.52, -0.018), V(0.16, gate_h * 0.52, -0.018)],
+            [V(-0.16, gate_h * 0.28, -0.034), V(0.16, gate_h * 0.28, -0.034)],
+            [V(-0.16, gate_h * 0.52, -0.034), V(0.16, gate_h * 0.52, -0.034)],
         ],
         mats["plate"],
     )
@@ -793,8 +794,8 @@ def build_tailgate(spec, mats, bounds, z_rear, floor_y, inner):
     recess = emit_grid(
         "PlateRecess",
         [
-            [V(-0.2, gate_h * 0.22, -0.006), V(0.2, gate_h * 0.22, -0.006)],
-            [V(-0.2, gate_h * 0.58, -0.006), V(0.2, gate_h * 0.58, -0.006)],
+            [V(-0.2, gate_h * 0.22, 0.012), V(0.2, gate_h * 0.22, 0.012)],
+            [V(-0.2, gate_h * 0.58, 0.012), V(0.2, gate_h * 0.58, 0.012)],
         ],
         mats["plastic"],
     )
@@ -910,11 +911,11 @@ def build_details(spec, mats, bounds) -> list:
         rail = tube(
             f"DripRail{tag}",
             [
-                (side * hw, spec["roof"] - 0.02, z_back),
-                (side * hw, spec["roof"] - 0.01, (z_back + z_front) * 0.5),
-                (side * (hw * 0.9), spec["roof"] - 0.015, z_front),
+                (side * (hw + 0.012), spec["roof"] + 0.022, z_back),
+                (side * (hw + 0.012), spec["roof"] + 0.026, (z_back + z_front) * 0.5),
+                (side * (hw * 0.9 + 0.01), spec["roof"] + 0.02, z_front),
             ],
-            0.008,
+            0.007,
             mat,
             3,
         )
@@ -926,16 +927,16 @@ def build_details(spec, mats, bounds) -> list:
     pocket = emit_grid(
         "FuelPocket",
         [
-            [V(fx - 0.004, fy - 0.07, fz - 0.07), V(fx - 0.004, fy - 0.07, fz + 0.07)],
-            [V(fx - 0.004, fy + 0.07, fz - 0.07), V(fx - 0.004, fy + 0.07, fz + 0.07)],
+            [V(fx - 0.016, fy - 0.07, fz - 0.07), V(fx - 0.016, fy - 0.07, fz + 0.07)],
+            [V(fx - 0.016, fy + 0.07, fz - 0.07), V(fx - 0.016, fy + 0.07, fz + 0.07)],
         ],
         mats["plastic"],
     )
     door = emit_grid(
         "FuelDoor",
         [
-            [V(fx + 0.004, fy - 0.055, fz - 0.055), V(fx + 0.004, fy - 0.055, fz + 0.055)],
-            [V(fx + 0.004, fy + 0.055, fz - 0.055), V(fx + 0.004, fy + 0.055, fz + 0.055)],
+            [V(fx + 0.014, fy - 0.055, fz - 0.055), V(fx + 0.014, fy - 0.055, fz + 0.055)],
+            [V(fx + 0.014, fy + 0.055, fz - 0.055), V(fx + 0.014, fy + 0.055, fz + 0.055)],
         ],
         mats["paint"],
     )
@@ -956,8 +957,8 @@ def build_details(spec, mats, bounds) -> list:
     lamp = emit_grid(
         "BrakeLight",
         [
-            [V(-0.18, spec["roof"] - 0.04, lamp_z), V(0.18, spec["roof"] - 0.04, lamp_z)],
-            [V(-0.18, spec["roof"] + 0.01, lamp_z - 0.02), V(0.18, spec["roof"] + 0.01, lamp_z - 0.02)],
+            [V(-0.18, spec["roof"] + 0.02, lamp_z), V(0.18, spec["roof"] + 0.02, lamp_z)],
+            [V(-0.18, spec["roof"] + 0.055, lamp_z - 0.02), V(0.18, spec["roof"] + 0.055, lamp_z - 0.02)],
         ],
         mats["tail"],
     )

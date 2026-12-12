@@ -5,6 +5,7 @@ extends RefCounted
 
 const SAVE_PATH := "user://lot_social.json"
 const MAX_NAME := 15
+const MAX_CHAT := 40
 const FALLBACK_NAME := "Driver"
 const FIRST: PackedStringArray = [
 	"Mesa", "Copper", "Harbor", "Pebble", "Kiln", "Switch", "Dune", "Glacier",
@@ -40,6 +41,28 @@ static func filter_name(raw: String) -> String:
 		if not ok:
 			return ""
 	return text
+
+
+## Same letters, digits, and spaces as a display name, capped at a short chat line.
+static func filter_chat(raw: String) -> String:
+	var text := raw.strip_edges()
+	if text.length() > MAX_CHAT:
+		text = text.substr(0, MAX_CHAT).strip_edges()
+	if text == "":
+		return ""
+	var lower := text.to_lower()
+	for banned in BLOCKED:
+		if banned in lower:
+			return ""
+	var kept := ""
+	for i in text.length():
+		var ch := text.unicode_at(i)
+		var ok := (ch >= 65 and ch <= 90) or (ch >= 97 and ch <= 122) or (ch >= 48 and ch <= 57) or ch == 32
+		if ok:
+			kept += String.chr(ch)
+	while "  " in kept:
+		kept = kept.replace("  ", " ")
+	return kept.strip_edges()
 
 
 ## A name sent by another player gets the same check as one typed on this device

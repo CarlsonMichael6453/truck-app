@@ -52,6 +52,17 @@ var hold_camera := false
 var names_visible := true
 var _heading := 0.2
 var _focus := Vector3(0.0, 1.2, 8.0)
+var _local_stage := false
+var _featured_id := ""
+var _featured_who := ""
+var _ease := false
+var _ease_to := Vector3.ZERO
+var _ease_yaw := 0.0
+var _stall := -1
+var _stalls: Array = []
+var _chat_line := ""
+var _chat_hold := false
+var _chat_at := 0.0
 
 
 func _ready() -> void:
@@ -254,10 +265,41 @@ func _process(delta: float) -> void:
 	if _emote_t > 0.0:
 		_emote_t -= delta
 		if _bubble:
-			_bubble.visible = _emote_t > 0.0
+			if _emote_t > 0.0:
+				_bubble.visible = true
+			elif _chat_line != "":
+				_chat_hold = true
+				_bubble.text = _chat_line
+				_bubble.visible = true
+			else:
+				_bubble.visible = false
+	elif _chat_hold and _bubble:
+		_bubble.text = _chat_line
+		_bubble.visible = _chat_line != ""
 
 
 func _drive(delta: float) -> void:
+	if _ease:
+		var flat := Vector2(_ease_to.x - _rig.position.x, _ease_to.z - _rig.position.z)
+		var dist := flat.length()
+		_yaw = lerp_angle(_yaw, _ease_yaw, 1.0 - exp(-delta * 3.2))
+		if dist < 0.06:
+			_rig.position.x = _ease_to.x
+			_rig.position.z = _ease_to.z
+			_yaw = _ease_yaw
+			_speed = 0.0
+			_ease = false
+			if session:
+				session.park_at(_rig.position.x, _rig.position.z, _yaw)
+		else:
+			var step := minf(dist, 7.0 * delta)
+			_rig.position.x += flat.x / dist * step
+			_rig.position.z += flat.y / dist * step
+			_speed = step / maxf(delta, 0.016)
+		_rig.position.y = _height(_rig.position.x, _rig.position.z)
+		_rig.rotation.y = _yaw
+		_note_stage()
+		return
 	var throttle := touch_throttle
 	var steer_in := touch_steer
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
@@ -295,11 +337,87 @@ func _drive(delta: float) -> void:
 	_rig.position.z = clampf(_rig.position.z, -16.0, 16.0)
 	_rig.position.y = _height(_rig.position.x, _rig.position.z)
 	_rig.rotation.y = _yaw
+	_note_stage()
+
+
+func _note_stage() -> void:
 	var on_stage := _rig.position.distance_to(STAGE) < STAGE_R and absf(_speed) < 1.6
+	_local_stage = on_stage
 	if _stage_light:
 		_stage_light.light_energy = 9.0 if on_stage else 3.2
 	if on_stage:
-		featured_changed.emit(session.player_id, LotSocial.display_name())
+		_set_featured(session.player_id, LotSocial.display_name())
+	elif _featured_id == session.player_id:
+		_set_featured("", "")
+
+
+func _set_featured(id: String, who: String) -> void:
+	if id == _featured_id and who == _featured_who:
+		return
+	_featured_id = id
+	_featured_who = who
+	featured_changed.emit(id, who)
+
+
+func featured_votes() -> int:
+	if _featured_id == "":
+		return 0
+	if session and _featured_id == session.player_id:
+		return int(likes.get("self", 0))
+	return int(likes.get(_featured_id, 0))
+
+
+func featured_who() -> String:
+	return _featured_who
+
+
+func say(line: String) -> String:
+	var clean := LotSocial.filter_chat(line)
+	if clean == "" or session == null:
+		return ""
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _chat_at:
+		return ""
+	_chat_at = now + 3.0
+	_chat_line = clean
+	_chat_hold = true
+	_emote_t = 0.0
+	if _bubble:
+		_bubble.text = clean
+		_bubble.visible = true
+	session.send_event("chat", {"m": clean})
+	return clean
+
+
+func park() -> bool:
+	if _stalls.is_empty() or _rig == null or session == null:
+		return false
+	var taken := {}
+	for id in session.peers.keys():
+		var row: Dictionary = session.peers[id]
+		var stall := int(row.get("s", -1))
+		if stall >= 0:
+			taken[stall] = true
+	var best := -1
+	var best_d := 1.0e9
+	var origin := Vector2(_rig.position.x, _rig.position.z)
+	for i in _stalls.size():
+		if taken.has(i) and i != _stall:
+			continue
+		var spot: Dictionary = _stalls[i]
+		var dist := origin.distance_to(Vector2(float(spot["x"]), float(spot["z"])))
+		if dist < best_d:
+			best_d = dist
+			best = i
+	if best < 0:
+		return false
+	_stall = best
+	var chosen: Dictionary = _stalls[best]
+	_ease_to = Vector3(float(chosen["x"]), 0.0, float(chosen["z"]))
+	_ease_yaw = float(chosen["yaw"])
+	_ease = true
+	session.set_stall(best)
+	return true
 
 
 func _height(x: float, z: float) -> float:
@@ -335,7 +453,10 @@ func _follow_camera(delta: float) -> void:
 
 
 func _sync_pose() -> void:
-	if session == null or not session.connected:
+	if session == null:
+		return
+	session.note_pose(_rig.position.x, _rig.position.z, _yaw)
+	if not session.connected:
 		return
 	session.send_pose({
 		"x": _rig.position.x,
@@ -348,6 +469,7 @@ func _sync_pose() -> void:
 
 func _step_remotes(delta: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
+	var saw_stage := false
 	for id in _remotes.keys():
 		var remote: Dictionary = _remotes[id]
 		var truck := remote.get("truck") as Node3D
@@ -365,12 +487,28 @@ func _step_remotes(delta: float) -> void:
 		truck.rotation.y = yaw
 		var spd := float(pose.get("spd", 0.0))
 		_spin_remote(truck, remote, spd, delta)
-		if truck.position.distance_to(STAGE) < STAGE_R and absf(spd) < 1.6:
-			featured_changed.emit(id, str(remote.get("name", "Driver")))
+		if not _local_stage and truck.position.distance_to(STAGE) < STAGE_R and absf(spd) < 1.6:
+			_set_featured(id, str(remote.get("name", "Driver")))
+			saw_stage = true
 		var bubble := remote.get("bubble") as Label3D
 		var until := float(remote.get("bubble_until", 0.0))
 		if bubble:
-			bubble.visible = until > now
+			if bool(remote.get("chat_hold", false)):
+				bubble.visible = str(remote.get("chat", "")) != ""
+			elif until > now:
+				bubble.visible = true
+			elif str(remote.get("chat", "")) != "":
+				bubble.text = str(remote.get("chat", ""))
+				bubble.visible = true
+				remote["chat_hold"] = true
+				_remotes[id] = remote
+			else:
+				bubble.visible = false
+	if not _local_stage and not saw_stage and _featured_id != "" and session and _featured_id != session.player_id:
+		var held: Dictionary = _remotes.get(_featured_id, {})
+		var held_stamps: Array = held.get("stamps", [])
+		if not held_stamps.is_empty():
+			_set_featured("", "")
 
 
 func _spawn_local() -> void:
@@ -406,7 +544,7 @@ func _add_remote(id: String, raw_name: String, blob: String) -> void:
 		var old: Node = _remotes[id].get("truck")
 		if old:
 			old.queue_free()
-	var truck := TruckBuilder.build(str(decoded["truck_id"]), decoded["loadout"], false, 0)
+	var truck := TruckBuilder.build(str(decoded["truck_id"]), decoded["loadout"], false, 2)
 	if truck is SuspensionRig:
 		(truck as SuspensionRig).set_physics_process(false)
 	add_child(truck)
@@ -470,6 +608,16 @@ func _on_event(id: String, event_name: String, data: Dictionary) -> void:
 		var host := get_tree().get_first_node_in_group("sfx") if get_tree() else null
 		if host and host.has_method("horn_for"):
 			host.horn_for(str(remote.get("truck_id", "")))
+	elif event_name == "chat":
+		var line := LotSocial.filter_chat(str(data.get("m", "")))
+		var bubble := remote.get("bubble") as Label3D
+		if bubble and line != "":
+			bubble.text = line
+			bubble.visible = true
+		remote["chat"] = line
+		remote["chat_hold"] = line != ""
+		remote["bubble_until"] = 0.0
+		_remotes[id] = remote
 	elif event_name == "emote":
 		var label := str(data.get("m", ""))
 		for entry in EMOTES:
@@ -479,6 +627,7 @@ func _on_event(id: String, event_name: String, data: Dictionary) -> void:
 		if bubble:
 			bubble.text = label
 			bubble.visible = true
+		remote["chat_hold"] = false
 		remote["bubble_until"] = Time.get_ticks_msec() / 1000.0 + 3.4
 		_remotes[id] = remote
 	elif event_name == "flash":
@@ -528,6 +677,7 @@ func _refresh_plate(id: String) -> void:
 func _show_bubble(label: String) -> void:
 	_emote = label
 	_emote_t = 3.4
+	_chat_hold = false
 	if _bubble:
 		_bubble.text = label
 		_bubble.visible = true
@@ -720,6 +870,7 @@ func _build_lot() -> void:
 		add_child(lamp)
 		_decal(at + Vector3(0, 0.03, 0), 9.5, pool, Color(head.albedo_color, 0.55))
 	_props()
+	_build_stalls()
 	_skyline()
 
 	var sun := DirectionalLight3D.new()
@@ -733,6 +884,70 @@ func _build_lot() -> void:
 	_camera.current = false
 	_camera.fov = 48.0
 	add_child(_camera)
+
+
+func _build_stalls() -> void:
+	var pad_mat := StandardMaterial3D.new()
+	pad_mat.albedo_color = Color("2a241c")
+	pad_mat.roughness = 0.82
+	var line_mat := StandardMaterial3D.new()
+	line_mat.albedo_color = Color("f4efe4")
+	line_mat.emission_enabled = true
+	line_mat.emission = Color("f4efe4")
+	line_mat.emission_energy_multiplier = 0.35
+	line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for i in 6:
+		_add_stall(Vector3(-12.6 + float(i) * 4.3, 0.03, -11.0), 0.0, i + 1, pad_mat, line_mat)
+	for i in 6:
+		_add_stall(Vector3(-12.6 + float(i) * 4.3, 0.03, 10.8), PI, i + 7, pad_mat, line_mat)
+
+
+func _add_stall(at: Vector3, yaw: float, number: int, pad_mat: Material, line_mat: Material) -> void:
+	_stalls.append({"x": at.x, "z": at.z, "yaw": yaw})
+	var pad := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(2.6, 0.02, 4.8)
+	pad.mesh = mesh
+	pad.position = at
+	pad.rotation.y = yaw
+	pad.material_override = pad_mat
+	pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(pad)
+	var forward := Vector3(sin(yaw), 0.0, cos(yaw))
+	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+	for end in [-1.0, 1.0]:
+		var stripe := MeshInstance3D.new()
+		var bar := BoxMesh.new()
+		bar.size = Vector3(2.35, 0.025, 0.06)
+		stripe.mesh = bar
+		stripe.position = at + forward * end * 2.2 + Vector3(0.0, 0.02, 0.0)
+		stripe.rotation.y = yaw
+		stripe.material_override = line_mat
+		stripe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(stripe)
+	var side_bar := MeshInstance3D.new()
+	var side_mesh := BoxMesh.new()
+	side_mesh.size = Vector3(0.05, 0.025, 4.4)
+	side_bar.mesh = side_mesh
+	side_bar.position = at + right * 1.22 + Vector3(0.0, 0.02, 0.0)
+	side_bar.rotation.y = yaw
+	side_bar.material_override = line_mat
+	side_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(side_bar)
+	var label := Label3D.new()
+	label.text = str(number)
+	label.font = load("res://fonts/Oswald.ttf")
+	label.font_size = 72
+	label.pixel_size = 0.01
+	label.width = 240.0
+	label.modulate = Color("f3efe6")
+	label.outline_size = 10
+	label.outline_modulate = Color(0, 0, 0, 0.85)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.position = at - forward * 1.55 + Vector3(0.0, 0.08, 0.0)
+	label.rotation = Vector3(-PI * 0.5, yaw, 0.0)
+	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(label)
 
 
 func _pool_texture() -> Texture2D:

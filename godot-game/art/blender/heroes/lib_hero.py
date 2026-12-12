@@ -546,8 +546,9 @@ def side_column(spec: dict, z: float) -> list[Vector]:
         points.append(V(x_top - 0.003, y_top - 0.004, z))
         points.append(V(inner, y_top - 0.008, z))
     else:
-        points.append(V(x_top - 0.002, y_top - 0.001, z))
-        points.append(V(x_top - 0.004, y_top - 0.002, z))
+        # A real hem, not a 1 mm fold stacked on the belt. Paper returns z-fight.
+        points.append(V(x_top - 0.014, y_top - 0.012, z))
+        points.append(V(x_top - 0.022, y_top - 0.02, z))
     return points
 
 

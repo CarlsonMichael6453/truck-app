@@ -607,20 +607,24 @@ func _build_room() -> void:
 	var title := Label3D.new()
 	title.text = "THE BAY"
 	title.font = load("res://fonts/Oswald.ttf")
-	title.font_size = 128
-	title.pixel_size = 0.005
+	title.font_size = 96
+	title.pixel_size = 0.004
+	title.width = 2400.0
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.modulate = Color.html("#f3efe6")
 	title.outline_size = 0
-	title.position = Vector3(0, 2.55, -6.05)
+	title.position = Vector3(-0.15, 2.35, -6.05)
 	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(title)
 	var sub := Label3D.new()
 	sub.text = "KOIFLAME"
 	sub.font = load("res://fonts/Figtree-SemiBold.ttf")
-	sub.font_size = 64
-	sub.pixel_size = 0.004
+	sub.font_size = 48
+	sub.pixel_size = 0.0036
+	sub.width = 2400.0
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.modulate = Color.html("#ff8a3d")
-	sub.position = Vector3(0, 2.15, -6.05)
+	sub.position = Vector3(-0.15, 1.95, -6.05)
 	sub.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(sub)
 	# The printed poster was locked to Ridgehaul Summit. The live sign follows
