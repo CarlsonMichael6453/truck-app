@@ -47,7 +47,7 @@ const TRUCKS: Array[Dictionary] = [
 
 const PARTS: Array[Dictionary] = [
 	{"id": "wh-steel", "slot": "wheel", "name": "Steel Dish", "rarity": "common", "blurb": "Plain stamped steel. Honest, heavy, easy to hose off.", "coins": 0, "cores": 0, "look": {"color": "#8d939c", "metal": 0.7, "rough": 0.38}},
-	{"id": "wh-five", "slot": "wheel", "name": "Five-Spoke", "rarity": "common", "blurb": "Five thick spokes. The look the Summit leaves the bay with.", "coins": 0, "cores": 0, "look": {"color": "#d5dde6", "metal": 0.95, "rough": 0.18}},
+	{"id": "wh-five", "slot": "wheel", "name": "Five-Spoke", "rarity": "common", "blurb": "Five thick spokes. The look every truck leaves the bay with.", "coins": 0, "cores": 0, "look": {"color": "#d5dde6", "metal": 0.95, "rough": 0.18}},
 	{"id": "wh-deep", "slot": "wheel", "name": "Deep Lip", "rarity": "rare", "blurb": "A polished outer lip that catches the bay lights.", "coins": 980, "cores": 14, "look": {"color": "#e7edf4", "metal": 1.0, "rough": 0.08}},
 	{"id": "wh-bead", "slot": "wheel", "name": "Beadlock", "rarity": "rare", "blurb": "A bolted ring for airing down without the tire walking off.", "coins": 1180, "cores": 16, "look": {"color": "#3a3e46", "metal": 0.75, "rough": 0.32}},
 	{"id": "wh-mesh", "slot": "wheel", "name": "Forged Mesh", "rarity": "epic", "blurb": "A dense mesh face, machined rather than cast.", "coins": 2500, "cores": 34, "look": {"color": "#c9d2dc", "metal": 1.0, "rough": 0.12}},
