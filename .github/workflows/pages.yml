@@ -20,13 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      # Pages serves this repo at /truck-app/; override the relative Vite base.
-      - run: npm run build -- --base=/truck-app/
 
       - name: Cache Godot 4.5.2
         id: godot-cache
@@ -70,21 +63,44 @@ jobs:
           GODOT="${{ runner.tool_cache }}/godot-4.5.2/bin/Godot_v4.5.2-stable_linux.x86_64"
           "$GODOT" --headless --path godot-game --import
           mkdir -p dist/godot
-          "$GODOT" --headless --path godot-game --export-release "Web" "$PWD/dist/godot/index.html"
+          # Pages is the Godot build at the site root. /godot/ only redirects,
+          # so the pack is uploaded once.
+          "$GODOT" --headless --path godot-game --export-release "Web" "$PWD/dist/index.html"
+          cat > dist/godot/index.html << 'EOF'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8">
+            <title>Truck App</title>
+            <link rel="canonical" href="../">
+            <meta http-equiv="refresh" content="0;url=../">
+            <script>location.replace("../");</script>
+          </head>
+          <body>
+            <p><a href="../">Truck App</a></p>
+          </body>
+          </html>
+          EOF
+          test -s dist/index.html
+          test -s dist/index.js
+          test -s dist/index.wasm
+          test -s dist/index.pck
           test -s dist/godot/index.html
-          test -s dist/godot/index.js
-          test -s dist/godot/index.wasm
-          test -s dist/godot/index.pck
           python3 - << 'PY'
           import pathlib, re
-          html = pathlib.Path("dist/godot/index.html").read_text()
+          html = pathlib.Path("dist/index.html").read_text()
           assert "GODOT_THREADS_ENABLED = false" in html, "web export must ship with threads off"
           assert re.search(r'"executable"\s*:\s*"index"', html), "executable name should stay relative"
           assert '"/index.pck"' not in html and '"/index.wasm"' not in html
           assert "index.pck" in html and "index.wasm" in html
-          wasm = pathlib.Path("dist/godot/index.wasm").stat().st_size
-          pck = pathlib.Path("dist/godot/index.pck").stat().st_size
-          print(f"web export ok wasm={wasm} pck={pck}")
+          redirect = pathlib.Path("dist/godot/index.html").read_text()
+          assert 'location.replace("../")' in redirect
+          assert "index.pck" not in redirect and "index.wasm" not in redirect
+          pcks = list(pathlib.Path("dist").rglob("*.pck"))
+          assert len(pcks) == 1 and pcks[0] == pathlib.Path("dist/index.pck"), pcks
+          wasm = pathlib.Path("dist/index.wasm").stat().st_size
+          pck = pathlib.Path("dist/index.pck").stat().st_size
+          print(f"web export ok wasm={wasm} pck={pck} redirect={len(redirect)}")
           PY
 
       - uses: actions/upload-pages-artifact@v3

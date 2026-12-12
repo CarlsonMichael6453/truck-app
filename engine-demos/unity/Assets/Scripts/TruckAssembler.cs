@@ -5,8 +5,8 @@ using UnityEngine;
 namespace TruckDemo
 {
     /// <summary>
-    /// Body plus wheels and bumpers. Anchors match src/content/fit.ts:
-    /// Y-up, +Z forward in the GLB, axle along +X, lip toward +X.
+        /// Body plus wheels and bumpers. Anchors match the showroom fit:
+        /// Y-up, +Z forward in the GLB, axle along +X, lip toward +X.
     /// </summary>
     public static class TruckAssembler
     {
@@ -39,7 +39,7 @@ namespace TruckDemo
         public static string ModelsRoot()
         {
             string repo = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", ".."));
-            return Path.Combine(repo, "src", "assets", "models");
+            return Path.Combine(repo, "godot-game", "models");
         }
 
         public static string EnvironmentRoot()

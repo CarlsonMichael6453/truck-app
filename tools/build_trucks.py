@@ -1,8 +1,11 @@
 """
-Headless Blender builder for Truck App.
+Headless Blender builder for the retired web meshes.
 
-Models four fictional trucks and the swappable parts, exports glTF binary
-files, and writes a studio preview plus anchor manifest.
+The game meshes are built by godot-game/art/blender/build_fleet.py. This
+script stays because that pipeline still uses the same axis convention.
+It models the original trucks and swappable parts, exports glTF binary
+files, and writes a studio preview plus anchor manifest. Running it
+recreates src/assets/models and src/content/anchors.json.
 
 Run:
   blender --background --python tools/build_trucks.py
