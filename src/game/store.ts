@@ -18,6 +18,7 @@ import {
 } from "./logic"
 import { getPaymentProvider, type PaymentOutcome } from "./payments"
 import type { RunPayout } from "./runner"
+import { playSfx } from "./sfx"
 
 export type Tab = "garage" | "play" | "store"
 
@@ -31,6 +32,7 @@ type Store = Persisted & {
   setRunActive: (active: boolean) => void
   dismissIntro: () => void
   toggleSound: () => void
+  toggleMusic: () => void
   selectTruck: (id: string) => void
   setPaint: (id: string) => void
   setFinish: (id: string) => void
@@ -73,7 +75,7 @@ function writeSave(state: Persisted) {
 
 function snapshot(state: Store): Persisted {
   return {
-    version: 1,
+    version: 2,
     coins: state.coins,
     cores: state.cores,
     owned: state.owned,
@@ -85,6 +87,7 @@ function snapshot(state: Store): Persisted {
     weeklyRewardedWeek: state.weeklyRewardedWeek,
     seenIntro: state.seenIntro,
     sound: state.sound,
+    music: state.music,
   }
 }
 
@@ -117,19 +120,34 @@ export const useGame = create<Store>((set, get) => {
       set(next)
       writeSave(next)
     },
+    toggleMusic: () => {
+      const next = { ...snapshot(get()), music: !get().music }
+      set(next)
+      writeSave(next)
+    },
     selectTruck: (id) => commit(selectTruckLogic(snapshot(get()), id), false),
     setPaint: (id) => commit(setPaintLogic(snapshot(get()), id), false),
     setFinish: (id) => commit(setFinishLogic(snapshot(get()), id), false),
-    equip: (id) => commit(equipPart(snapshot(get()), id), false),
-    buy: (id, currency) => commit(buyPart(snapshot(get()), id, currency), true),
+    equip: (id) => {
+      const result = equipPart(snapshot(get()), id)
+      commit(result, false)
+      if (!result.error) playSfx(get().sound, "equip")
+    },
+    buy: (id, currency) => {
+      const result = buyPart(snapshot(get()), id, currency)
+      commit(result, true)
+      if (!result.error) playSfx(get().sound, "purchase")
+    },
     claimDaily: () => {
       const dated = claimDailyLogic(snapshot(get()), localToday())
       commit(dated, true)
+      if (!dated.error) playSfx(get().sound, "purchase")
       return dated.error ? [dated.error] : dated.toasts
     },
     claimWeekly: () => {
       const dated = claimWeeklyLogic(snapshot(get()), localToday())
       commit(dated, true)
+      if (!dated.error) playSfx(get().sound, "purchase")
       return dated.error ? [dated.error] : dated.toasts
     },
     applyRun: (payout, announce = false) => {
@@ -144,6 +162,7 @@ export const useGame = create<Store>((set, get) => {
         const granted = grantProduct(snapshot(get()), payment.productId, payment.transactionId, new Date().toISOString())
         commit(granted, true)
         if (granted.error) return { ok: false, message: granted.error }
+        playSfx(get().sound, "purchase")
         return { ok: true, message: granted.toasts[0] ?? "Added. No charge was made." }
       } catch (error) {
         const message = error instanceof Error ? error.message : "Payments are unavailable."

@@ -1,32 +1,88 @@
+import { SFX_RATE, renderMusicLoop, renderSfx, type SfxName } from "./sfxSynth"
+
+/**
+ * The Web Audio side of the sound. One shared context, one master gain.
+ *
+ * Phones keep audio locked until the first tap, so `unlockAudio` has to run
+ * inside a tap or key handler before anything is heard. Shell wires that up
+ * once for the whole app.
+ */
+
 let audio: AudioContext | null = null
+let master: GainNode | null = null
+let wanted = true
+const buffers = new Map<SfxName, AudioBuffer>()
 
 function context(): AudioContext | null {
   if (typeof AudioContext === "undefined") return null
   try {
-    audio ??= new AudioContext()
+    if (!audio) {
+      audio = new AudioContext()
+      master = audio.createGain()
+      master.gain.value = 0.7
+      master.connect(audio.destination)
+    }
     return audio
   } catch {
     audio = null
+    master = null
     return null
   }
 }
 
-export function playTone(enabled: boolean, frequency: number, duration = 0.07, gain = 0.035) {
-  if (!enabled || typeof AudioContext === "undefined") return
+function output(ctx: AudioContext): AudioNode {
+  return master ?? ctx.destination
+}
+
+/** Call from a tap or key press. Safe to call as often as you like. */
+export function unlockAudio() {
+  const ctx = context()
+  if (!ctx || !wanted) return
+  if (ctx.state !== "running") void ctx.resume().catch(() => undefined)
+}
+
+/** Silence everything while the tab is hidden; `resumeAudio` brings it back. */
+export function suspendAudio() {
+  wanted = false
+  if (audio && audio.state === "running") void audio.suspend().catch(() => undefined)
+}
+
+export function resumeAudio() {
+  wanted = true
+  if (audio && audio.state !== "running") void audio.resume().catch(() => undefined)
+}
+
+function bufferFor(ctx: AudioContext, name: SfxName): AudioBuffer {
+  let buffer = buffers.get(name)
+  if (!buffer) {
+    const samples = renderSfx(name)
+    buffer = ctx.createBuffer(1, samples.length, SFX_RATE)
+    buffer.getChannelData(0).set(samples)
+    buffers.set(name, buffer)
+  }
+  return buffer
+}
+
+/** One short sound by name. `rate` nudges the pitch (1 is as recorded). */
+export function playSfx(enabled: boolean, name: SfxName, rate = 1, volume = 1) {
+  if (!enabled) return
+  const ctx = context()
+  if (!ctx) return
   try {
-    audio ??= new AudioContext()
-    const osc = audio.createOscillator()
-    const amp = audio.createGain()
-    osc.type = "triangle"
-    osc.frequency.value = frequency
-    amp.gain.value = gain
-    amp.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + duration)
-    osc.connect(amp)
-    amp.connect(audio.destination)
-    osc.start()
-    osc.stop(audio.currentTime + duration)
+    const source = ctx.createBufferSource()
+    source.buffer = bufferFor(ctx, name)
+    source.playbackRate.value = rate
+    if (volume === 1) {
+      source.connect(output(ctx))
+    } else {
+      const amp = ctx.createGain()
+      amp.gain.value = volume
+      source.connect(amp)
+      amp.connect(output(ctx))
+    }
+    source.start()
   } catch {
-    audio = null
+    // A sound that fails to start should never take the game down with it.
   }
 }
 
@@ -67,7 +123,7 @@ export function startEngine(enabled: boolean) {
     osc.connect(filter)
     sub.connect(filter)
     filter.connect(amp)
-    amp.connect(ctx.destination)
+    amp.connect(output(ctx))
     osc.start()
     sub.start()
     engine = { osc, sub, filter, amp, enabled }
@@ -83,7 +139,7 @@ export function setEngineEnabled(enabled: boolean) {
   engine.enabled = enabled
   const ctx = context()
   if (!ctx) return
-  const target = enabled ? 0.05 : 0
+  const target = enabled ? 0.09 : 0
   engine.amp.gain.setTargetAtTime(target, ctx.currentTime, 0.12)
 }
 
@@ -109,6 +165,62 @@ export function stopEngine() {
     const stopAt = ctx.currentTime + 0.3
     nodes.osc.stop(stopAt)
     nodes.sub.stop(stopAt)
+  } catch {
+    // Already stopped.
+  }
+}
+
+type MusicNodes = { source: AudioBufferSourceNode; amp: GainNode }
+
+let music: MusicNodes | null = null
+let musicBuffer: AudioBuffer | null = null
+const MUSIC_LEVEL = 0.5
+
+/** Start the trail loop. `enabled` false keeps it running but silent. */
+export function startMusic(enabled: boolean) {
+  const ctx = context()
+  if (!ctx) return
+  if (music) {
+    setMusicEnabled(enabled)
+    return
+  }
+  try {
+    if (!musicBuffer) {
+      const samples = renderMusicLoop()
+      musicBuffer = ctx.createBuffer(1, samples.length, SFX_RATE)
+      musicBuffer.getChannelData(0).set(samples)
+    }
+    const source = ctx.createBufferSource()
+    source.buffer = musicBuffer
+    source.loop = true
+    const amp = ctx.createGain()
+    amp.gain.value = 0
+    source.connect(amp)
+    amp.connect(output(ctx))
+    source.start()
+    music = { source, amp }
+    setMusicEnabled(enabled)
+  } catch {
+    music = null
+  }
+}
+
+export function setMusicEnabled(enabled: boolean) {
+  if (!music) return
+  const ctx = context()
+  if (!ctx) return
+  music.amp.gain.setTargetAtTime(enabled ? MUSIC_LEVEL : 0, ctx.currentTime, 0.15)
+}
+
+export function stopMusic() {
+  if (!music) return
+  const ctx = context()
+  const nodes = music
+  music = null
+  if (!ctx) return
+  try {
+    nodes.amp.gain.setTargetAtTime(0, ctx.currentTime, 0.08)
+    nodes.source.stop(ctx.currentTime + 0.4)
   } catch {
     // Already stopped.
   }

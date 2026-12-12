@@ -37,6 +37,68 @@ a {
   -webkit-tap-highlight-color: transparent;
 }
 
+/*
+ * Garage layout. On a phone held upright the 3D bay keeps a fixed share of the
+ * screen and the parts panel scrolls under it. On a wide screen, or a phone
+ * turned sideways, the two sit side by side.
+ */
+.garage-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.garage-bay {
+  position: relative;
+  flex: none;
+  height: clamp(200px, 36dvh, 340px);
+}
+.garage-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+.garage-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 0.75rem;
+}
+@media (orientation: landscape) and (min-width: 640px) and (max-width: 1023.98px) {
+  .garage-root {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 46%);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .garage-bay {
+    height: auto;
+    min-height: 0;
+  }
+  .garage-panel {
+    border-top-width: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+  }
+}
+@media (min-width: 1024px) {
+  .garage-root {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .garage-bay {
+    height: auto;
+    min-height: 0;
+  }
+  .garage-panel {
+    border-top-width: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+  }
+}
+
 .no-scrollbar {
   scrollbar-width: none;
 }

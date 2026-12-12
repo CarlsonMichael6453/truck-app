@@ -175,4 +175,28 @@ describe("economy", () => {
     expect(fixed.sound).toBe(true)
     expect(partById("wh-deep")).toBeTruthy()
   })
+
+  it("starts with sound and music on", () => {
+    const fresh = defaultPersisted()
+    expect(fresh.version).toBe(2)
+    expect(fresh.sound).toBe(true)
+    expect(fresh.music).toBe(true)
+  })
+
+  it("turns sound on for saves from before the sound button, and keeps a later choice", () => {
+    // Version 1 defaulted to off behind a small text toggle, so "off" there was rarely a choice.
+    const old = normalize({ version: 1, coins: 900, sound: false })
+    expect(old.version).toBe(2)
+    expect(old.coins).toBe(900)
+    expect(old.sound).toBe(true)
+    expect(old.music).toBe(true)
+
+    const muted = normalize({ version: 2, sound: false, music: false })
+    expect(muted.sound).toBe(false)
+    expect(muted.music).toBe(false)
+
+    const musicOff = normalize({ version: 2, sound: true, music: false })
+    expect(musicOff.sound).toBe(true)
+    expect(musicOff.music).toBe(false)
+  })
 })

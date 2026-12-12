@@ -42,7 +42,7 @@ export type Stats = {
 }
 
 export type Persisted = {
-  version: 1
+  version: 2
   coins: number
   cores: number
   owned: string[]
@@ -54,6 +54,7 @@ export type Persisted = {
   weeklyRewardedWeek: string | null
   seenIntro: boolean
   sound: boolean
+  music: boolean
 }
 
 export type ActionResult = {
@@ -85,7 +86,7 @@ export function defaultPersisted(): Persisted {
   const loadouts: Record<string, Loadout> = {}
   for (const truck of TRUCKS) loadouts[truck.id] = starterLoadout(truck)
   return {
-    version: 1,
+    version: 2,
     coins: 750,
     cores: 0,
     owned: PARTS.filter(isFreePart).map((part) => part.id),
@@ -96,7 +97,8 @@ export function defaultPersisted(): Persisted {
     questRewarded: [],
     weeklyRewardedWeek: null,
     seenIntro: false,
-    sound: false,
+    sound: true,
+    music: true,
   }
 }
 
@@ -156,8 +158,13 @@ export function normalize(raw: unknown): Persisted {
       loadouts[truck.id] = sanitizeLoadout(candidate, owned, starterLoadout(truck))
     }
   }
+  // Version 1 saves kept sound off unless the player found a small text
+  // toggle, so nearly all of them say "off" without anyone choosing it. They
+  // come up with sound on, the same rule the Godot build uses for its old
+  // saves. From version 2 on, the saved choice is kept.
+  const chose = (data as { version?: unknown }).version === 2
   return {
-    version: 1,
+    version: 2,
     coins: clampCount(data.coins, base.coins),
     cores: clampCount(data.cores, base.cores),
     owned: [...owned],
@@ -173,7 +180,8 @@ export function normalize(raw: unknown): Persisted {
         ? data.weeklyRewardedWeek
         : null,
     seenIntro: data.seenIntro === true,
-    sound: data.sound === true,
+    sound: chose ? data.sound !== false : true,
+    music: chose ? data.music !== false : true,
   }
 }
 

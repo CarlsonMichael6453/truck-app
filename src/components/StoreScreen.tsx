@@ -20,6 +20,7 @@ export function StoreScreen() {
   const [product, setProduct] = useState<Product | null>(null)
   const [phase, setPhase] = useState<"confirm" | "pending" | "done" | "error">("confirm")
   const [message, setMessage] = useState("")
+  const [confirmReset, setConfirmReset] = useState(false)
 
   const run = async (outcome: PaymentOutcome) => {
     if (!product) return
@@ -77,10 +78,39 @@ export function StoreScreen() {
           </article>
         ))}
       </div>
-      <div className="mt-6 flex flex-wrap gap-3 pb-8">
+      <div className="mt-6">
         <Button variant="secondary" onClick={() => void restore()}>Restore test purchases</Button>
-        <Button variant="ghost" onClick={reset}>Reset this device</Button>
       </div>
+      {/* Wiping the save lives on its own, away from Restore, and asks first. */}
+      <div className="mt-10 border-t border-white/10 pt-4 pb-8">
+        <p className="text-sm text-muted">
+          Starting over clears the coins, Cores, parts, trucks and quests saved on this device.
+        </p>
+        <Button variant="ghost" size="sm" className="mt-2 border border-white/15 text-muted" onClick={() => setConfirmReset(true)}>
+          Start over on this device
+        </Button>
+      </div>
+      <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
+        <DialogContent>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-danger">This can't be undone</p>
+          <DialogTitle>Start over?</DialogTitle>
+          <DialogDescription>
+            This clears everything saved on this device: {formatCount(coins)} coins, {formatCount(cores)} Cores, {owned.length} parts, your trucks and your quest progress.
+          </DialogDescription>
+          <div className="mt-4 grid gap-2">
+            <Button variant="secondary" onClick={() => setConfirmReset(false)}>Keep my garage</Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                reset()
+                setConfirmReset(false)
+              }}
+            >
+              Clear everything
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog open={product !== null} onOpenChange={(open) => { if (!open && phase !== "pending") setProduct(null) }}>
         <DialogContent>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-copper">Test purchase · no charge</p>
