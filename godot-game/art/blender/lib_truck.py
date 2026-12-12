@@ -89,23 +89,29 @@ def axles(spec: dict) -> dict:
 
 
 def _arch_edge(spec: dict, axle: dict, z: float) -> tuple[float, float]:
-    """Opening-edge height and flare weight at this station."""
+    """Opening-edge height and flare weight at this station.
+
+    The lip stays above the tire crown, so it does not cut across the rim.
+    """
     base = float(spec["clearance"]) + (0.2 if spec["family"] == "vintage" else 0.045)
     if spec["family"] == "vintage":
         return base, 0.0
-    arch_r = 0.5 * float(spec["arch"])
     y = base
     flare_w = 0.0
+    reach = TIRE_R * 1.35
     for az in axle["zs"]:
         dz = abs(z - az)
-        if dz >= arch_r:
+        if dz >= reach:
             continue
-        w = math.cos(dz / arch_r * math.pi * 0.5) ** 2
-        lift = math.sqrt(max(0.0, arch_r * arch_r - dz * dz))
-        ay = TIRE_R + lift * 0.95
-        target = max(base, ay)
-        y = max(y, lerp(base, target, w))
-        flare_w = max(flare_w, w)
+        if dz < TIRE_R:
+            crown = math.sqrt(max(0.0, TIRE_R * TIRE_R - dz * dz))
+            # Always clear the tire silhouette, not a cosine that dips back into the rim.
+            y = max(y, TIRE_R + crown + 0.11)
+            flare_w = max(flare_w, 1.0 - (dz / TIRE_R) ** 2)
+        else:
+            t = 1.0 - (dz - TIRE_R) / (reach - TIRE_R)
+            y = max(y, lerp(base, TIRE_R + 0.07, t))
+            flare_w = max(flare_w, t * 0.4)
     return y, flare_w
 
 
@@ -162,8 +168,9 @@ def side_point(spec: dict, axle: dict, z: float, v: float, side: float) -> Vecto
 def lip_point(spec: dict, axle: dict, z: float, side: float, row: int) -> Vector:
     edge_y, flare_w = _arch_edge(spec, axle, z)
     hw = _half_width(spec, axle, z, flare_w)
-    drop = 0.018 + row * 0.016
-    kick = 0.02 + row * 0.018 + float(spec["flare"]) * flare_w * 0.45
+    # Over the tire the lip stays on the arch. A hanging lip is what cut the rim.
+    drop = 0.0 if flare_w > 0.25 else (0.01 + row * 0.008)
+    kick = 0.012 + row * 0.01 + float(spec["flare"]) * flare_w * 0.2
     return Vector((side * (hw + kick), edge_y - drop, z))
 
 
@@ -234,27 +241,31 @@ def cab_point(spec: dict, z: float, v: float, side: float) -> Vector:
 
 
 def _window_skip(spec: dict, i: int, j: int, nu: int, nv: int) -> bool:
+    """Glass only. The hole stays inside the door so the pillar is a solid panel."""
     u = i / max(1, nu - 2)
     v = j / max(1, nv - 2)
-    if not (0.22 < v < 0.78):
+    if not (0.40 < v < 0.72):
         return False
     z0 = float(spec["cab_rear"])
     span = float(spec["cab_front"]) - z0
     z = z0 + u * span
-    seams = _door_spans(spec)
-    for a, b in seams:
-        if a + span * 0.06 < z < b - span * 0.05:
+    for a, b in _door_spans(spec):
+        width = b - a
+        if a + width * 0.18 < z < b - width * 0.18:
             return True
     return False
 
 
 def _door_spans(spec: dict) -> list[tuple[float, float]]:
+    """Door runs from the A-pillar to the bed, with a shut line instead of a slot."""
     z0 = float(spec["cab_rear"])
     z1 = float(spec["cab_front"])
-    span = z1 - z0
+    span = max(0.4, z1 - z0)
     if int(spec["doors"]) >= 4:
-        return [(z0 + span * 0.1, z0 + span * 0.46), (z0 + span * 0.54, z0 + span * 0.9)]
-    return [(z0 + span * 0.12, z0 + span * 0.88)]
+        mid = z0 + span * 0.5
+        return [(z0 - 0.04, mid - 0.008), (mid + 0.008, z1 + 0.03)]
+    # Overlap the bed and the A-pillar so the shut line is paint, not a slot.
+    return [(z0 - 0.05, z1 + 0.04)]
 
 
 def build_cab_side(spec: dict, mats: dict, side: float, dents: list) -> bpy.types.Object | None:
@@ -737,39 +748,33 @@ def _stakes(spec, mats, side, bed_front, bed_rear, hw, rail_y) -> list[bpy.types
     return [finish(joined, (side, 0.0, 0.0), bevel_width=0.002)]
 
 
+def _tail_sheet(hw: float, wall: float, z: float, mats) -> bpy.types.Object | None:
+    nu, nv = 16, 8
+    grid = Grid()
+    for j in range(nv):
+        v = j / (nv - 1)
+        row = []
+        for i in range(nu):
+            u = lerp(-1.0, 1.0, i / (nu - 1))
+            rib = 0.004 * math.sin(v * math.pi * 3.0)
+            row.append(Vector((u * hw * 0.98, wall * 0.98 * v, z - rib)))
+        grid.add(row)
+    return grid.emit("Tailgate", mats["paint"])
+
+
 def _tailgate(spec, mats, hw, floor_y, wall, bed_rear) -> bpy.types.Object | None:
-    nu, nv = 18, 10
-    # Local space: origin on the bottom hinge, +Y up the gate, outer face toward -Z.
-    verts = []
-    faces = []
-    for layer, z_off in ((0.0, 0.012), (1.0, -0.016)):
-        base = layer * nu * nv
-        for j in range(nv):
-            v = j / (nv - 1)
-            for i in range(nu):
-                u = lerp(-1.0, 1.0, i / (nu - 1))
-                rib = 0.006 * math.sin(v * math.pi * 4.0) if layer == 1 else 0.0
-                verts.append(Vector((u * hw * 0.9, wall * 0.94 * v, z_off - rib)))
-        if layer == 0:
-            continue
-    for j in range(nv - 1):
-        for i in range(nu - 1):
-            a = j * nu + i
-            b = a + 1
-            c = a + nu + 1
-            d = a + nu
-            faces.append((a, d, c, b))  # inner, toward +Z after orient check
-            a2 = a + nu * nv
-            b2 = b + nu * nv
-            c2 = c + nu * nv
-            d2 = d + nu * nv
-            faces.append((a2, b2, c2, d2))
-    # Thickness along the rim so the gate reads as a panel, not a sheet.
-    obj = new_mesh("Tailgate", verts, faces, mats["paint"])
+    """Closed gate. The rear face points backward so it is solid from behind the truck."""
+    outer = _tail_sheet(hw, wall, -0.018, mats)
+    inner = _tail_sheet(hw, wall, 0.012, mats)
+    if outer:
+        orient(outer, (0.0, 0.0, -1.0))
+    if inner:
+        orient(inner, (0.0, 0.0, 1.0))
+    obj = _join("Tailgate", [outer, inner], mats["paint"])
     if obj is None:
         return None
-    obj.location = Vector((0.0, floor_y + 0.02, bed_rear))
-    return finish(obj, (0.0, 0.0, -1.0), bevel_width=0.004)
+    obj.location = Vector((0.0, floor_y + 0.01, bed_rear - 0.01))
+    return finish(obj, (0.0, 0.0, -1.0), bevel_width=0.0, orient_mesh=False)
 
 
 def _tails(spec, mats, hw, floor_y, wall, bed_rear) -> list[bpy.types.Object]:
@@ -1090,12 +1095,12 @@ def build_doors(spec: dict, axle: dict, mats: dict) -> list[bpy.types.Object]:
                 row = []
                 for i in range(nu):
                     u = i / (nu - 1)
-                    z = lerp(z_a + 0.012, z_b - 0.012, u)
+                    z = lerp(z_a + 0.004, z_b - 0.004, u)
                     row.append(_door_point(spec, axle, z, v, side, u))
                 grid.add(row)
 
             def _hole(i: int, j: int, nv=nv, nu=nu) -> bool:
-                return 0.40 < (j / max(1, nv - 2)) < 0.84 and 0.14 < (i / max(1, nu - 2)) < 0.86
+                return 0.48 < (j / max(1, nv - 2)) < 0.78 and 0.22 < (i / max(1, nu - 2)) < 0.78
 
             obj = grid.emit(f"Door{tag}{side_name}", mats["paint"], skip=_hole)
             if obj is None:
@@ -1261,15 +1266,17 @@ def _clean_lod(obj: bpy.types.Object) -> None:
     mesh.update()
 
 
-def _inflate(obj: bpy.types.Object, amount: float) -> None:
+def _grow_together(obj: bpy.types.Object, scale: float) -> None:
+    """Grow the whole shell from its center so doors and the roof stay attached."""
     mesh = obj.data
-    if mesh is None or amount <= 0.0:
+    if mesh is None or len(mesh.vertices) == 0 or abs(scale - 1.0) < 1e-5:
         return
+    center = Vector((0.0, 0.0, 0.0))
     for vert in mesh.vertices:
-        normal = vert.normal
-        if normal.length < 1e-6:
-            continue
-        vert.co += normal.normalized() * amount
+        center += vert.co
+    center /= float(len(mesh.vertices))
+    for vert in mesh.vertices:
+        vert.co = center + (vert.co - center) * scale
     mesh.update()
 
 
@@ -1323,8 +1330,6 @@ def build_coarse_lods(sources: list, level: int, target: int) -> list:
         if len(obj.data.polygons) < 1:
             bpy.data.objects.remove(obj, do_unlink=True)
             continue
-        # A hair larger than the hi-res shell so the lot accepts the swap and the arches still cover the tires.
-        _inflate(obj, 0.012 if level == 1 else 0.018)
         made.append(obj)
     return made
 
@@ -1333,8 +1338,8 @@ def export_truck(spec: dict, out_path: Path, preview_dir: Path | None = None) ->
     reset_scene()
     objects = build_truck(spec)
     hi = [obj for obj in objects if obj is not None and obj.type == "MESH"]
-    objects.extend(build_coarse_lods(hi, 1, 4800))
-    objects.extend(build_coarse_lods(hi, 2, 1600))
+    objects.extend(build_coarse_lods(hi, 1, 7000))
+    objects.extend(build_coarse_lods(hi, 2, 3400))
     count = tri_count([obj for obj in objects if obj is not None and "lod" not in obj.name.lower()])
     export_glb(objects, out_path)
     print(f"exported {out_path.name} tris={count}")

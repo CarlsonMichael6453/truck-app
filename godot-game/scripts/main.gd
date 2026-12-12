@@ -51,6 +51,8 @@ var _settings: SettingsSheet
 var _hint: Label
 var _title_label: Label
 var _gear: Button
+var _coin_pill: PanelContainer
+var _core_pill: PanelContainer
 var _tip: PanelContainer
 var _tip_label: Label
 var _photo := false
@@ -191,8 +193,8 @@ func _build() -> void:
 	_vbox.add_theme_constant_override("separation", 0)
 	_margin.add_child(_vbox)
 	_top = HBoxContainer.new()
-	_top.add_theme_constant_override("separation", 12)
-	_top.custom_minimum_size.y = 72
+	_top.add_theme_constant_override("separation", 8)
+	_top.custom_minimum_size.y = 64
 	var brand := VBoxContainer.new()
 	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_label = UiKit.label("TRUCK APP", 28, UiKit.CREAM, true)
@@ -203,8 +205,10 @@ func _build() -> void:
 	pills.add_theme_constant_override("separation", 8)
 	_coins_label = UiKit.label("0", 16, UiKit.COPPER)
 	_cores_label = UiKit.label("0 Cores", 16, UiKit.COPPER2)
-	pills.add_child(_pill(_coins_label))
-	pills.add_child(_pill(_cores_label))
+	_coin_pill = _pill(_coins_label)
+	_core_pill = _pill(_cores_label)
+	pills.add_child(_coin_pill)
+	pills.add_child(_core_pill)
 	_top.add_child(pills)
 	_gear = UiKit.button("Settings", "ghost")
 	_gear.pressed.connect(_open_settings)
@@ -339,6 +343,37 @@ func _build() -> void:
 	_refresh_hint()
 	if not InputRig.device_changed.is_connected(_refresh_hint):
 		InputRig.device_changed.connect(func(_kind): _refresh_hint())
+
+
+func _fit_header(narrow: bool) -> void:
+	var pad := 6 if narrow else 14
+	for pill in [_coin_pill, _core_pill]:
+		if pill == null:
+			continue
+		var style: StyleBox = pill.get_theme_stylebox("panel")
+		if style is StyleBoxFlat:
+			var box := (style as StyleBoxFlat).duplicate() as StyleBoxFlat
+			box.content_margin_left = pad
+			box.content_margin_right = pad
+			box.content_margin_top = 4 if narrow else 10
+			box.content_margin_bottom = 4 if narrow else 10
+			pill.add_theme_stylebox_override("panel", box)
+	if _coins_label:
+		_coins_label.add_theme_font_size_override("font_size", 14 if narrow else 16)
+	if _cores_label:
+		_cores_label.add_theme_font_size_override("font_size", 14 if narrow else 16)
+	if _gear == null:
+		return
+	_gear.text = "Settings"
+	_gear.clip_text = false
+	_gear.add_theme_font_size_override("font_size", 13 if narrow else 16)
+	var gear_box := UiKit.box(Color(0, 0, 0, 0), 12)
+	gear_box.content_margin_left = 6 if narrow else 12
+	gear_box.content_margin_right = 6 if narrow else 12
+	gear_box.content_margin_top = 4
+	gear_box.content_margin_bottom = 4
+	for state in ["normal", "hover", "pressed", "focus"]:
+		_gear.add_theme_stylebox_override(state, gear_box)
 
 
 func _pill(text: Label) -> PanelContainer:
@@ -817,10 +852,10 @@ func _relayout() -> void:
 	if _hint:
 		_hint.visible = not running and not _photo
 	var narrow := size.x < 760.0
+	_top.add_theme_constant_override("separation", 4 if narrow else 8)
 	if _title_label:
-		_title_label.add_theme_font_size_override("font_size", 22 if narrow else 28)
-	if _gear:
-		_gear.text = "Set" if narrow else "Settings"
+		_title_label.add_theme_font_size_override("font_size", 18 if narrow else 28)
+	_fit_header(narrow)
 	_nav.visible = not running
 	_hud.visible = running
 	_intro.visible = false
@@ -1209,6 +1244,10 @@ func _run_capture(dir: String) -> void:
 		await _capture_audit(dir)
 		get_tree().quit()
 		return
+	if mode == "recheck":
+		await _capture_recheck(dir)
+		get_tree().quit()
+		return
 	if mode == "fronts":
 		Game.finish_tutorial()
 		for view in [["kestrel-talon", 2.35, 8.2], ["vesper-lowline", 2.35, 7.8]]:
@@ -1434,6 +1473,50 @@ func _capture_heroes(dir: String) -> void:
 		_lot._camera.look_at(Vector3(0.2, 0.9, 1.2), Vector3.UP)
 	)
 	print("captured heroes")
+
+
+func _capture_recheck(dir: String) -> void:
+	Game.finish_tutorial()
+	for tip_id in ["garage", "lot", "photo", "play", "store"]:
+		Game.mark_tip(tip_id)
+	if _tip:
+		_tip.visible = false
+	InputRig.device = "touch"
+	InputRig.device_changed.emit("touch")
+	var views: Array = [
+		["kestrel-talon", "side", PI * 0.5, 0.14, 9.2],
+		["kestrel-talon", "front", 2.35, 0.22, 8.2],
+		["vesper-lowline", "side", PI * 0.5, 0.14, 8.8],
+		["vesper-lowline", "front", 2.35, 0.22, 7.8],
+	]
+	for view in views:
+		Game.select_truck(str(view[0]))
+		var yaw: float = view[2]
+		var pitch: float = view[3]
+		var dist: float = view[4]
+		await _shot(dir.path_join("after-%s-%s.png" % [str(view[0]), str(view[1])]), Vector2i(1280, 720), func():
+			_phase = "lobby"
+			_photo = false
+			_show_tab("garage")
+			_garage.pose(yaw, pitch, dist, 0.0)
+		)
+	await _shot(dir.path_join("after-ui-lot-iphone.png"), Vector2i(390, 844), func():
+		_phase = "lobby"
+		_photo = false
+		_show_tab("lot")
+		if _tip:
+			_tip.visible = false
+		InputRig.device = "touch"
+		InputRig.device_changed.emit("touch")
+		_refresh_hint()
+		_lot.seed_showcase()
+		_lot.hold_camera = true
+		_lot._rig.position = Vector3(-1.2, 0.02, 2.4)
+		_lot._yaw = 0.35
+		_lot._camera.position = Vector3(0.2, 7.4, 15.2)
+		_lot._camera.look_at(Vector3(0.0, 0.2, -4.5), Vector3.UP)
+	)
+	print("captured recheck")
 
 
 func _capture_audit(dir: String) -> void:
