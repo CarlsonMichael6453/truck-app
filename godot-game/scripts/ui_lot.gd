@@ -5,17 +5,27 @@ extends Control
 ## Prompts follow the last keyboard, touch, or gamepad.
 
 signal toast(text: String)
+signal photo_requested
 
 var world: LotWorld
 var _status: Label
 var _hint: Label
+var _votes: Label
 var _wheel: PanelContainer
 var _menu: PanelContainer
+var _chat: PanelContainer
+var _chat_edit: LineEdit
 var _list: VBoxContainer
 var _name_edit: LineEdit
 var _selected := ""
 var _throttle := 0.0
 var _steer := 0.0
+var _gas_held := false
+var _brake_held := false
+var _left_held := false
+var _right_held := false
+var _stage_id := ""
+var _stage_who := ""
 
 
 func _ready() -> void:
@@ -27,10 +37,12 @@ func _ready() -> void:
 	_hint = UiKit.label("", 14, UiKit.MUTED)
 	_hint.position = Vector2(16, 44)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.custom_minimum_size = Vector2(420, 40)
+	_hint.custom_minimum_size = Vector2(0, 32)
+	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(_hint)
 	_build_controls()
 	_build_wheel()
+	_build_chat()
 	_build_menu()
 	if not InputRig.device_changed.is_connected(_refresh_hint):
 		InputRig.device_changed.connect(_refresh_hint)
@@ -44,14 +56,18 @@ func bind_world(lot: LotWorld) -> void:
 	)
 	lot.roster_changed.connect(_fill_roster)
 	lot.featured_changed.connect(func(id, who):
-		if id != "":
-			_status.text = "%s  ·  on stage" % who
+		_stage_id = id
+		_stage_who = who
+		_refresh_stage()
 	)
+	lot.roster_changed.connect(func(): _refresh_stage())
 
 
 func open_wheel(on: bool) -> void:
 	_wheel.visible = on
 	_menu.visible = false
+	if _chat:
+		_chat.visible = false
 
 
 func open_menu(on: bool) -> void:
@@ -64,8 +80,10 @@ func open_menu(on: bool) -> void:
 func _process(_delta: float) -> void:
 	if world == null or not world.active:
 		return
+	_apply_touch()
 	world.touch_throttle = _throttle
 	world.touch_steer = _steer
+	_layout_overlays()
 	if Input.is_action_just_pressed("lot_horn"):
 		world.horn()
 	if Input.is_action_just_pressed("lot_flash"):
@@ -79,58 +97,90 @@ func _process(_delta: float) -> void:
 			world.emote(str(LotWorld.EMOTES[i]["id"]))
 
 
+func _apply_touch() -> void:
+	if _gas_held and not _brake_held:
+		_throttle = 1.0
+	elif _brake_held and not _gas_held:
+		_throttle = -1.0
+	elif _gas_held and _brake_held:
+		_throttle = 0.0
+	else:
+		_throttle = 0.0
+	if _left_held and not _right_held:
+		_steer = -1.0
+	elif _right_held and not _left_held:
+		_steer = 1.0
+	else:
+		_steer = 0.0
+
+
 func _build_controls() -> void:
 	var gas := _hold("Gas", Vector2(1, 1))
-	gas.position = Vector2(0, 0)
 	gas.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	gas.offset_left = -156
-	gas.offset_top = -210
-	gas.offset_right = -20
-	gas.offset_bottom = -122
-	gas.button_down.connect(func(): _throttle = 1.0)
-	gas.button_up.connect(func(): _throttle = 0.0)
+	gas.offset_left = -132
+	gas.offset_top = -196
+	gas.offset_right = -12
+	gas.offset_bottom = -112
+	gas.button_down.connect(func(): _gas_held = true)
+	gas.button_up.connect(func(): _gas_held = false)
 	add_child(gas)
 	var brake := _hold("Brake", Vector2(1, 1))
 	brake.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	brake.offset_left = -156
-	brake.offset_top = -112
-	brake.offset_right = -20
-	brake.offset_bottom = -24
-	brake.button_down.connect(func(): _throttle = -1.0)
-	brake.button_up.connect(func(): _throttle = 0.0)
+	brake.offset_left = -132
+	brake.offset_top = -104
+	brake.offset_right = -12
+	brake.offset_bottom = -16
+	brake.button_down.connect(func(): _brake_held = true)
+	brake.button_up.connect(func(): _brake_held = false)
 	add_child(brake)
 	var left := _hold("Left", Vector2(1, 1))
 	left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	left.offset_left = 16
-	left.offset_top = -118
-	left.offset_right = 132
-	left.offset_bottom = -24
-	left.button_down.connect(func(): _steer = -1.0)
-	left.button_up.connect(func(): _steer = 0.0)
+	left.offset_left = 12
+	left.offset_top = -104
+	left.offset_right = 112
+	left.offset_bottom = -16
+	left.button_down.connect(func(): _left_held = true)
+	left.button_up.connect(func(): _left_held = false)
 	add_child(left)
 	var right := _hold("Right", Vector2(1, 1))
 	right.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	right.offset_left = 140
-	right.offset_top = -118
-	right.offset_right = 256
-	right.offset_bottom = -24
-	right.button_down.connect(func(): _steer = 1.0)
-	right.button_up.connect(func(): _steer = 0.0)
+	right.offset_left = 120
+	right.offset_top = -104
+	right.offset_right = 220
+	right.offset_bottom = -16
+	right.button_down.connect(func(): _right_held = true)
+	right.button_up.connect(func(): _right_held = false)
 	add_child(right)
-	var row := HBoxContainer.new()
-	row.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	row.offset_left = -700
-	row.offset_top = 12
-	row.offset_right = -12
-	row.offset_bottom = 68
-	row.add_theme_constant_override("separation", 8)
-	for spec in [["Horn", "horn"], ["Lights", "flash"], ["Rev", "rev"], ["Emotes", "emote"], ["Names", "names"], ["Drivers", "menu"]]:
+	var bar := VBoxContainer.new()
+	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	bar.offset_left = 8
+	bar.offset_top = 64
+	bar.offset_right = -8
+	bar.offset_bottom = 168
+	bar.add_theme_constant_override("separation", 6)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var actions := [
+		["Horn", "horn"], ["Lights", "flash"], ["Rev", "rev"], ["Chat", "chat"],
+		["Emotes", "emote"], ["Names", "names"], ["Drivers", "menu"], ["Park", "park"], ["Photo", "photo"],
+	]
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for spec in actions:
 		var btn := UiKit.button(spec[0], "ghost")
-		btn.custom_minimum_size = Vector2(88, 48)
+		btn.custom_minimum_size = Vector2(72, 40)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var action := str(spec[1])
 		btn.pressed.connect(func(): _tap(action))
-		row.add_child(btn)
-	add_child(row)
+		flow.add_child(btn)
+	bar.add_child(flow)
+	_votes = UiKit.label("", 14, UiKit.CREAM)
+	_votes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bar.add_child(_votes)
+	add_child(bar)
+	_hint.custom_minimum_size = Vector2(0, 0)
+	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 func _tap(action: String) -> void:
@@ -149,6 +199,16 @@ func _tap(action: String) -> void:
 			world.toggle_names()
 		"menu":
 			open_menu(not _menu.visible)
+		"chat":
+			_open_chat(not _chat.visible)
+		"park":
+			if world and not world.park():
+				toast.emit("Every stall in view is taken.")
+		"photo":
+			_wheel.visible = false
+			_menu.visible = false
+			_chat.visible = false
+			photo_requested.emit()
 
 
 func _build_wheel() -> void:
@@ -169,7 +229,8 @@ func _build_wheel() -> void:
 	for entry in LotWorld.EMOTES:
 		var id := str(entry["id"])
 		var btn := UiKit.button(str(entry["label"]), "ghost")
-		btn.custom_minimum_size = Vector2(200, 44)
+		btn.custom_minimum_size = Vector2(0, 40)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.pressed.connect(func():
 			if world:
 				world.emote(id)
@@ -179,6 +240,79 @@ func _build_wheel() -> void:
 	box.add_child(grid)
 	_wheel.add_child(box)
 	add_child(_wheel)
+
+
+func _build_chat() -> void:
+	_chat = PanelContainer.new()
+	_chat.visible = false
+	_chat.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_chat.offset_left = -168
+	_chat.offset_right = 168
+	_chat.offset_top = -340
+	_chat.offset_bottom = -220
+	_chat.add_theme_stylebox_override("panel", UiKit.box(Color(UiKit.INK, 0.94), 18, UiKit.COPPER))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	box.add_child(UiKit.label("LIVE CHAT", 13, UiKit.COPPER))
+	_chat_edit = LineEdit.new()
+	_chat_edit.placeholder_text = "40 characters"
+	_chat_edit.max_length = 40
+	_chat_edit.custom_minimum_size.y = 40
+	box.add_child(_chat_edit)
+	var send := UiKit.button("Send", "copper")
+	send.pressed.connect(_send_chat)
+	box.add_child(send)
+	var close := UiKit.button("Close", "ghost")
+	close.pressed.connect(func(): _chat.visible = false)
+	box.add_child(close)
+	_chat.add_child(box)
+	add_child(_chat)
+
+
+func _open_chat(on: bool) -> void:
+	_chat.visible = on
+	_wheel.visible = false
+	_menu.visible = false
+	if on and _chat_edit:
+		_chat_edit.grab_focus()
+
+
+func _send_chat() -> void:
+	if world == null or _chat_edit == null:
+		return
+	var sent := world.say(_chat_edit.text)
+	if sent == "":
+		toast.emit("Wait a moment, or use letters and numbers.")
+		return
+	_chat_edit.text = ""
+	_chat.visible = false
+
+
+func _refresh_stage(_unused = null) -> void:
+	if _votes == null or world == null:
+		return
+	if _stage_id == "":
+		_votes.text = ""
+		return
+	_votes.text = "%s  ·  %d current-room votes" % [_stage_who, world.featured_votes()]
+
+
+func _layout_overlays() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	if vp.x < 8.0:
+		return
+	_hint.size.x = maxf(80.0, vp.x - 28.0)
+	var panel_w := minf(340.0, vp.x - 20.0)
+	var panel_h := minf(280.0, maxf(160.0, vp.y - 360.0))
+	if _wheel:
+		_wheel.offset_left = -panel_w * 0.5
+		_wheel.offset_right = panel_w * 0.5
+		_wheel.offset_top = -panel_h * 0.5 - 30.0
+		_wheel.offset_bottom = panel_h * 0.5 - 30.0
+	if _chat:
+		var chat_w := minf(300.0, vp.x - 24.0)
+		_chat.offset_left = -chat_w * 0.5
+		_chat.offset_right = chat_w * 0.5
 
 
 func _build_menu() -> void:

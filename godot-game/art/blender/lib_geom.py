@@ -132,6 +132,18 @@ def subdivide(obj: bpy.types.Object, levels: int) -> None:
     _apply_modifier(obj, mod.name)
 
 
+def solidify(obj: bpy.types.Object | None, thickness: float, offset: float = -1.0) -> None:
+    """Give a sheet a real thickness. Offset -1 grows inward, opposite the face normal."""
+    if obj is None or thickness <= 0.0 or obj.type != "MESH":
+        return
+    mod = obj.modifiers.new("Solidify", "SOLIDIFY")
+    mod.thickness = thickness
+    mod.offset = offset
+    mod.use_even_offset = True
+    mod.use_rim = True
+    _apply_modifier(obj, mod.name)
+
+
 def bevel(obj: bpy.types.Object, width: float, segments: int = 2) -> None:
     if width <= 0.0:
         return
@@ -224,10 +236,12 @@ def finish(
     subsurf: int = 0,
     bevel_width: float = 0.0,
     dents: list[tuple[Vector, float, float]] | None = None,
+    orient_mesh: bool = True,
 ) -> bpy.types.Object | None:
     if obj is None:
         return None
-    orient(obj, outward)
+    if orient_mesh:
+        orient(obj, outward)
     mark_boundary_sharp(obj)
     if subsurf > 0:
         subdivide(obj, subsurf)

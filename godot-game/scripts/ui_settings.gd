@@ -20,23 +20,14 @@ func _ready() -> void:
 	z_index = 35
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
-	set_process(true)
-
-
-func _process(_delta: float) -> void:
-	if visible:
-		_fill_screen()
 
 
 func _fill_screen() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	offset_left = 0
 	offset_top = 0
 	offset_right = 0
 	offset_bottom = 0
-	var rect := get_viewport().get_visible_rect()
-	position = Vector2.ZERO
-	size = rect.size
 
 
 func open_panel() -> void:

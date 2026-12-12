@@ -298,9 +298,9 @@ static func _brake(pivot: Node3D, spin: Node3D, radius: float, slots: Dictionary
 
 
 static func _use_lod(root: Node, level: int) -> void:
-	# Show the coarse body only when it actually covers the full shell.
-	# Generated trucks have no lod meshes, and a collapsed decimate must not
-	# replace the body with a box or leave the wheels on a bare frame.
+	# Swap in the coarse shell when it still covers the body. Thin parts
+	# (mirrors, handles, drip rails) collapse under decimate and used to
+	# fail a 2 cm cover test, so the hero LODs stayed hidden.
 	var meshes: Array[MeshInstance3D] = []
 	_collect(root, meshes)
 	var token := "lod%d" % level
@@ -313,8 +313,6 @@ static func _use_lod(root: Node, level: int) -> void:
 		if mesh_node.mesh == null:
 			continue
 		var node_name := mesh_node.name.to_lower()
-		# global_transform is identity off the tree, which is how the lot and
-		# the self-check build a truck. Walk the local chain instead.
 		var world := _in_root(mesh_node, root) * mesh_node.get_aabb()
 		if token in node_name:
 			var count := _mesh_tris(mesh_node)
@@ -323,20 +321,35 @@ static func _use_lod(root: Node, level: int) -> void:
 			coarse_tris += count
 			coarse = world if not have_coarse else coarse.merge(world)
 			have_coarse = true
-		elif not ("lod" in node_name):
+		elif not ("lod" in node_name) and _lod_shell(node_name):
 			full = world if not have_full else full.merge(world)
 			have_full = true
 	if not have_coarse or not have_full or coarse_tris < 200:
 		return
 	for axis in 3:
-		if full.position[axis] < coarse.position[axis] - 0.02:
+		var full_size := full.size[axis]
+		var coarse_size := coarse.size[axis]
+		if full_size > 0.2 and coarse_size < full_size * 0.72:
+			return
+		if full.position[axis] < coarse.position[axis] - 0.08:
 			return
 		var full_end := full.position[axis] + full.size[axis]
 		var coarse_end := coarse.position[axis] + coarse.size[axis]
-		if full_end > coarse_end + 0.02:
+		if full_end > coarse_end + 0.08:
 			return
 	for mesh_node in meshes:
-		mesh_node.visible = token in mesh_node.name.to_lower()
+		var node_name := mesh_node.name.to_lower()
+		if "lod" in node_name:
+			mesh_node.visible = token in node_name
+		elif _lod_shell(node_name):
+			mesh_node.visible = false
+
+
+static func _lod_shell(node_name: String) -> bool:
+	for skip in ["mirror", "handle", "wiper", "drip", "antenna", "badge", "snorkel", "latch"]:
+		if skip in node_name:
+			return false
+	return true
 
 
 static func _in_root(node: Node3D, root: Node) -> Transform3D:
