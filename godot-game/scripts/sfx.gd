@@ -6,6 +6,8 @@ extends Node
 ## until the first tap, and Godot resumes it on that tap.
 
 const RATE := 22050
+const HORN_GAIN_DB := -4.0
+const OVERLAP_GAIN_DB := -6.0
 
 var _players: Array[AudioStreamPlayer] = []
 var _next := 0
@@ -13,6 +15,9 @@ var _streams := {}
 var _engine: AudioStreamPlayer
 var _engine_high: AudioStreamPlayer
 var _engine_on := false
+var _horn: AudioStreamPlayer
+var _rev: AudioStreamPlayer
+var _overlap := false
 
 
 var _ambience: AudioStreamPlayer
@@ -43,6 +48,15 @@ func _ready() -> void:
 		player.bus = _bus("SFX")
 		add_child(player)
 		_players.append(player)
+	# Repeated taps restart these sounds instead of stacking copies.
+	_horn = AudioStreamPlayer.new()
+	_horn.bus = _bus("SFX")
+	_horn.volume_db = HORN_GAIN_DB
+	add_child(_horn)
+	_rev = AudioStreamPlayer.new()
+	_rev.bus = _bus("SFX")
+	_rev.stream = _streams["rev"]
+	add_child(_rev)
 	_engine = AudioStreamPlayer.new()
 	var idle := _load_wav("engine_idle", true)
 	_engine.stream = idle if idle else _engine_loop()
@@ -77,7 +91,7 @@ func _ready() -> void:
 func apply_volumes() -> void:
 	_set_bus("Master", Game.vol_master, not Game.sound)
 	_set_bus("Music", Game.vol_music, false)
-	_set_bus("SFX", Game.vol_sfx, false)
+	_set_bus("SFX", Game.vol_sfx * db_to_linear(OVERLAP_GAIN_DB if _overlap else 0.0), false)
 	_set_bus("UI", Game.vol_ui, false)
 
 
@@ -147,6 +161,8 @@ func horn() -> void:
 
 
 func horn_for(truck_id: String) -> void:
+	if not Game.sound:
+		return
 	var pitches := {
 		"ridgehaul-summit": 1.0,
 		"veldt-meridian": 0.84,
@@ -163,11 +179,18 @@ func horn_for(truck_id: String) -> void:
 		"hexline-sextant": 0.62,
 	}
 	var clip := _load_wav("horn", false)
-	var pitch := float(pitches.get(truck_id, 1.0))
-	if clip:
-		play_stream(clip, pitch)
-	else:
-		play("rev", pitch)
+	_horn.stream = clip if clip else _streams["rev"]
+	_horn.pitch_scale = float(pitches.get(truck_id, 1.0))
+	_mix_overlap(_engine_on or _rev.playing)
+	_horn.play()
+
+
+# Web samples bypass bus effects. Reserve headroom only while the horn and engine overlap.
+func _mix_overlap(active: bool) -> void:
+	if _overlap == active:
+		return
+	_overlap = active
+	_set_bus("SFX", Game.vol_sfx * db_to_linear(OVERLAP_GAIN_DB if active else 0.0), false)
 
 
 func bottom(force: float) -> void:
@@ -238,6 +261,11 @@ func _play_3d(stream: AudioStream, at: Vector3, host: Node, pitch: float, volume
 func play(name: String, pitch: float = 1.0) -> void:
 	if not Game.sound:
 		return
+	if name == "rev":
+		_mix_overlap(_horn.playing)
+		_rev.pitch_scale = pitch
+		_rev.play()
+		return
 	if not _streams.has(name):
 		var clip := _load_wav(name, false)
 		if clip:
@@ -254,6 +282,7 @@ func play(name: String, pitch: float = 1.0) -> void:
 ## Engine rumble for a run. speed01 is 0 at idle and 1 at full boost.
 func engine(on: bool, speed01: float = 0.5) -> void:
 	_engine_on = on
+	_mix_overlap(_horn.playing and (on or _rev.playing))
 	if not on or not Game.sound:
 		if _engine.playing:
 			_engine.stop()
@@ -274,6 +303,9 @@ func engine(on: bool, speed01: float = 0.5) -> void:
 func _on_game() -> void:
 	apply_volumes()
 	if not Game.sound:
+		_horn.stop()
+		_rev.stop()
+		_mix_overlap(false)
 		if _engine.playing:
 			_engine.stop()
 		if _engine_high and _engine_high.playing:
