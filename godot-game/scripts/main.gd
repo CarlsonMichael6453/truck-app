@@ -214,7 +214,7 @@ func _build() -> void:
 	_gear.pressed.connect(_open_settings)
 	_top.add_child(_gear)
 	_vbox.add_child(_top)
-	_hint = UiKit.label("", 13, UiKit.MUTED)
+	_hint = UiKit.label("", 18, UiKit.MUTED)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint.custom_minimum_size = Vector2(0, 0)
@@ -366,8 +366,10 @@ func _fit_header(narrow: bool) -> void:
 		return
 	_gear.text = "Settings"
 	_gear.clip_text = false
-	_gear.add_theme_font_size_override("font_size", 13 if narrow else 16)
-	var gear_box := UiKit.box(Color(0, 0, 0, 0), 12)
+	_gear.custom_minimum_size = Vector2(120, 80)
+	_gear.add_theme_font_size_override("font_size", 22)
+	_gear.add_theme_color_override("font_color", UiKit.CREAM)
+	var gear_box := UiKit.box(UiKit.PANEL2, 12)
 	gear_box.content_margin_left = 6 if narrow else 12
 	gear_box.content_margin_right = 6 if narrow else 12
 	gear_box.content_margin_top = 4

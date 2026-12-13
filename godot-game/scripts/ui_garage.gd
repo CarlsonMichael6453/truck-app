@@ -9,6 +9,7 @@ signal coach(id: String)
 var _category := "paint"
 var _livery_sub := "stripe"
 var _pin_livery := false
+var _more_actions := false
 var _scroll_px := 0
 var _scroller: ScrollContainer
 
@@ -40,22 +41,22 @@ func refresh() -> void:
 	row.add_theme_constant_override("separation", 8)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var prev := UiKit.button("‹", "panel")
-	prev.custom_minimum_size = Vector2(52, 52)
+	prev.custom_minimum_size = Vector2(88, 80)
 	var index := 0
 	for i in Catalog.TRUCKS.size():
 		if Catalog.TRUCKS[i]["id"] == spec["id"]:
 			index = i
 	prev.pressed.connect(func(): Game.select_truck(str(Catalog.TRUCKS[(index + Catalog.TRUCKS.size() - 1) % Catalog.TRUCKS.size()]["id"])))
 	var nxt := UiKit.button("›", "panel")
-	nxt.custom_minimum_size = Vector2(52, 52)
+	nxt.custom_minimum_size = Vector2(88, 80)
 	nxt.pressed.connect(func(): Game.select_truck(str(Catalog.TRUCKS[(index + 1) % Catalog.TRUCKS.size()]["id"])))
 	var title_box := VBoxContainer.new()
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var brand := UiKit.label(str(spec["brand"]).to_upper(), 14, UiKit.MUTED)
+	var brand := UiKit.label(str(spec["brand"]).to_upper(), 20, UiKit.MUTED)
 	brand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var model := UiKit.label(str(spec["model"]), 36, UiKit.CREAM, true)
 	model.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var role := UiKit.label("%s  ·  %d / %d" % [str(spec["role"]), index + 1, Catalog.TRUCKS.size()], 16, UiKit.COPPER)
+	var role := UiKit.label("%s  ·  %d / %d" % [str(spec["role"]), index + 1, Catalog.TRUCKS.size()], 20, UiKit.COPPER)
 	role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_box.add_child(brand)
 	title_box.add_child(model)
@@ -64,7 +65,7 @@ func refresh() -> void:
 	row.add_child(title_box)
 	row.add_child(nxt)
 	box.add_child(row)
-	var blurb := UiKit.label(str(spec["blurb"]), 16, UiKit.MUTED)
+	var blurb := UiKit.label(str(spec["blurb"]), 20, UiKit.MUTED)
 	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(blurb)
 	box.add_child(_stats_block())
@@ -78,6 +79,8 @@ func refresh() -> void:
 	for cat in Catalog.CATEGORIES:
 		var id := str(cat["id"])
 		var chip := UiKit.button(str(cat["label"]), "copper" if id == _category else "panel")
+		chip.custom_minimum_size.y = 68
+		chip.add_theme_font_size_override("font_size", 22)
 		chip.pressed.connect(_pick_category.bind(id))
 		chips.add_child(chip)
 	box.add_child(chips)
@@ -94,7 +97,7 @@ func refresh() -> void:
 	for owned_id in Game.owned:
 		if not Catalog.part(str(owned_id)).is_empty():
 			part_owned += 1
-	var count := UiKit.label("%d of %d parts in the bay" % [part_owned, Catalog.PARTS.size()], 14, UiKit.MUTED)
+	var count := UiKit.label("%d of %d parts in the bay" % [part_owned, Catalog.PARTS.size()], 20, UiKit.MUTED)
 	box.add_child(count)
 	add_child(box)
 	scroll_vertical = keep_y
@@ -118,7 +121,7 @@ func _stats_block() -> Control:
 		["Grip", "%.2f" % float(stats["grip"]), float(stats["grip_bar"])],
 	]
 	for row in rows:
-		var label := UiKit.label("%s  %s" % [row[0], row[1]], 14, UiKit.CREAM)
+		var label := UiKit.label("%s  %s" % [row[0], row[1]], 20, UiKit.CREAM)
 		label.custom_minimum_size = Vector2(150, 0)
 		grid.add_child(label)
 		var bar := ColorRect.new()
@@ -136,11 +139,38 @@ func _stats_block() -> Control:
 
 
 func _action_row() -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	var primary := _action_buttons([
+		["Rev", "rev"], ["Horn", "horn"], ["Photo", "photo"], ["Save build", "save"],
+	])
+	var extra := _action_buttons([
+		["Bump", "bump"], ["Articulate", "articulate"], ["Tailgate", "tailgate"],
+		["Bed view", "bed"], ["Reset view", "reset"], ["Crash test", "crash"], ["Repair", "repair"],
+	])
+	var more := UiKit.button("Less" if _more_actions else "More", "copper")
+	more.custom_minimum_size = Vector2(100, 84)
+	more.add_theme_font_size_override("font_size", 22)
+	extra.visible = _more_actions
+	more.pressed.connect(func():
+		_more_actions = not _more_actions
+		extra.visible = _more_actions
+		more.text = "Less" if _more_actions else "More"
+	)
+	primary.add_child(more)
+	box.add_child(primary)
+	box.add_child(extra)
+	return box
+
+
+func _action_buttons(actions: Array) -> HFlowContainer:
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 8)
 	flow.add_theme_constant_override("v_separation", 8)
-	for pair in [["Bump", "bump"], ["Rev", "rev"], ["Articulate", "articulate"], ["Tailgate", "tailgate"], ["Bed view", "bed"], ["Reset view", "reset"], ["Crash test", "crash"], ["Repair", "repair"], ["Horn", "horn"], ["Photo", "photo"], ["Save build", "save"]]:
+	for pair in actions:
 		var btn := UiKit.button(str(pair[0]), "panel")
+		btn.custom_minimum_size = Vector2(104, 84)
+		btn.add_theme_font_size_override("font_size", 22)
 		btn.pressed.connect(_emit_action.bind(str(pair[1])))
 		flow.add_child(btn)
 	return flow
@@ -150,9 +180,9 @@ func _builds_block() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	if Game.builds.is_empty():
-		box.add_child(UiKit.label("Save a build to compare it later.", 14, UiKit.MUTED))
+		box.add_child(UiKit.label("Save a build to compare it later.", 20, UiKit.MUTED))
 		return box
-	box.add_child(UiKit.label("Saved builds", 14, UiKit.COPPER))
+	box.add_child(UiKit.label("Saved builds", 20, UiKit.COPPER))
 	var current := TruckStats.evaluate(Game.truck(), Game.loadout())
 	for index in Game.builds.size():
 		var entry: Dictionary = Game.builds[index]
