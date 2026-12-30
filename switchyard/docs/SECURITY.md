@@ -90,6 +90,8 @@ Two things it raised are left as they are, on purpose, and are listed under rema
 
 The same reviewer then re-ran its probes on the fixed code. Fourteen findings were gone and the new seat, succession and limit rules held under its own fuzzing, but it found that my first version of "a meet counts against whoever hosts it" had no limit, so two addresses could collect all 64 meets by leaving them to each other, which was worse than what it replaced. It also found that a keeper taking a seat could end up in a meet that had just stopped being the clubhouse's, and that a connected guest could be asked to make room while a seat was only being held for someone away. All three are fixed and tested.
 
+A last run on those fixes confirmed that no address can be counted for more than its allowance by any route, and found three side effects of the rule that a meet ends when nobody left has room for it: an arrival could set it off, the ended meet's invite could be left on the books, and inside a full /48 a meet could end although someone there could have taken it. Those are fixed and tested as well. An arrival that would end a meet is now refused before anything is given up.
+
 ## Remaining risks
 
 Ordered by how much they should worry you before strangers are let in.

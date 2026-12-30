@@ -19,14 +19,14 @@ For Michael and Kiko first, then a section for Astra. Written at the end of the 
 
 **Tests and CI**
 
-- 133 core tests (34 before), about 13 seconds, deterministic. A virtual-clock harness runs the real server and the real client transport through simulated latency, stalls, drops and restarts.
+- 135 core tests (34 before), about 13 seconds, deterministic. A virtual-clock harness runs the real server and the real client transport through simulated latency, stalls, drops and restarts.
 - Recorded physics and network fixtures that must be changed on purpose.
 - A message fuzz: fourteen simulated players send the real server a long seeded stream of plausible, misplaced and malformed messages while they are removed, drop and return, and after every stretch the server's books have to balance.
 - A separate GitHub workflow runs them on every push under `switchyard/`. It cannot deploy.
 
 **Two more looks before hand-over**
 
-- The branch was reviewed twice by a reviewer who had not seen it built, and fuzzed in between. The first review and the fuzz found eleven problems and the second review seventeen more, most of them small. A re-check of those fixes found three, one of them a mistake in a fix of mine that would have let two addresses take every meet on the server. All were in code this pass had added, mainly the clubhouse, report and limit rules, and none in the driving or reconnect work. They are fixed with regression tests, except two that are deliberate and written down as risks. The list is in [SECURITY.md](SECURITY.md#what-two-further-reviews-of-this-branch-found).
+- The branch was reviewed twice by a reviewer who had not seen it built, and fuzzed in between. The first review and the fuzz found eleven problems and the second review seventeen more, most of them small. Two re-checks of the fixes found six more, one of them a mistake in a fix of mine that would have let two addresses take every meet on the server. All were in code this pass had added, mainly the clubhouse, report and limit rules, and none in the driving or reconnect work. They are fixed with regression tests, except two that are deliberate and written down as risks. The list is in [SECURITY.md](SECURITY.md#what-two-further-reviews-of-this-branch-found).
 
 **Documents**
 
