@@ -1,0 +1,114 @@
+// A crew's permanent home: a code that keeps working, a roster of device
+// guests and the trucks they last brought. Pure rules; the authority stores
+// the record and checks every action against these functions.
+import {ALIASES,CALLSIGNS,cleanBuild,validBuild,int,plain} from './catalog.mjs';
+import {isCode} from './wire.mjs';
+
+export const CLUB=Object.freeze({members:24,keepers:4,perFounder:3,total:512});
+export const ROLES=Object.freeze(['member','keeper','founder']);
+export const rank=role=>ROLES.indexOf(role);
+// No typed names. A crew is called by two words drawn from the callsign
+// lists, and the founder can roll again.
+export const crewName=seed=>ALIASES[(seed>>>4)&15]+' '+CALLSIGNS[seed&15]+' Crew';
+const day=ms=>Math.floor(ms/86400000);
+
+export function newHouse({id,code,key,alias,build,now,seed}){
+  return {id,code,seed:seed>>>0,created:now,seen:now,open:true,banned:[],
+    members:[{key,alias,role:'founder',joined:now,seen:now,build:cleanBuild(build)}]};
+}
+export const memberOf=(house,key)=>house.members.find(m=>m.key===key)??null;
+// Whether a device may come in with the permanent code. Enrolled members
+// always may. Anyone else only while the founder keeps enrolment open.
+export function admit(house,key){
+  if(house.banned.includes(key))return 'banned';
+  if(memberOf(house,key))return 'member';
+  if(!house.open)return 'closed';
+  if(house.members.length>=CLUB.members)return 'full';
+  return 'enrol';
+}
+export function enrol(house,key,{alias,build,now}){
+  const verdict=admit(house,key);
+  // An operator-made clubhouse starts empty: whoever opens it first founds it.
+  if(verdict==='enrol')house.members.push({key,alias,role:house.members.length?'member':'founder',joined:now,seen:now,build:cleanBuild(build)});
+  return verdict;
+}
+// Remember what a member last brought, so the clubhouse can show the whole
+// crew's trucks while some of them are away.
+export function touch(house,key,{alias,build,now}){
+  const m=memberOf(house,key);
+  if(!m)return false;
+  m.seen=now;house.seen=now;
+  if(alias!==undefined)m.alias=alias;
+  if(build)m.build=cleanBuild(build);
+  return true;
+}
+// Founder and keepers look after the roster. Only the founder can name
+// keepers, pass the house on or retire it.
+export function can(house,key,op){
+  const role=memberOf(house,key)?.role;
+  if(!role)return false;
+  if(['open','renew','drop','rename'].includes(op))return rank(role)>=1;
+  if(['keeper','hand','retire'].includes(op))return role==='founder';
+  return false;
+}
+// Remove a member for good. A keeper cannot remove another keeper or the
+// founder, and nobody removes themselves this way (they leave instead).
+export function drop(house,actor,target){
+  const a=memberOf(house,actor),t=memberOf(house,target);
+  if(!a||!t||a===t||!can(house,actor,'drop')||rank(t.role)>=rank(a.role))return false;
+  house.members=house.members.filter(m=>m!==t);
+  if(!house.banned.includes(target))house.banned.push(target);
+  if(house.banned.length>64)house.banned.shift();
+  return true;
+}
+export function leave(house,key){
+  const m=memberOf(house,key);
+  if(!m)return false;
+  house.members=house.members.filter(x=>x!==m);
+  // The founder leaving passes the house to a keeper, else the longest
+  // standing member. An empty house is retired by the caller.
+  if(m.role==='founder'&&house.members.length){
+    const heir=house.members.filter(x=>x.role==='keeper').sort((a,b)=>a.joined-b.joined)[0]??house.members.slice().sort((a,b)=>a.joined-b.joined)[0];
+    heir.role='founder';
+  }
+  return true;
+}
+export function setKeeper(house,actor,target,on){
+  const t=memberOf(house,target);
+  if(!t||t.role==='founder'||!can(house,actor,'keeper'))return false;
+  if(on&&house.members.filter(m=>m.role==='keeper').length>=CLUB.keepers&&t.role!=='keeper')return false;
+  t.role=on?'keeper':'member';return true;
+}
+export function hand(house,actor,target){
+  const a=memberOf(house,actor),t=memberOf(house,target);
+  if(!a||!t||a===t||!can(house,actor,'hand'))return false;
+  a.role='keeper';t.role='founder';
+  return true;
+}
+// What a member is shown. `tagOf(key)` is the viewer's own handle for that
+// device (the same one used for mute and block); `hidden(key)` is true for
+// anyone the viewer has blocked or been blocked by; `here(key)` returns the
+// room-local id when that member is in the live meet.
+export function houseView(house,viewerKey,{tagOf,hidden=()=>false,here=()=>''}){
+  const me=memberOf(house,viewerKey);
+  return {id:house.id,name:crewName(house.seed),open:house.open,role:me?.role??'',size:house.members.length,limit:CLUB.members,
+    code:me&&rank(me.role)>=1?house.code:'',
+    members:house.members.filter(m=>m.key===viewerKey||!hidden(m.key)).map(m=>({
+      tag:m.key===viewerKey?'':tagOf(m.key),id:here(m.key),alias:m.alias,role:m.role,build:m.build,since:day(m.joined),seen:day(m.seen)}))};
+}
+// Defensive read of a stored record. Anything malformed is dropped rather
+// than trusted, the same way a saved garage is revalidated.
+export function cleanHouse(h){
+  if(!plain(h)||typeof h.id!=='string'||!/^c[0-9a-z]{10}$/.test(h.id)||!isCode(h.code)||!Array.isArray(h.members))return null;
+  const key=k=>typeof k==='string'&&/^[\w-]{43}$/.test(k);
+  const members=[];
+  for(const m of h.members.slice(0,CLUB.members)){
+    if(!plain(m)||!key(m.key)||!ROLES.includes(m.role)||!validBuild(m.build)||members.some(x=>x.key===m.key))continue;
+    members.push({key:m.key,alias:int(m.alias,0,255)?m.alias:0,role:m.role,joined:+m.joined||0,seen:+m.seen||0,build:cleanBuild(m.build)});
+  }
+  if(members.length&&!members.some(m=>m.role==='founder'))members.slice().sort((a,b)=>a.joined-b.joined)[0].role='founder';
+  let founders=0;
+  for(const m of members)if(m.role==='founder'&&++founders>1)m.role='keeper';
+  return {id:h.id,code:h.code,seed:(+h.seed||0)>>>0,created:+h.created||0,seen:+h.seen||0,open:h.open!==false,
+    banned:Array.isArray(h.banned)?h.banned.filter(key).slice(-64):[],members};
+}

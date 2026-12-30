@@ -29,7 +29,12 @@ export async function run(test,{engine='edge',options={},serverOptions={},backen
   let browser;
   const errors=[],blocked=[];
   try{
-    browser=engine==='webkit'?await webkit.launch({headless:true,...options}):await chromium.launch({channel:'msedge',headless:true,args:['--enable-gpu','--disable-background-networking','--mute-audio',...(server.browserArgs??[])],...options});
+    // Edge by default, as the candidate was verified. SY_BROWSER names another
+    // Chromium binary and SY_BROWSER_ARGS adds flags, e.g. software WebGL on a
+    // machine without a GPU.
+    const chosen=process.env.SY_BROWSER?{executablePath:process.env.SY_BROWSER}:{channel:'msedge'};
+    const extra=(process.env.SY_BROWSER_ARGS??'').split(' ').filter(Boolean);
+    browser=engine==='webkit'?await webkit.launch({headless:true,...options}):await chromium.launch({...chosen,headless:true,args:['--enable-gpu','--disable-background-networking','--mute-audio',...extra,...(server.browserArgs??[])],...options});
     async function open(params=desktop,url=server.origin,setup){
       const ctx=await browser.newContext({...params,acceptDownloads:true});
       const page=await ctx.newPage();

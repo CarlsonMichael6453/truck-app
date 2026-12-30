@@ -32,3 +32,22 @@ export function joinedMessage(m){
     (m.op==='host'&&m.value===''||m.op==='join'&&isCode(m.value)||m.op==='resume'&&typeof m.value==='string'&&/^[\w-]{32}$/.test(m.value));
 }
 export function inviteLink(origin,code){return isCode(code)?origin+'/#join='+code:''}
+// Optional capabilities announced in `entered`. Wire v3 clients ignore the
+// field and keep sending one `{seq,u}` control per packet, which the authority
+// still accepts. A client that sees `steps` may send the tick-accurate stream.
+export const CAPS=Object.freeze({steps:1,resume:2});
+// Input stream. Every fixed step the client simulates is reported once, in
+// order, as run-length steps [gas, brake, steer, hand, ticks]. Pedals and
+// steering travel in thousandths so both sides integrate identical numbers.
+export const STREAM=Object.freeze({batch:3,maxSteps:24,maxRun:60,maxTicks:96,maxSeq:2147483647});
+export const packInput=u=>[Math.round(u.gas*1000),Math.round(u.brake*1000),Math.round(u.steer*1000),u.hand?1:0];
+export const unpackInput=s=>({gas:s[0]/1000,brake:s[1]/1000,steer:s[2]/1000,hand:s[3]===1});
+export function stepTicks(steps){
+  if(!Array.isArray(steps)||steps.length<1||steps.length>STREAM.maxSteps)return 0;
+  let total=0;
+  for(const s of steps){
+    if(!Array.isArray(s)||s.length!==5||!int(s[0],0,1000)||!int(s[1],0,1000)||!int(s[2],-1000,1000)||!int(s[3],0,1)||!int(s[4],1,STREAM.maxRun))return 0;
+    total+=s[4];
+  }
+  return total<=STREAM.maxTicks?total:0;
+}

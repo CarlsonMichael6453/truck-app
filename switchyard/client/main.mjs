@@ -3,7 +3,7 @@ import * as T from 'three';
 import {receiveDesign,syncDesigns} from './design.mjs';
 import {openGarage} from './save.mjs';
 import {factory,validBuild,specOf,tune,aliasName,SIGNALS,fleet} from '../shared/catalog.mjs';
-import {clamp,mix,wrap,routes,pointsOfInterest,nearRoad} from '../shared/roads.mjs';
+import {clamp,wrap,routes,pointsOfInterest,nearRoad} from '../shared/roads.mjs';
 import {vehicle,resetVehicle,drive,idle,DT,newRun,stepRun,samplePoses} from '../shared/drive.mjs';
 import {isCode,cleanCode} from '../shared/wire.mjs';
 import {rendererFor} from './art/light.mjs';
@@ -40,7 +40,7 @@ export class Player{
     this.room=new Room(this.data,m=>this.network(m));
     this.lineup=new Lineup(this);this.localPin=-1;this.lastSpot=-1;
     this.invite='';this.reveal=false;this.others=new Map();this.bubbles=new Map();this.signals=[];this.follow='';
-    this.tickCarry=0;this.lastTick=0;this.lastSend=0;this.lastSnap=0;this.lastSaved=0;this.animation=0;
+    this.tickCarry=0;this.lastTick=0;this.lastSnap=0;this.lastSaved=0;this.animation=0;
     this.lastDraw=0;this.schedule=0;this.average=0;this.fps=0;this.sampleStart=0;this.frameCount=0;
     this.epoch=0;this.changing=false;this.tier=1;this.lowCount=0;this.frozen=false;
     this.canvas=byId('view');this.root=byId('game');
@@ -196,6 +196,7 @@ export class Player{
   refreshOffers(){toolbar(this)}
   refreshSheet(){if(this.modal)show(this,this.modal,this.modalArg,true)}
   stopForMenu(){
+    this.room.pump(this.v,this.u,true);
     this.u=idle();this.room.send('stop');
     if(this.mode==='drive'&&this.room.active){this.v.speed=0;this.v.turn=0;this.v.acc=0}
     this.tickCarry=0;
@@ -316,22 +317,19 @@ export class Player{
     }
     if(this.run&&!this.run.finish&&this.now<this.run.start)this.u=idle();
     this.tickCarry=Math.min(this.tickCarry+dt,.133);
-    const t=this.local.g.t,s=this.v;
+    const t=this.local.g.t,s=this.v,online=this.room.active;
+    if(online)this.u=this.room.input(this.u);
     while(this.tickCarry>=DT){
       const before=s.travel;
-      drive(s,this.u,t,this.world.weather===2);
+      if(online)this.room.tick(s,this.u,t,this.world.weather===2);
+      else drive(s,this.u,t,this.world.weather===2);
       if(!this.room.active)this.data.records.meters+=Math.max(0,s.travel-before);
       if(!this.room.active&&this.run&&!this.run.finish){
         if(stepRun(this.run,s,this.now))this.gateAward();
       }
       this.tickCarry-=DT;
     }
-    if(this.room.active){
-      const parked=!s.speed&&!this.u.gas&&!this.u.brake&&!this.u.hand&&!this.u.steer;
-      if(performance.now()-this.lastSend>=(parked&&this.lastParked?690:47)){
-        this.room.motion(this.u);this.lastSend=performance.now();this.lastParked=parked;
-      }
-    }
+    if(online)this.room.pump(s,this.u);
     if(performance.now()-this.lastSaved>6000){this.lastSaved=performance.now();this.store.queue()}
     if(s.impact>.24&&!this.hitTimer){
       if(this.prefs.vibrate)navigator.vibrate?.(43);
@@ -404,7 +402,7 @@ export class Player{
           if(this.run?.mode)this.run=null;
           this.offer=null;this.passStart=0;
           if(this.modal==='route-result'&&!this.run)hide(this);
-          this.enteredDrive=false;this.lastReset=undefined;this.reveal=false;this.replicas();
+          this.enteredDrive=false;this.reveal=false;this.replicas();
           this.invite=this.room.active?'':this.invite;
           if(['member','report'].includes(this.modal))hide(this);
         }
@@ -415,7 +413,7 @@ export class Player{
       case 'entered':
         if(!m.resumed)this.roomTravel=0;
         if(!m.resumed&&!this.lights)this.room.send('lights',{on:false});
-        this.invite='';this.lastReset=undefined;this.root.dataset.connection='live';
+        this.invite='';this.root.dataset.connection='live';
         this.resuming=m.resumed;this.enteredDrive=m.zone==='road';
         if(!m.resumed)this.run=null;
         if(m.zone==='road'&&this.mode!=='drive')this.changeMode('drive',false);
@@ -447,15 +445,12 @@ export class Player{
           this.roomTravel=me.travel;
         }
         if(me&&this.room.me?.zone==='road'){
-          const delta=Math.hypot(this.v.x-me.x,this.v.z-me.z);
-          if(this.lastReset!==me.reset||delta>3.2){
-            Object.assign(this.v,me);this.lastReset=me.reset;this.local.initial=true;
+          // The room replays unacknowledged input on the authority's pose
+          // and eases any real difference. A teleport or long stall cuts.
+          const fix=this.room.correct(this.v,me,this.local.g.t,this.world.weather===2);
+          if(fix.snapped){
+            this.local.initial=true;
             if(this.road)this.road.snap=true;
-          }else{
-            const blend=delta>.62?.55:.24;
-            for(const k of ['x','z','speed','angle','slip','turn','acc','lat','travel','reverse'])this.v[k]=mix(this.v[k],me[k],blend);
-            this.v.yaw=wrap(this.v.yaw+wrap(me.yaw-this.v.yaw)*blend);
-            this.v.impact=Math.max(this.v.impact,me.impact);
           }
         }
         const prev=this.run,prior=this.offer;

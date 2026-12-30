@@ -3,8 +3,8 @@ import {generate,sign} from '../client/room.mjs';
 import {factory} from '../shared/catalog.mjs';
 import {unpackPose} from '../shared/wire.mjs';
 export const url=s=>s.origin.replace(/^http/,'ws')+'/club';
-export async function peer(s,keys,proofOverride){
-  const ws=new WebSocket(url(s),{origin:s.origin});
+export async function peer(s,keys,proofOverride,socket={}){
+  const ws=new WebSocket(url(s),{origin:s.origin,...socket});
   const backlog=[],waiters=[];
   ws.on('message',data=>{
     const m=JSON.parse(data);
