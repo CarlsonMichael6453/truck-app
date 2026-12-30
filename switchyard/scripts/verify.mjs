@@ -14,12 +14,14 @@ const groups={
   player:[['test/player.mjs'],['test/player.mjs','--webkit'],['test/cache.mjs'],['test/transitions.mjs','--tag=candidate']],
   layouts:[['test/layout.mjs','desktop','phone','short','landscape','tiny','tablet','wide']],
   social:[['test/meet.mjs'],['test/design.mjs'],['test/lineup.mjs'],['test/secure.mjs']],
+  repeat:[['test/repeat.mjs']],
   cards:[['test/card.mjs'],['test/card.mjs','--webkit']],
   models:[['test/assets.mjs'],['test/assets.mjs','--webkit']],
   performance:[['test/perf.mjs','--tag=candidate']],
   mill:[['test/tour.mjs','--route=0']],
   beacon:[['test/tour.mjs','--route=1','--rain']],
   cedar:[['test/tour.mjs','--route=2']],
+  highlights:[['scripts/highlights.mjs']],
   recordings:[['test/capture.mjs','workshop','phone','crew','relay'],['test/design-clip.mjs']]
 };
 const desired=process.argv.slice(2);
