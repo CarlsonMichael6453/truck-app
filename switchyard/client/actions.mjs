@@ -333,7 +333,7 @@ export async function routeAction(g,action){
       await g.changeMode('garage');preview(g,crewName(g,member),member.build,member.online?member.id:null);
       break;
     case 'mute':driverPreference(g,'mutes',member);break;
-    case 'block':if(member)confirmAction(g,'Block this driver?',room.host?'They will also be removed from this meet.':'Your trucks and signals will be hidden from one another.','Block',()=>driverPreference(g,'blocks',member));break;
+    case 'block':if(member)confirmAction(g,'Block this driver?',room.host?'They will also be removed from this meet, and the invite code is replaced.':member.host?'They are hosting, so this also takes you out of this meet.':'Your trucks and signals will be hidden from one another.','Block',()=>driverPreference(g,'blocks',member));break;
     case 'report-send':if(member)room.send('report',{id:a,reason:Number(b)});break;
     case 'unmute-all':case 'unblock-all':{
       const k=act==='unmute-all'?'mutes':'blocks';
@@ -344,7 +344,7 @@ export async function routeAction(g,action){
     case 'kick':case 'transfer':
       if(!room.host||!member)return;
       if(act==='transfer'&&!member.online){g.toast('Choose a connected driver.');return}
-      confirmAction(g,act==='kick'?'Remove this driver?':'Change host?',act==='kick'?'This guest will not be able to rejoin this meet.':'This driver will manage the meet and get a new invite code.',act==='kick'?'Remove':'Transfer',()=>{
+      confirmAction(g,act==='kick'?'Remove this driver?':'Change host?',act==='kick'?'This guest will not be able to rejoin this meet. The invite code is replaced, so share the new one with anyone still to arrive.':'This driver will manage the meet and get a new invite code.',act==='kick'?'Remove':'Transfer',()=>{
         g.reveal=false;room.send(act,{id:a});show(g,'crew');
       });break;
     case 'end-meet':

@@ -174,12 +174,17 @@ function member(g,id){
     (o.online&&o.zone==='road'?button('follow:'+id,'arrow',g.follow===id?'Stop following':g.mode==='garage'?'Cruise and follow':'Follow on compass','full line')+note('A private marker points to this truck. You steer and choose your own pace.'):'')+
     row('Privacy',pair(button('mute:'+id,muted?'sound':'muted',muted?'Unmute':'Mute'),button('report:'+id,'flag','Report'))+
     button('block:'+id,'shield','Block driver','full danger')+
-    note('Mute hides their signals and design offers. Blocking hides both trucks and signals from one another. Hosts also remove a blocked driver from this meet.'))+
+    note('Mute hides their signals and design offers. Blocking hides both trucks and signals from one another. Hosts also remove a blocked driver from this meet. Blocking the host takes you out of their meet.'))+
     (g.room.host?row('Host actions',pair(button('transfer:'+id,'crew','Make host'),button('kick:'+id,'exit','Remove','danger'))):'');
 }
+// What this server does with a report. The room tells the player; the words
+// here have to match server/club.mjs `report`.
+const reportKeeping=g=>g.room.reportDays?
+  'This server’s operator keeps it for up to '+g.room.reportDays+' days with the reason, both callsigns and trucks, a device handle for each of you, and that driver’s recent signals.':
+  'The server holds the reason and both device handles in memory for up to one hour.';
 function privacy(g){
   return setting(g,'hideNames','Hide name tags')+setting(g,'muted','Quiet crew')+
-    note('Only preset signals and truck design offers are allowed. Muting hides both from that driver. Mutes and blocks apply to device guests. A guest can create another identity by clearing storage. Reports stay in this server’s temporary review queue for up to one hour. There is no live moderation service in this build.')+
+    note('Only preset signals and truck design offers are allowed. Muting hides both from that driver. Mutes and blocks apply to device guests. A guest can create another identity by clearing storage. When you report a driver: '+reportKeeping(g)+' Nobody reviews reports live in this build.')+
     row('On this device',button('unmute-all','sound','Clear '+g.data.mutes.length+' mutes','full line',g.data.mutes.length?'':'disabled')+
     button('unblock-all','shield','Clear '+g.data.blocks.length+' blocks','full line',g.data.blocks.length?'':'disabled'));
 }
@@ -201,7 +206,7 @@ export function markup(g,key,arg){
     case 'member':return ['Driver',member(g,arg)];
     case 'signals':return ['Quick signals',note(g.room.active?'Only drivers in this meet can see your signal.':'You’re driving solo. Try an emote here, or invite a friend to see it.')+
       `<div class="options two signals">${SIGNALS.map((s,i)=>button('signal:'+i,['signal','star','drive','pin','arrow','shutter','garage','flag','truck','time','check','horn'][i],s)).join('')}</div>`+recentSignals(g)];
-    case 'report':return ['Report a driver',note('Choose a reason. A receipt is returned by the room server. The server holds the room IDs and reason in memory for up to one hour. No third party receives this report.')+
+    case 'report':return ['Report a driver',note('Choose a reason. A receipt is returned by the room server. '+reportKeeping(g)+' No third party receives this report.')+
       REPORTS.map((v,i)=>button('report-send:'+arg+':'+i,'flag',v,'full line')).join('')];
     case 'confirm':return [g.confirm.title,note(esc(g.confirm.detail)),pair(button('dismiss','','Cancel'),button('confirm','check',g.confirm.label,'danger'))];
     case 'route-result':return ['Route complete',`<div class="result">${icon('trophy',46)}<h3>${routes[g.run.route].name}</h3><strong>${fmt(g.run.finish,true)}</strong></div>`+

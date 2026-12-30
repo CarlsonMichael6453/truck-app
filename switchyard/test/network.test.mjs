@@ -64,6 +64,9 @@ test('rejoin binds a fresh nonce to the original key, rotates ticket and preserv
   assert.equal(second.id,hello.id);assert.notEqual(second.ticket,hello.ticket);
   const rejoined=await a2.next('room');
   assert.equal(rejoined.host,true);assert.equal(rejoined.crew[0].build.paint,'#aa0022');
+  // The presented ticket stays good only until the resumed client speaks,
+  // which proves the rotated one arrived. After that a replay is refused.
+  a2.send({type:'privacy',blocks:[],mutes:[]});await a2.next('room');
   const a3=await peer(s,a.keys);a3.enter('resume',hello.ticket);assert.equal((await a3.next('error')).reason,'expired');
   a2.send({type:'transfer',id:guest.id});
   const promoted=await b.next('room',r=>r.host===true);
@@ -112,13 +115,23 @@ test('mute, report, block, direct recipient filtering, kick and ban',async t=>{
   assert.ok(!a.backlog.some(m=>m.type==='signal'));
   b.send({type:'report',id:hello.id,reason:1});const receipt=await b.next('receipt');
   assert.equal(s.club.reports[0].receipt,receipt.receipt);
-  b.send({type:'privacy',blocks:[aTag],mutes:[]});
-  await b.next('room',m=>m.crew.length===1);await a.next('room',m=>m.crew.length===1);
-  b.clear();a.send({type:'signal',index:4});await a.next('signal');await delay(100);
+  // Two guests who block each other vanish from one another and stay put.
+  const c=await peer(s);c.enter('join',code);const third=await c.next('entered');
+  const cr=await c.next('room',m=>m.crew.length===3);
+  await a.next('room',m=>m.crew.length===3);await b.next('room',m=>m.crew.length===3);
+  c.send({type:'privacy',blocks:[cr.crew.find(o=>o.id===guest.id).tag],mutes:[]});
+  await c.next('room',m=>m.crew.length===2);await b.next('room',m=>m.crew.length===2);
+  assert.equal((await a.next('room')).crew.length,3,'the host still sees and manages everyone');
+  b.clear();c.send({type:'signal',index:4});await c.next('signal');await a.next('signal',m=>m.id===third.id);await delay(100);
   assert.ok(!b.backlog.some(m=>m.type==='signal'));
-  b.send({type:'privacy',blocks:[],mutes:[]});await a.next('room',m=>m.crew.length===2);
-  a.send({type:'kick',id:guest.id});assert.equal((await b.next('ended')).reason,'removed');
-  const c=await peer(s,b.keys);c.enter('join',code);assert.equal((await c.next('error')).reason,'unavailable');
+  c.send({type:'privacy',blocks:[],mutes:[]});await b.next('room',m=>m.crew.length===3);
+  // Removing a guest bans the device and retires the invite it knows.
+  a.clear();a.send({type:'kick',id:guest.id});assert.equal((await b.next('ended')).reason,'removed');
+  const after=await a.next('room',m=>m.crew.length===2);
+  assert.notEqual(after.code,code);
+  const d=await peer(s,b.keys);
+  d.enter('join',code);assert.equal((await d.next('error')).reason,'unavailable');
+  d.enter('join',after.code);assert.equal((await d.next('error')).reason,'unavailable');
 });
 test('bounded messages, capacity and room timeouts',async t=>{
   const {s,a,code}=await setup(t,{inviteMs:1200,roomMs:1750});

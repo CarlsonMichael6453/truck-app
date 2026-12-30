@@ -80,7 +80,7 @@ The candidate owns a separate browser profile and never searches for the origina
 - Changes save to alternating, validated storage slots. A damaged newest slot falls back to the previous one. Full, blocked or unavailable storage can leave a session temporary. Keep a JSON copy.
 - Use **Builds → Export** for an individual build. Import the JSON in a different profile to bring that setup across. GLB files open in art tools. Keep the JSON or a picture card to restore a setup. Photo counters and album stamps persist locally. To keep an actual picture, save the PNG.
 - **Classic import** reads a copy of `truck_bay.json` selected by the player. It converts the selected model, known paint, finish, wheel, tire, bumper, exhaust, lamp and lift IDs. Unsupported options take factory defaults. Wallets, purchases, accounts, inventory and other loadouts are excluded. The old file is never written.
-- No owner keys, invite codes, friend lists or location history are included in a build export. Blocking and muting are device-guest controls. A report creates a temporary server receipt. No staffed moderation is operating. See [Network and privacy](docs/NETWORK.md).
+- No owner keys, invite codes, friend lists or location history are included in a build export. Blocking and muting are device-guest controls. A report returns a receipt; on this PC it is held in memory for an hour, and on an operator-run server with a data folder it is kept for the operator. No staffed moderation is operating. See [Network and privacy](docs/NETWORK.md), and `docs/SECURITY.md` in the source for access boundaries and remaining risks.
 
 ## Build and test
 
@@ -93,6 +93,7 @@ npm.cmd test
 npm.cmd start
 ```
 
+- `npm test` runs the 135 core tests in about thirteen seconds: the 0.9 regressions plus moderation, reconnect, input reconciliation, club rules, the recorded fixtures and a short message fuzz. `SY_FUZZ=200 node --test test/fuzz.test.mjs` runs the fuzz over 200 more seeds. `npm run netcheck` prints the measured before-and-after figures for the network path. `npm run fixtures` shows what the recorded drives produce; `node test/tapes.mjs --write` accepts a deliberate change to the driving model. `npm run net` drives two rendered players over the network path (`SY_BROWSER` names a Chromium binary other than Edge). GitHub runs `npm test` on every push under `switchyard/`.
 - `dist/web` contains the mobile web shell. `dist/Switchyard-offline.html` is a self-contained solo build. `npm start` binds to loopback. For a disposable port, run `node server/start.mjs --isolated`. A different port has its own browser storage.
 - `npm run previews` regenerates the 27 factory and rim WebP cards with installed Edge. Rebuild to include changes. This optional authoring command replaces only the candidate's catalog images. `scripts/collect.mjs` is only for deliberately reimporting the fictional catalog, CC0 samples and fonts from the neighboring `godot-game` tree. It is unnecessary for normal builds.
 - `npm run models` uses the Builds panel in the compiled offline game, writes `dist/Switchyard-Models` and checks the files with the Khronos glTF Validator. See [test instructions and results](docs/QA.md) for UI, networking and performance runs.
@@ -112,6 +113,10 @@ npm.cmd start
 | Lighting and coast | `client/art/light.mjs`, `workshop.mjs`, `cruise.mjs`, `coast.mjs`, `harbor.mjs`, `city.mjs`, `frontage.mjs` |
 | Vehicle tuning, surfaces and routes | `shared/catalog.mjs`, `shared/drive.mjs`, `shared/roads.mjs` |
 | Rooms and guest access | `shared/wire.mjs`, `server/club.mjs`, `server/start.mjs`, `client/room.mjs`, `client/crew.mjs`, `client/design.mjs` |
+| Prediction and input stream | `shared/predict.mjs`, `client/room.mjs` (`input`, `tick`, `pump`, `correct`), `server/club.mjs` (`consume`) |
+| Limits, reports, deny list, operator tool | `server/limits.mjs`, `server/store.mjs`, `server/admin.mjs` |
+| Clubhouses, convoy, Build-Off, Secret Santa (rules only) | `shared/clubhouse.mjs`, `shared/convoy.mjs`, `shared/activities.mjs`, `docs/CLUB.md` |
+| Network fixtures and measurements | `test/harness.mjs`, `test/tapes.mjs`, `test/fixtures/`, `test/netcheck.mjs`, `test/net-browser.mjs` |
 | Save, sound and exports | `client/save.mjs`, `client/audio.mjs`, `client/photo.mjs`, `client/card.mjs`, `shared/card-code.mjs`, `client/export.mjs` |
 | Windows entry point | `windows/Player.cs`, `windows/app.manifest`, `scripts/windows.ps1` |
 
@@ -121,4 +126,17 @@ The truck names and physical specifications originate in the existing fictional 
 
 The shared simulation and bounded wire schema have no DOM or WebGL dependencies. A future console port could preserve tuning, saved-build schema and messages behind native renderer, input and platform-account adapters. The present client still relies on browser APIs. Console controller certification, entitlement checks, approved backend infrastructure, suspend/resume policies and platform-specific testing are separate work.
 
-Read [what changed](CHANGELOG.md), [network and privacy](docs/NETWORK.md), and the [verification record](docs/QA.md).
+### Running a server for more than one PC
+
+Nothing here deploys anything. An operator who has decided to run a private pilot sets, on the server machine:
+
+| Variable | Purpose |
+| --- | --- |
+| `SWITCHYARD_ORIGIN` | The exact HTTPS origin the TLS proxy serves, for example `https://club.example` |
+| `SWITCHYARD_VISITOR_HEADER` | The one header that proxy sets to each visitor's address, for example `x-real-ip`. Without it every visitor shares one allowance |
+| `SWITCHYARD_DATA` | A folder for reports, the device deny list and clubhouses. Without it nothing is written |
+| `SWITCHYARD_REPORT_NETWORK=1` | Optional: add a hashed network identifier to reports. Off by default |
+
+`node server/admin.mjs` reads reports, refuses a device and manages clubhouses from that machine's shell. The Windows player ignores all four variables. See [network and privacy](docs/NETWORK.md), and the list of what to decide first in `docs/SECURITY.md`.
+
+Read [what changed](CHANGELOG.md), [network and privacy](docs/NETWORK.md), and the [0.9 verification record](docs/QA.md). The source also holds five working documents from the server pass: `docs/SECURITY.md` (access boundaries and remaining risks), `docs/QA-SERVER.md` (what that pass verified), `docs/CLUB.md` (club features), `docs/PLAN.md` (ideas to plan) and `docs/HANDOFF.md`.

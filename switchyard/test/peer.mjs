@@ -3,8 +3,8 @@ import {generate,sign} from '../client/room.mjs';
 import {factory} from '../shared/catalog.mjs';
 import {unpackPose} from '../shared/wire.mjs';
 export const url=s=>s.origin.replace(/^http/,'ws')+'/club';
-export async function peer(s,keys,proofOverride){
-  const ws=new WebSocket(url(s),{origin:s.origin});
+export async function peer(s,keys,proofOverride,socket={}){
+  const ws=new WebSocket(url(s),{origin:s.origin,...socket});
   const backlog=[],waiters=[];
   ws.on('message',data=>{
     const m=JSON.parse(data);
@@ -21,11 +21,21 @@ export async function peer(s,keys,proofOverride){
     waiters.push(w);
   });
   const send=m=>ws.send(JSON.stringify(m));
+  // The first of several kinds of message, leaving no waiter behind for the
+  // kinds that did not come.
+  const first=async(types,ms=2800)=>{
+    for(let waited=0;;waited+=4){
+      const i=backlog.findIndex(m=>types.includes(m.type));
+      if(i>=0)return backlog.splice(i,1)[0];
+      if(waited>=ms)throw Error('Missing '+types.join(' or ')+' (saw '+backlog.map(m=>m.type).slice(-7).join(',')+')');
+      await new Promise(resolve=>setTimeout(resolve,4));
+    }
+  };
   const m=await next('challenge');
   keys??=await generate();
   const proof=proofOverride??await sign(keys,m.nonce,s.origin);
   send(proof);
-  const p={ws,keys,proof,next,send,backlog,clear(){backlog.length=0},enter(op='host',value='',extras={}){
+  const p={ws,keys,proof,next,first,send,backlog,clear(){backlog.length=0},enter(op='host',value='',extras={}){
     send({type:'enter',op,value,alias:14,build:factory(),blocks:[],mutes:[],time:1,weather:0,...extras});
   }};
   if(proofOverride)return p;

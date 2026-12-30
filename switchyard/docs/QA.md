@@ -1,5 +1,7 @@
 # Switchyard 0.9 · Verification record
 
+**This record describes the 0.9 artifacts built from `main` at `98b0a35`.** The server and networking pass that followed changed `client/room.mjs`, `client/main.mjs` and a few strings in `client/sheets.mjs` and `client/actions.mjs`, so a build of that branch has different fingerprints and the rendered checks below have to be run again on it. What was and was not verified for that pass is in `docs/QA-SERVER.md`.
+
 **Private Windows and web candidate.** These checks ran on one Windows PC. They exercise the production game, a local room authority, synthetic participants and an extracted Windows package. There was no public deployment or connection to the previous project’s production lot.
 
 ## Artifacts under test
