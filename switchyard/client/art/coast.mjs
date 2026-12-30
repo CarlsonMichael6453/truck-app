@@ -1,0 +1,168 @@
+import * as T from 'three';
+import {PI,TAU,Kit,std,basic,canvasTexture,xyz} from './kit.mjs';
+import {random,clamp,mix} from '../../shared/roads.mjs';
+function noiseMap(){
+  const rng=random(4422),w=256,a=new Uint8Array(w*w);
+  for(let i=0;i<w*w;i++)a[i]=Math.floor(rng()*256);
+  const tex=new T.DataTexture(a,w,w,T.RedFormat);
+  tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipMapLinearFilter;tex.generateMipmaps=true;
+  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.needsUpdate=true;return tex;
+}
+export function grain(seed,base,style='floor'){
+  const rng=random(seed),size=512;
+  const tex=canvasTexture(size,size,(c,w,h)=>{
+    c.fillStyle=base;c.fillRect(0,0,w,h);
+    const px=c.getImageData(0,0,w,h);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const t=(y*w+x)*4,coarse=Math.sin(x*.06136+Math.cos(y*.03682)*2)*Math.cos(y*.02454)*4+Math.sin((x+y)*.02454)*3;
+      const speckle=(rng()-.5)*(style==='floor'?26:style==='road'?39:41);
+      for(let j=0;j<3;j++)px.data[t+j]+=coarse+speckle;
+    }
+    c.putImageData(px,0,0);c.globalAlpha=.065;
+    for(let i=0;i<110;i++){
+      const x=rng()*w,y=rng()*h,size=4+rng()*60;
+      const g=c.createRadialGradient(x,y,0,x,y,size);
+      const color=i%3?'24,20,20':'224,213,184';
+      g.addColorStop(0,'rgba('+color+',.62)');g.addColorStop(1,'rgba('+color+',0)');
+      c.fillStyle=g;c.fillRect(x-size,y-size,size*2,size*2);
+    }
+    c.globalAlpha=.14;c.fillStyle='#141419';
+    if(style==='road'){
+      for(const x of [.162,.337,.653,.845]){
+        const xx=x*w;const g=c.createLinearGradient(xx-36,0,xx+36,0);
+        g.addColorStop(0,'rgba(6,9,11,0)');g.addColorStop(.5,'rgba(6,9,11,.86)');g.addColorStop(1,'rgba(6,9,11,0)');
+        c.fillStyle=g;c.fillRect(xx-36,0,72,h);
+      }
+    }
+    if(style==='floor'){
+      c.globalAlpha=.5;c.fillRect(0,0,w,2);c.fillRect(0,0,2,h);
+      c.fillStyle='#b5bfc2';c.globalAlpha=.16;c.fillRect(2,2,w,1);c.fillRect(2,2,1,h);
+      for(let j=0;j<110;j++){
+        c.fillStyle=j%3===0?'#22272e':'#b2ae93';
+        c.fillRect(rng()*w,rng()*h,rng()*14,.67);
+      }
+    }
+  });
+  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=8;return tex;
+}
+export const times=[
+  {top:0x509eda,mid:0xfff2d5,low:0xffd89e,sea:0x237e94,sun:0xfff2cd,pos:[-.64,.68,.46],strength:2.45,ambient:1.41,fog:0xc8d7d8,far:548},
+  {top:0x597fab,mid:0xffbf81,low:0xff7853,sea:0x28758a,sun:0xffd192,pos:[-.78,.245,.585],strength:2.93,ambient:1.11,fog:0xf7bd91,far:523},
+  {top:0x263968,mid:0xcf8192,low:0xff9861,sea:0x284065,sun:0xffb280,pos:[-.82,.086,.545],strength:1.67,ambient:.86,fog:0x977d92,far:450},
+  {top:0x0f1533,mid:0x32446c,low:0x625278,sea:0x122a49,sun:0xb5d4ff,pos:[-.35,.62,.695],strength:.87,ambient:.58,fog:0x213253,far:360}
+];
+const vertex=`
+varying vec3 vWorld;
+void main(){
+  vec4 pos=modelMatrix*vec4(position,1.0);vWorld=pos.xyz;
+  gl_Position=projectionMatrix*viewMatrix*pos;
+}`;
+const uniforms=`
+uniform vec3 sunDir, sunColor, topColor, horizon, lowColor, seaColor;
+uniform float clockTime, cloud, night;
+uniform sampler2D noiseTex;
+varying vec3 vWorld;
+float noise2(vec2 p){return texture2D(noiseTex,p).r;}
+float fbm(vec2 p){
+  return noise2(p)*.51+noise2(p*2.12)*.261+noise2(p*4.19)*.143+noise2(p*8.36)*.086;
+}`;
+const skyFragment=uniforms+`
+void main(){
+  vec3 d=normalize(vWorld-cameraPosition);
+  float y=max(0.,d.y);
+  float a=clamp(dot(d,sunDir),0.,1.);
+  vec3 col=mix(horizon,topColor,smoothstep(.012,.62,pow(y,.74)));
+  col=mix(lowColor,col,smoothstep(-.085,.09,d.y));
+  vec2 plane=d.xz/(y+.063);
+  vec2 uv=plane*vec2(.021,.037)+vec2(clockTime*.000021,0.);
+  float c=fbm(uv);
+  float mask=smoothstep(.514-cloud*.14,.67,c)*smoothstep(.011,.108,y);
+  vec3 cloudColor=mix(mix(horizon,vec3(.98),.51),mix(topColor,vec3(.064),.33),cloud);
+  col=mix(col,cloudColor*(.78+.44*fbm(uv-vec2(.0012,0.))),mask*.71);
+  col+=sunColor*(pow(a,12.)*.198+pow(a,156.)*.51+pow(a,1506.)*.96)*(1.-cloud*.58);
+  col+=sunColor*smoothstep(.99944,.99962,a)*(1.-cloud*.78)*4.4;
+  vec2 star=vec2(atan(d.x,d.z),asin(clamp(d.y,-1.,1.)))*163.;
+  float s=step(.991,noise2((floor(star)+.5)/256.))*(1.-smoothstep(.006,.19,length(fract(star)-.5)));
+  col+=vec3(s)*smoothstep(.05,.35,y)*night;
+  col=mix(col,vec3(.27,.355,.41),cloud*.51);
+  gl_FragColor=vec4(col,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+const seaFragment=uniforms+`
+void main(){
+  vec2 p=vWorld.xz*vec2(.019,.057);
+  float wave=fbm(p+clockTime*vec2(.002,.007));
+  vec3 eye=normalize(cameraPosition-vWorld);
+  vec3 n=normalize(vec3(.17*(wave-.5),1.,.18*(noise2(p*1.49-clockTime*.003)-.5)));
+  float fres=pow(1.-abs(dot(n,eye)),3.);
+  float shine=max(0.,dot(reflect(-sunDir,n),eye));
+  vec3 water=seaColor*(.68+wave*.68);
+  water=mix(water,horizon,.37*fres)+sunColor*(.6*pow(shine,31.)+2.*pow(shine,320.));
+  water+=smoothstep(.813,.94,wave)*.166;
+  water=mix(water,horizon,smoothstep(220.,710.,length(cameraPosition-vWorld))*.6);
+  gl_FragColor=vec4(water,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+export function coast(scene,{seed=777,radius=600,base=-1.35,water=true}={}){
+  const values={sunDir:xyz(),sunColor:new T.Color(),topColor:new T.Color(),horizon:new T.Color(),lowColor:new T.Color(),seaColor:new T.Color(),clockTime:0,cloud:0,night:0,noiseTex:noiseMap()};
+  const params=Object.fromEntries(Object.entries(values).map(([k,value])=>[k,{value}]));
+  const sky=new T.Mesh(new T.SphereGeometry(radius*1.58,44,22),new T.ShaderMaterial({uniforms:params,vertexShader:vertex,fragmentShader:skyFragment,side:T.BackSide,depthWrite:false}));
+  sky.name='Sky • cloud bands';sky.renderOrder=-9;sky.frustumCulled=false;scene.add(sky);
+  let sea;
+  if(water){
+    sea=new T.Mesh(new T.PlaneGeometry(radius*2.48,radius*2.48),new T.ShaderMaterial({uniforms:params,vertexShader:vertex,fragmentShader:seaFragment}));
+    sea.rotation.x=-PI/2;sea.position.y=base;sea.name='Salt water';scene.add(sea);
+  }
+  const rng=random(seed),range=new Kit('Distant headlands'),silhouette=basic(0xffffff,{side:T.DoubleSide,fog:false});
+  for(let layer=0;layer<3;layer++){
+    const r=radius*(.92-.17*layer);
+    const points=[];
+    for(let i=0;i<152;i++){
+      const a=i*TAU/152,amplitude=(Math.sin(4*a+layer*.37)+1.51)*.033+.019;
+      const h=r*(amplitude+.038*Math.sin(13*a+.77*layer)+.021*Math.sin(23*a+.8*layer)+rng()*.041);
+      points.push([Math.sin(a)*r,Math.max(.011*r,h),Math.cos(a)*r]);
+    }
+    range.patch(silhouette,152,1,(u,v,i)=>{
+      const p=points[i%152];return [p[0],v?p[1]:-radius*.18,p[2],(1-.249*layer)*(v?.85:1.54)];
+    });
+  }
+  const hills=range.finish(scene,{cast:false,receive:false});
+  function change(hour,weather){
+    const f=times[hour],cloud=[0,.53,1][weather];
+    values.sunDir.set(...f.pos).normalize();values.sunColor.set(f.sun).multiplyScalar(hour===3?.29:1.14);
+    values.topColor.set(f.top);values.horizon.set(f.mid);values.lowColor.set(f.low);
+    values.seaColor.set(f.sea);params.cloud.value=cloud;params.night.value=hour===3?1:0;
+    silhouette.color.set(f.fog).lerp(new T.Color(0x6a7783),.36).multiplyScalar(hour===3?.59:.82);
+  }
+  function update(camera,clock){
+    params.clockTime.value=clock;
+    sky.position.copy(camera.position);
+    hills.position.set(camera.position.x*.905,-4,camera.position.z*.905);
+    if(sea){sea.position.x=camera.position.x;sea.position.z=camera.position.z}
+  }
+  change(1,0);
+  return {change,update,noise:values.noiseTex,sky,sea,hills};
+}
+export function crane(k,x,y,z,scale,mat,cable,tint=0xd55a29){
+  const v=(a,b,c)=>[x+a*scale,y+b*scale,z+c*scale];
+  const pole=(a,b,r=.13)=>k.rod(mat,v(...a),v(...b),r*scale,6,tint);
+  for(const s of [-1,1]){
+    for(const dir of [-1,1])pole([s*2,0,dir*2],[s*.69,10,dir*.69],.21);
+    pole([s*.69,10,-.69],[s*.69,15,.69],.15);
+    pole([s*.69,10,.69],[s*.69,15,-.69],.15);
+    pole([s*1.9,1,1.9],[s*-1.44,4,1.4],.105);
+  }
+  k.box(mat,...v(0,9.8,0),scale*3.1,scale*.57,scale*3.1,0,undefined,tint);
+  k.box(cable,...v(0,10.77,.84),scale*1.7,scale*1.39,scale*1.56);
+  for(const j of [0,1])pole([0,11.2+j,-4],[0,14+j,11],.153);
+  for(let j=0;j<13;j++){
+    const a=-4+15*j/13,h=11.2+2.8*j/13;
+    pole([0,h+j%2,a],[0,h+.22+(j+1)%2,a+15/13],.075);
+  }
+  k.rod(cable,v(0,15,0),v(0,14.8,10),.039*scale,5);
+  k.rod(cable,v(0,14,10),v(0,7.8,10),.045*scale,5);
+  k.box(mat,...v(0,7.65,10),scale*.38,scale*.43,scale*.34,0,undefined,tint);
+  k.box(mat,...v(0,11.4,-3.63),scale*2.6,scale*1.9,scale*2.6,0,undefined,tint);
+}
