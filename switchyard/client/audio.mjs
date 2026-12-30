@@ -5,11 +5,12 @@ export class Sound{
   constructor(prefs){
     this.prefs=prefs;this.samples={};this.loops=[];this.cool={};this.ready=false;
     this.engineLevel=0;this.suspended=false;
+    this.failed=!(window.AudioContext||window.webkitAudioContext);
     const unlock=e=>{if(e.isTrusted)this.start()};
     addEventListener('pointerdown',unlock,{passive:true});addEventListener('keydown',unlock);
   }
   async start(){
-    if(!this.prefs.sound)return;
+    if(!this.prefs.sound||this.failed)return;
     if(this.ctx){
       if(this.ctx.state==='suspended'&&!this.suspended)await this.ctx.resume().catch(()=>{});
       return;

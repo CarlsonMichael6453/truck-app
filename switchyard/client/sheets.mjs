@@ -111,7 +111,7 @@ function crew(g){
       <small>${o.host?'Host · ':''}${o.online?(o.zone==='road'?'Cruising':'In garage'):'Disconnected'}${muted?' · Muted':''}</small>
       <small>${s.brand} ${s.model}</small></span>${me?'':round('member:'+o.id,'next','Manage '+name,'line')}</div>`;
   }).join('');
-  const foot=pair(button('leave','exit','Leave meet','line'),host?button('end-meet','close','End meet','danger'):button('signals','signal','Signals'));
+  const foot=host?pair(button('leave','exit','Leave meet','line'),button('end-meet','close','End meet','danger')):button('leave','exit','Leave meet','line full');
   return info+invite+row('Drivers · '+r.crew.filter(o=>o.online).length+' / '+MAX_CREW,members)+
     pair(button('park','pin','Park at pier'),button('signals','signal','Signals'))+button('privacy','shield','Privacy controls','full line')+
     (host?button('map','map','Crew relay & weather','full line'):'')+foot;

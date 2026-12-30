@@ -37,7 +37,7 @@ export function moveFocus(direction,scope=document){
 }
 export class Input{
   constructor(canvas,action,orbit,zoom,change){
-    this.action=action;this.orbit=orbit;this.zoom=zoom;this.mode=change;
+    this.canvas=canvas;this.action=action;this.orbit=orbit;this.zoom=zoom;this.mode=change;
     this.keys=new Set();this.touches=new Map();this.drag=new Map();this.pad={};this.lastPad=[];
     this.coarse=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
     const clear=()=>this.clear();
@@ -62,6 +62,9 @@ export class Input{
     addEventListener('keyup',e=>this.keys.delete(e.code));
     const fingers=this.drag;
     const spacing=()=>{const p=[...fingers.values()];return Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y)};
+    // Consume the native swipe on the 3D canvas. Otherwise a high-velocity
+    // orbit can make Chromium swallow the next tap as a scroll brake.
+    canvas.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
     canvas.addEventListener('pointerdown',e=>{
       if(e.button>0||this.mode()==='modal')return;
       canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
@@ -101,7 +104,7 @@ export class Input{
     });
   }
   clear(){
-    this.keys.clear();this.drag.clear();
+    this.keys.clear();this.drag.clear();this.canvas.classList.remove('grabbing');
     for(const {el} of this.touches.values()){el.classList.remove('held');el.style.removeProperty('--travel')}
     this.touches.clear();this.pad={};
   }

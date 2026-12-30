@@ -8,8 +8,7 @@ export const fmt=(ms,precise=false)=>{
 };
 export const miles=(d,units=0)=>units?(d/1609.344).toFixed(2)+' mi':d>=1000?(d/1000).toFixed(2)+' km':Math.round(d)+' m';
 export const cameras=['Chase','Low chase','Cockpit','Hood'];
-export const filters=['Natural','Warm','Film','Silver'];
-export const fxFilters=['none','sepia(.26) saturate(1.2) contrast(1.05)','saturate(.81) contrast(1.19) brightness(.91)','grayscale(1) contrast(1.18)'];
+import {filters,fxFilters} from './photo.mjs';
 const names=['Harbor','Redspan','Beacon','Cedar Ridge','Market','Mill'];
 export function paintMap(canvas,g,large=false){
   if(!canvas)return;

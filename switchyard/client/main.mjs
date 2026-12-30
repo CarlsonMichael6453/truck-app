@@ -12,7 +12,8 @@ import {Room} from './room.mjs';
 import {Sound} from './audio.mjs';
 import {Input} from './input.mjs';
 import {byId,toolbar,hero,tools,panel,guide,categories} from './garage.mjs';
-import {cameraUI,roadUI,updateHUD,fmt,fxFilters} from './hud.mjs';
+import {transferPhoto} from './photo.mjs';
+import {cameraUI,roadUI,updateHUD,fmt} from './hud.mjs';
 import {show,hide} from './sheets.mjs';
 import {routeAction,attachUI} from './actions.mjs';
 const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
@@ -56,18 +57,24 @@ export class Player{
   }
   async init(){
     await Promise.all([document.fonts.load('42px Anton'),document.fonts.load('16px Figtree'),document.fonts.load('750 16px Figtree')]);
-    this.renderer=rendererFor(this.canvas);
+    // Windows WebKit can stop compositing a resized WebGL canvas while it
+    // still renders valid pixels. Keep a 2D presentation surface on that
+    // specific port. Apple WebKit, Chromium and Firefox render directly.
+    const indirect=/^Win/.test(navigator.platform)&&navigator.vendor==='Apple Computer, Inc.';
+    const surface=indirect?document.createElement('canvas'):this.canvas;
+    if(indirect)this.presentation=this.canvas.getContext('2d',{alpha:false});
+    this.renderer=rendererFor(surface);
     this.autoTier=this.input.coarse||innerWidth<820?1:2;
     this.tier=this.prefs.tier?this.prefs.tier-1:this.autoTier;
     this.shop=new Workshop(this.renderer,this.tier);
     this.newTruck();this.updatePrefs(true);this.refresh(true);this.resize();
     const observer=new ResizeObserver(()=>this.resize());observer.observe(byId('stage'));
     addEventListener('resize',()=>this.resize());
-    this.canvas.addEventListener('webglcontextlost',e=>{
+    surface.addEventListener('webglcontextlost',e=>{
       e.preventDefault();this.stopForMenu();this.store.flush();this.frozen=true;
       bootMsg('Graphics paused. Restoring your saved garage…');
     });
-    this.canvas.addEventListener('webglcontextrestored',()=>location.reload());
+    surface.addEventListener('webglcontextrestored',()=>location.reload());
     addEventListener('hashchange',()=>{this.readInvite();if(this.invite&&!this.room.active)show(this,'crew')});
     addEventListener('pagehide',()=>{this.store.flush();this.room.send('stop')});
     document.addEventListener('visibilitychange',()=>{
@@ -143,7 +150,10 @@ export class Player{
     const scale=Math.min(devicePixelRatio||1,[1,1.58,2][this.tier],Math.sqrt(target/(w*h)));
     const bw=Math.max(1,Math.round(w*scale)),bh=Math.max(1,Math.round(h*scale));
     const resized=this.canvas.width!==bw||this.canvas.height!==bh||this.camera.aspect!==w/h;
-    if(resized)this.renderer.setSize(bw,bh,false);
+    if(resized){
+      this.renderer.setSize(bw,bh,false);
+      if(this.presentation){this.canvas.width=bw;this.canvas.height=bh}
+    }
     this.camera.clearViewOffset();this.camera.aspect=w/h;this.camera.updateProjectionMatrix();
     this.root.dataset.graphics=['Eco','Balanced','Showcase'][this.tier];
     if(resized){if(this.shop)this.shop.snap=true;if(this.road)this.road.snap=true}
@@ -194,7 +204,7 @@ export class Player{
     if(this.changing)return;
     hide(this);if(this.photo)this.setPhoto(false);
     if(this.mode===mode)return;
-    this.changing=true;this.input.clear();this.stopForMenu();
+    this.changing=true;this.input.clear();this.stopForMenu();byId('toast').classList.remove('visible');
     try{
       if(mode==='drive'){
         this.inspect=null;this.compare=false;this.preview=null;this.newTruck();
@@ -241,7 +251,7 @@ export class Player{
     if(!this.photo)return;
     this.draw(1/60,performance.now());
     const copy=document.createElement('canvas');copy.width=this.canvas.width;copy.height=this.canvas.height;
-    const ctx=copy.getContext('2d');ctx.filter=fxFilters[this.filter];ctx.drawImage(this.canvas,0,0);
+    transferPhoto(copy,this.canvas,this.filter);
     const blob=await new Promise(resolve=>copy.toBlob(resolve,'image/png'));
     if(!blob||!this.photo){this.toast('Could not capture this frame.');return}
     if(this.photoURL)URL.revokeObjectURL(this.photoURL);
@@ -438,6 +448,7 @@ export class Player{
     if(offset)this.camera.setViewOffset(w,h,0,offset,w,h);
     else if(this.camera.view?.enabled)this.camera.clearViewOffset();
     this.renderer.render(scene,this.camera);
+    if(this.presentation)this.presentation.drawImage(this.renderer.domElement,0,0);
     for(const [id,q] of this.others){
       if(this.prefs.hideNames||this.bubbles.has(id))q.el.hidden=true;
       else this.positionTag(q.el,q.model);
