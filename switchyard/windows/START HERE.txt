@@ -1,0 +1,32 @@
+SWITCHYARD   /   TRUCK CLUB   0.9
+Windows x64 local candidate
+
+Extract the complete folder first. Double-click Switchyard.exe.
+The game uses the installed Microsoft Edge WebView2 Runtime and a
+private local server on this PC. It does not need an administrator
+account or a separate Node installation. This candidate is unsigned.
+
+Choose a truck by its name. Drag to orbit. Use the wheel to zoom.
+Use the workshop tabs to customize and save up to 16 favorites.
+Builds > Export makes a portable JSON copy. The original game and its
+saves stay separate. No real money or purchases are involved.
+
+Choose Cruise or press Enter to leave the garage.
+WASD / arrows drive. Space drifts. Brake at rest to reverse.
+G returns to the garage. C changes camera. V opens photos.
+M opens the map. J opens Crew. Esc backs out or pauses.
+More controls, gamepad mapping and accessibility are in Settings.
+
+For two players on this PC, host a private meet in Crew. While the
+player is running, open http://127.0.0.1:47321/ in a separate supported
+browser profile. Use Crew to enter the code and press Join. Treat codes
+and invite links as private. This package runs only on this computer.
+Closing the Windows game stops its server and ends local meets.
+No internet service, matchmaking or live moderation is included.
+
+If the window cannot open, check WebView2, hardware acceleration and
+whether another Switchyard window already uses the local port.
+The Windows player stores its own browser profile under
+%LOCALAPPDATA%\KoiFlame\Switchyard Candidate\WebView.
+A separate browser profile or the standalone HTML has its own garage.
+See licenses for the included software and media notices.
