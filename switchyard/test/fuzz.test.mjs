@@ -142,6 +142,13 @@ function consistent(w,store,note){
     }
   }
   assert.equal(c.accounts.size,seats);
+  // Every meet is counted against one visitor, and nobody beyond their allowance.
+  let counted=0;
+  for(const [key,v] of c.visitors.seen){
+    assert.ok(v.rooms>=0&&v.rooms<=v.maxRooms,say('a visitor is hosting no more meets than they may'));
+    if(!key.endsWith('::/48'))counted+=v.rooms;
+  }
+  assert.equal(counted,c.rooms.size,say('each meet counts against exactly one visitor'));
   for(const [ticket,p] of c.tickets){
     assert.equal(p.room.members.get(p.id),p,say('no ticket outlives its seat'));
     assert.ok(p.ticket===ticket||p.spare===ticket);
@@ -187,7 +194,9 @@ async function campaign(seed,messages){
   const store=Object.assign(openStore(''),{durable:true});
   // Short graces, so that seats running out and hosts being replaced for
   // being away both happen many times within a run.
-  const w=new World({seed,store,graceMs:20000,hostGraceMs:6000});
+  // One run in four gives each address a single meet, so that meets change
+  // hands to visitors who have no room for them.
+  const w=new World({seed,store,graceMs:20000,hostGraceMs:6000,limits:seed%4===1?{visitorRooms:1}:undefined});
   const reached={faults:0,sent:0,closed:0,houses:0,phases:new Set(),relays:0,removed:0,bumped:0,convoys:0,rooms:0};
   const drivers=[];
   for(let i=0;i<14;i++){

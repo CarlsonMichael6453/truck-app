@@ -108,8 +108,8 @@ test('a meet counts against whoever is hosting it, not whoever opened it',async 
   assert.equal(s.visitors.seen.get(stayer).rooms,LIMITS.visitorRooms,'they count against the visitor hosting them now');
   const extra=await peer(s,null,null,from(stayer));extra.enter();
   assert.equal((await extra.next('error')).reason,'busy');
-  // A driver alone in a meet they dropped out of, now behind an address that
-  // has its fill, starts a new one. It takes the place of the old.
+  // A driver alone in a meet they dropped out of asks to host a new one from
+  // behind an address that has its fill.
   const roaming='192.0.2.44';
   const solo=await peer(s,null,null,from(roaming));solo.enter();
   await solo.next('entered');
@@ -117,15 +117,70 @@ test('a meet counts against whoever is hosting it, not whoever opened it',async 
   await delay(60);
   const moved=await peer(s,solo.keys,null,from(stayer));moved.enter();
   // Before: the old seat was given up first, and the answer was still "full".
-  assert.equal((await moved.first(['entered','error'])).type,'entered');
-  assert.equal(s.club.rooms.size,LIMITS.visitorRooms+2,'no more meets than before');
-  assert.equal(s.visitors.seen.get(roaming).rooms,0);
-  moved.send({type:'close'});await moved.next('ended');
+  assert.equal((await moved.next('error')).reason,'busy');
+  assert.equal(s.club.rooms.size,LIMITS.visitorRooms+2);
+  assert.equal(s.visitors.seen.get(roaming).rooms,1,'the seat they had is still theirs');
+  moved.ws.terminate();
+  // From an address with room, the new meet simply takes the place of the old.
+  const again=await peer(s,solo.keys,null,from(roaming));again.enter();
+  await again.next('entered');
+  assert.equal(s.club.rooms.size,LIMITS.visitorRooms+2,'one meet in place of the other');
+  assert.equal(s.visitors.seen.get(roaming).rooms,1);
+  again.send({type:'close'});await again.next('ended');
   // Ending them gives everything back.
   for(const guest of staying){guest.send({type:'close'});await guest.next('ended')}
   more.send({type:'close'});await more.next('ended');
   assert.equal(s.club.rooms.size,0);
   for(const v of s.visitors.seen.values())assert.equal(v.rooms,0);
+});
+test('addresses cannot collect meets beyond their allowance by leaving them to each other',async t=>{
+  // Connections are not what is being counted here: give those plenty of room.
+  const s=await start({visitorHeader:'x-real-ip',limits:{visitorUpgrades:[200,400],visitorSockets:40}});t.after(()=>s.close());
+  const one='198.51.100.7',two='203.0.113.9',count=key=>s.visitors.seen.get(key)?.rooms??0;
+  // One address opens a meet, an identity from the other joins, the first leaves. Over and over.
+  let most=0,closed=0;
+  const kept=[];
+  for(let i=0;i<LIMITS.visitorRooms*3;i++){
+    const host=await peer(s,null,null,from(one));host.enter();
+    await host.next('entered');const code=(await host.next('room')).code;
+    const guest=await peer(s,null,null,from(two));guest.enter('join',code);
+    await guest.next('entered');await guest.next('room');
+    guest.clear();
+    host.send({type:'leave'});await host.next('ended');host.ws.close();
+    const told=await guest.first(['ended','room']);
+    if(told.type==='ended'){assert.equal(told.reason,'closed');closed++;guest.ws.close()}else kept.push(guest);
+    most=Math.max(most,count(two),s.club.rooms.size);
+    assert.equal(count(one),0);
+  }
+  // Before: every one of those meets ended up counted against the second address, with no limit,
+  // and two addresses could hold all 64. Now a meet nobody left has room for ends with its host.
+  assert.equal(most,LIMITS.visitorRooms);assert.equal(kept.length,LIMITS.visitorRooms);
+  assert.equal(closed,LIMITS.visitorRooms*2);
+  // The same through a change of address: a host who comes back from an address with its
+  // fill keeps the meet counted where it was.
+  const mover=await peer(s,null,null,from(one));mover.enter();
+  const me=await mover.next('entered');
+  mover.ws.terminate();await delay(60);
+  const back=await peer(s,mover.keys,null,from(two));back.enter('resume',me.ticket);
+  assert.equal((await back.next('entered')).resumed,true);
+  assert.equal(count(two),LIMITS.visitorRooms);assert.equal(count(one),1);
+  // And hosting cannot be handed to a driver whose address has its fill.
+  const giver=await peer(s,null,null,from('192.0.2.50'));giver.enter();
+  await giver.next('entered');const invite=(await giver.next('room')).code;
+  const taker=await peer(s,null,null,from(two));taker.enter('join',invite);
+  const seat=await taker.next('entered');
+  giver.clear();giver.send({type:'transfer',id:seat.id});
+  assert.equal((await giver.next('error')).reason,'limit');
+  assert.equal(count(two),LIMITS.visitorRooms);
+  // A visitor at their limit can still replace an empty meet of their own.
+  for(const p of kept){p.send({type:'close'});await p.next('ended')}
+  back.send({type:'close'});await back.next('ended');
+  const mine=[];
+  for(let i=0;i<LIMITS.visitorRooms;i++){const p=await peer(s,null,null,from(two));p.enter();await p.next('entered');mine.push(p)}
+  mine[0].ws.terminate();await delay(60);
+  const anew=await peer(s,mine[0].keys,null,from(two));anew.enter();
+  assert.equal((await anew.first(['entered','error'])).type,'entered');
+  assert.equal(count(two),LIMITS.visitorRooms,'the new one in place of the old');
 });
 test('local play without a proxy keeps the whole allowance, and the process ceiling still holds',async t=>{
   const s=await start({limits:{sockets:14}});t.after(()=>s.close());

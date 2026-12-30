@@ -169,12 +169,14 @@ export class Visitors{
     let released=false;
     return ()=>{if(!released){released=true;for(const v of all)v.rooms--}};
   }
-  // Take over a room that already exists. Never refused: the room is there
-  // either way, and it has to count against somebody.
+  // Take over a room that already exists, if this visitor has room for one
+  // more. The server's own count does not change, so it is not asked.
   adopt(key){
     const all=this.who(key);
+    if(all.some(v=>v.rooms>=v.maxRooms))return null;
     for(const v of all)v.rooms++;
     let released=false;
     return ()=>{if(!released){released=true;for(const v of all)v.rooms--}};
   }
+  spare(key){return this.who(key).every(v=>v.rooms<v.maxRooms)}
 }

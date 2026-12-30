@@ -117,6 +117,9 @@ export class Club{
     // The first sweep trims what is past its keeping time, so a server that
     // is restarted every night still does.
     this.lastBeat=-Infinity;this.lastPurge=-Infinity;
+    // Refusals already on the list when the server starts were dealt with
+    // when they were made.
+    this.refused=new Set(this.store.deny.list().map(e=>e.handle));
   }
   budget(rate,limit=rate){return bucket(rate,limit,this.clock.mono)}
   secret(n){return this.entropy.bytes(n).toString('base64url')}
@@ -269,11 +272,9 @@ export class Club{
     const r=this.live.get(house.id);
     return r&&r.until>now?r:null;
   }
-  // `swap`: this meet takes the place of one the same driver has just given
-  // up, so there are no more meets than before and no allowance to ask for.
-  open(key,m,session,now,house=null,swap=false){
+  open(key,m,session,now,house=null){
     const visitor=session.visitor;
-    const release=swap?this.visitors.adopt(visitor):this.visitors.room(visitor,this.rooms.size);
+    const release=this.visitors.room(visitor,this.rooms.size);
     if(!release)return null;
     const r={id:this.secret(12),members:new Map(),banned:new Set(),host:'',until:now+this.roomMs,locked:false,time:m.time,weather:m.weather,run:null,pin:-1,
       release,holder:visitor,departed:[],warned:0,sealed:false,charter:null,activity:null,house,chord:chordRoot(house?house.seed:this.int(0x7fffffff))};
@@ -333,9 +334,12 @@ export class Club{
       const fresh=!r;
       if(fresh){
         r=this.open(key,m,session,now,house);
-        // A driver alone in a meet they dropped out of is replacing it with
-        // this one: the old one ends and nothing more is asked of anyone.
-        if(!r&&stale&&stale.room.members.size===1){this.remove(stale,'left');stale=null;r=this.open(key,m,session,now,house,true)}
+        // A driver alone in a meet they dropped out of, counted against this
+        // same visitor, is replacing it with this one: ending the old one is
+        // what makes room. Otherwise the old seat is kept and the answer is no.
+        if(!r&&stale&&stale.room.members.size===1&&stale.room.holder===session.visitor){
+          this.remove(stale,'left');stale=null;r=this.open(key,m,session,now,house);
+        }
         if(!r)return fail(ws,'busy');
       }else{
         const member=house&&!enrol;
@@ -363,8 +367,7 @@ export class Club{
       unsettled=verdict===2||!!bump;
       // Everyone has said yes. Now the seats that were to be given up are.
       if(stale)this.remove(stale,'left');
-      if(bump)this.remove(bump,'bumped');
-      p.slot=Array.from({length:MAX_CREW},(_,i)=>i).find(i=>![...r.members.values()].some(member=>member.slot===i));
+      p.slot=bump?bump.slot:Array.from({length:MAX_CREW},(_,i)=>i).find(i=>![...r.members.values()].some(member=>member.slot===i));
       p.v=vehicle(p.slot);
       if(!r.host)r.host=p.id;
       r.members.set(p.id,p);this.accounts.set(key,p);
@@ -373,6 +376,10 @@ export class Club{
         if(enrol&&home===house)clubhouse.enrol(home,key,{alias:p.alias,build:p.build,now});
         if(clubhouse.touch(home,key,{alias:p.alias,build:p.build,blocks:p.blocks,now}))this.store.clubs.put(home);
       }
+      // The seat that makes room is given up once the newcomer is in theirs,
+      // so the meet is never without the person it is making room for.
+      if(bump)this.remove(bump,'bumped');
+      if(!r.members.has(p.id))return fail(ws,'unavailable');
     }
     const ticket=this.secret(24);p.ticket=digest(ticket);this.tickets.set(p.ticket,p);
     p.ws=ws;p.expires=0;
@@ -427,8 +434,9 @@ export class Club{
     const rank=r.house?clubhouse.rank(clubhouse.memberOf(r.house,key)?.role??''):-1;
     if(rank<1)return null;
     const below=[...r.members.values()].filter(o=>this.standing(r,o)<rank);
-    const low=Math.min(...below.map(o=>this.standing(r,o)));
-    return below.filter(o=>this.standing(r,o)===low).at(-1)??null;
+    const low=Math.min(...below.map(o=>this.standing(r,o))),lowest=below.filter(o=>this.standing(r,o)===low);
+    // A seat held for someone who is away goes before anyone who is here.
+    return lowest.filter(o=>!o.ws).at(-1)??lowest.at(-1)??null;
   }
   // A clubhouse meet needs someone from the clubhouse in it. When the last
   // of them has gone, the guests' meet carries on as an ordinary one and the
@@ -456,15 +464,20 @@ export class Club{
   // Standing in a clubhouse: founder 2, keeper 1, member 0, guest -1.
   // Everyone is equal in an ordinary meet.
   standing(r,q){return r.house?clubhouse.rank(clubhouse.memberOf(r.house,q.key)?.role??''):0}
-  // Who hosts next: someone connected, who would not have to step straight
-  // out again, of the highest standing, with the fewest blocks against the
-  // others. `arriving` is a driver about to be seated, counted as connected.
+  // Who hosts next: someone whose visitor has room for the meet, connected,
+  // who would not have to step straight out again, of the highest standing,
+  // with the fewest blocks against the others. `arriving` is a driver about
+  // to be seated, counted as connected.
   successor(r,pool=[...r.members.values()],arriving=null){
     const online=o=>+(!!o.ws||o===arriving);
+    const takes=c=>+this.takes(r,c);
     const yields=c=>+this.yields(r,c,pool,arriving);
     const clashes=c=>pool.reduce((n,o)=>n+(o!==c&&!visible(c,o)?1:0),0);
-    return pool.slice().sort((a,b)=>online(b)-online(a)||yields(a)-yields(b)||this.standing(r,b)-this.standing(r,a)||clashes(a)-clashes(b)||a.slot-b.slot)[0];
+    return pool.slice().sort((a,b)=>takes(b)-takes(a)||online(b)-online(a)||yields(a)-yields(b)||this.standing(r,b)-this.standing(r,a)||clashes(a)-clashes(b)||a.slot-b.slot)[0];
   }
+  // A meet counts against the visitor hosting it. Could it count against
+  // this driver's?
+  takes(r,c){return r.holder===c.visitor||this.visitors.spare(c.visitor)}
   // As host, would this driver have to step out? Only if they have blocked
   // someone of higher standing who is here.
   yields(r,c,pool=[...r.members.values()],arriving=null){
@@ -478,9 +491,14 @@ export class Club{
   }
   // A meet counts against the visitor who is hosting it, not the one who
   // opened it, so nobody's allowance is tied up by a meet they have left.
+  // It never counts against a visitor who has their fill already: then it
+  // stays where it was, which only happens to a host's own meet when they
+  // come back to it from another address.
   hold(r,visitor){
     if(r.holder===visitor||!r.release)return;
-    r.release();r.release=this.visitors.adopt(visitor);r.holder=visitor;
+    const release=this.visitors.adopt(visitor);
+    if(!release)return;
+    r.release();r.release=release;r.holder=visitor;
   }
   report(p,o,reason,now){
     const r=p.room,handle=this.store.handle;
@@ -742,6 +760,8 @@ export class Club{
                 if(!o.ws)return false;
                 // Not to someone who would have to step straight out again.
                 if(this.yields(r,o)){invalid('host');return true}
+                // Nor to someone whose address already hosts all it may.
+                if(!this.takes(r,o)){invalid('limit');return true}
                 this.promote(r,o);break;
               }
               case 'route':
@@ -935,7 +955,14 @@ export class Club{
     const r=p.room;
     this.forget(p,reason);
     if(!r.members.size){this.end(r,'closed');return}
-    if(r.host===p.id)this.promote(r,this.successor(r));
+    if(r.host===p.id){
+      // A meet has to count against somebody's allowance. If nobody left
+      // has room for it, it ends with its host: otherwise one address
+      // could collect meets without limit by having them left to it.
+      const next=this.successor(r);
+      if(!this.takes(r,next)){this.end(r,'closed');return}
+      this.promote(r,next);
+    }
     this.roster(r);
     if(r.activity)this.announce(r);
   }
@@ -1032,7 +1059,7 @@ export class Club{
         if(now>=p.expires)this.remove(p,'expired');
         else if(r.host===p.id&&now>=p.hostExpires){
           const next=this.successor(r);
-          if(next.ws){this.promote(r,next);this.roster(r)}
+          if(next.ws&&this.takes(r,next)){this.promote(r,next);this.roster(r)}
         }
         continue;
       }
@@ -1118,6 +1145,20 @@ export class Club{
       this.rotate(r);if(r.house)r.sealed=true;
       this.roster(r);
     }
+    // The same goes for the invite of any clubhouse a newly refused device
+    // is on. It is replaced once, when the refusal is first seen; the crew
+    // themselves come in by their doors as before.
+    const listed=new Set(this.store.deny.list().map(e=>e.handle));
+    for(const handle of listed){
+      if(this.refused.has(handle))continue;
+      for(const h of this.houses.values()){
+        if(!h.members.some(q=>this.store.handle(q.key)===handle))continue;
+        this.renew(h);this.store.clubs.put(h);
+        const r=this.live.get(h.id);if(r)this.roster(r);
+      }
+    }
+    this.refused=listed;
+    this.store.clubs.flush();
   }
   // Operator requests arrive as files from server/admin.mjs. There is no
   // network path to any of this.
@@ -1128,18 +1169,7 @@ export class Club{
       case 'deny':{
         const handle=text(body.handle);
         const ok=this.store.deny.add(handle,{days:+body.days||0,reason:text(body.reason)});
-        if(ok){
-          this.enforce();
-          // A refused device may hold a clubhouse invite, and its owner can
-          // make a new identity. The invites it could know are replaced; the
-          // crews themselves come in by their doors as before.
-          for(const h of this.houses.values()){
-            if(!h.members.some(q=>this.store.handle(q.key)===handle))continue;
-            this.renew(h);this.store.clubs.put(h);
-            const r=this.live.get(h.id);if(r)this.roster(r);
-          }
-          this.store.clubs.flush();
-        }
+        if(ok)this.enforce();
         return {ok};
       }
       case 'allow':return {ok:this.store.deny.remove(text(body.handle))};

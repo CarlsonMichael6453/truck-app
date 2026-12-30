@@ -10,7 +10,7 @@ import {factory,fleet,MAX_CREW} from '../shared/catalog.mjs';
 import {isCode} from '../shared/wire.mjs';
 import {start} from '../server/start.mjs';
 import {admin} from '../server/admin.mjs';
-import {RETENTION} from '../server/store.mjs';
+import {RETENTION,openStore} from '../server/store.mjs';
 import {peer} from './peer.mjs';
 
 const key=n=>String(n).padStart(43,'k');
@@ -480,6 +480,50 @@ test('a full clubhouse meet cannot be used to keep its keepers out, and a guest 
   assert.equal(s.club.rooms.size,2);
   assert.equal((await home.next('club')).id,wall.id);
 });
+test('a keeper taking a seat keeps the meet the clubhouse’s, and takes a held seat before anyone’s who is here',async t=>{
+  const {s,founder,keeper,member,door}=await trio(t,{graceMs:60000,hostGraceMs:30000});
+  // The founder hands tonight's meet to the member; the founder and the keeper go home.
+  founder.send({type:'transfer',id:member.me.id});
+  const tonight=(await member.next('room',r=>r.host===true&&r.code)).code;
+  await leave(founder);await leave(keeper);
+  // The member lets in five guests and hands the meet to the newest.
+  const guests=[];
+  for(let i=0;i<MAX_CREW-1;i++)guests.push(await enter(s,tonight));
+  const full=await member.next('room',r=>r.crew.length===MAX_CREW);
+  member.send({type:'transfer',id:guests.at(-1).me.id});
+  await guests.at(-1).next('room',r=>r.host===true);
+  // The member blocks the other guests, and then loses their connection.
+  member.send({type:'privacy',blocks:full.crew.filter(o=>o.tag&&o.id!==guests.at(-1).me.id).map(o=>o.tag),mutes:[]});
+  await guests[0].next('room',r=>r.crew.length===MAX_CREW-1);
+  member.ws.terminate();
+  await guests.at(-1).next('room',r=>r.crew.some(o=>!o.online));
+  for(const g of guests)g.clear();
+  // The keeper comes back to a full meet. The member's seat is only being held, but the member
+  // is above the guests, so it is a guest who makes room: the newest, who is hosting.
+  const back=await enter(s,door,keeper.keys);
+  assert.equal((await guests.at(-1).next('ended')).reason,'bumped');
+  // The next host is a guest the member had blocked, so the member's held seat goes too.
+  // Before: with that the meet stopped being the clubhouse's, with the keeper sitting in it.
+  const wall=await back.next('club');
+  assert.equal([...s.club.rooms][0].members.has(member.me.id),false,'the held seat did go');
+  assert.equal([...s.club.rooms][0].host,guests[0].me.id);
+  assert.equal(wall.role,'keeper');assert.equal(s.club.live.size,1);
+  assert.equal([...s.club.rooms][0].house.id,wall.id);
+  back.send({type:'club',op:'renew'});
+  assert.notEqual((await back.next('club',m=>m.code!==wall.code)).code,'','and the keeper can look after it from there');
+  // A seat held for someone who is away goes before anyone who is here.
+  const room=[...s.club.rooms][0];
+  const again=await enter(s,room.code);
+  assert.equal(room.members.size,MAX_CREW);
+  guests[1].ws.terminate();
+  await back.next('room',r=>r.crew.some(o=>o.id===guests[1].me.id&&!o.online));
+  for(const g of guests)g.clear();again.clear();
+  const home=await enter(s,door,founder.keys);
+  assert.equal(room.members.has(guests[1].me.id),false,'the held seat made room');
+  assert.equal(room.members.has(again.me.id),true,'not the newest arrival, who is here');
+  assert.equal(home.me.slot,guests[1].me.slot);
+  assert.equal([again,...guests.slice(0,-1)].some(g=>g.backlog.some(m=>m.type==='ended')),false,'and nobody connected was told to go');
+});
 test('only those who look after a clubhouse bring new members in',async t=>{
   const {s,founder,code}=await founded(t);
   const member=await enter(s,code);
@@ -524,13 +568,23 @@ test('roster changes are on disk at once, and a refused device loses the invite 
   founder.send({type:'close'});await founder.next('ended');
   assert.equal(await refused(s,made.code),'unavailable');
   assert.equal(await refused(s,made.door),'unavailable');
+  // The same when the refusal arrives as an edit to the file under a running server.
+  const lifted=await enter(s,made.door,founder.keys);
+  const second=await enter(s,after.code);
+  const mid=await lifted.next('club',m=>m.size===3);
+  openStore(dataDir).deny.add(s.store.handle([...s.club.accounts.values()].find(p=>p.id===second.me.id).key),{days:1});
+  s.club.service();
+  assert.equal((await second.next('ended')).reason,'suspended');
+  assert.notEqual((await lifted.next('club',m=>m.code!==after.code)).code,mid.code);
+  lifted.send({type:'close'});await lifted.next('ended');
   // A removal from the crew is on disk before anything else happens.
   const again=await enter(s,made.door,founder.keys);
-  const friend=await enter(s,after.code);
-  const full=await again.next('club',m=>m.size===3);
+  const now=await again.next('club');
+  const friend=await enter(s,now.code);
+  const full=await again.next('club',m=>m.size===4);
   again.send({type:'club',op:'drop',tag:full.members.find(m=>m.id===friend.me.id).tag});
   await friend.next('ended');
-  assert.equal(disk().members.length,2);assert.equal(disk().banned.length,1);assert.notEqual(disk().code,after.code);
+  assert.equal(disk().members.length,3);assert.equal(disk().banned.length,1);assert.notEqual(disk().code,now.code);
 });
 test('a clubhouse file from before, or a damaged one, does not get in the way',async t=>{
   const dataDir=folder(t);
