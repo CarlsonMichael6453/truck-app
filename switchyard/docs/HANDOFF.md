@@ -9,7 +9,7 @@ For Michael and Kiko first, then a section for Astra. Written at the end of the 
 - The host always sees and can manage every seat. A guest who blocks the host leaves that host's meet; a host change applies the same rule.
 - Removing a guest retires the invite code, so a fresh browser profile with the old code stays out.
 - Reports are kept on disk with stable device handles and context, and `node server/admin.mjs` reads them, resolves them and can refuse a device.
-- New connections, sockets, file requests and rooms are budgeted per visitor.
+- New connections, sockets, file requests, rooms, reports and new clubhouses are budgeted per visitor.
 - Driving uses the server's acknowledgements. Online steering now answers exactly like solo at 100 to 300 ms, and a stalled connection no longer pulls the truck back.
 - Reconnecting is forgiving: a phone that changes network is back in seconds instead of being dropped to solo, seats are held three minutes, a dropped host hands over after 45 seconds.
 
@@ -30,7 +30,7 @@ For Michael and Kiko first, then a section for Astra. Written at the end of the 
 
 **Documents**
 
-- [SECURITY.md](SECURITY.md): who can do what, what is stored, what is still risky, and six decisions that are Michael's.
+- [SECURITY.md](SECURITY.md): who can do what, what is stored, what is still risky, and seven decisions that are Michael's.
 - [QA-SERVER.md](QA-SERVER.md): what was verified, how to repeat it, and what still needs phones and two networks.
 - [NETWORK.md](NETWORK.md): rewritten for the new behaviour and the operator's settings.
 - [PLAN.md](PLAN.md): convoy chord, long haul, spotter and winch, tailgate potluck, for the conversation with Kiko.

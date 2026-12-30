@@ -97,6 +97,9 @@ What each truck carries in the bed does something at a meet: a grill, speakers, 
 - **Secret Santa's fallback.** A driver whose santa did not finish gets a workshop gift. Confirm that is better than nothing.
 - **Relay gates.** A gate still counts when the fastest driver clears it alone. For a club, "the gate counts when half the crew are through or close behind" may suit better. It is a few lines on the server once you choose.
 - **Timings.** Three minutes to build, four to design, 30 seconds to gather. Guesses until people play.
+- **Removing someone from a clubhouse.** Built with two strengths. Tonight's host, who may be any member, can remove a driver for the evening, which also pauses new members for that meet. A keeper or the founder can remove them from the crew for good, which replaces the invite. Confirm that a plain member hosting should have the first and not the second.
+- **A full clubhouse meet.** Six seats a night, first come first served, and a clubhouse can only be looked after from inside its meet. So if the six seats are taken, the founder waits like anyone else. The friendly answer may simply be that; the alternatives are a seat always kept for someone who looks after the house, a keeper being able to take the newest guest's seat, or managing the roster from outside a meet. Each has a cost in friendliness or in screens. Not built until you choose.
+- **Who sees the crew wall.** Built so only members get the list of who belongs and when they were last in; a guest for the evening sees the crew's name and size. Say if guests should see more.
 
 ## Also found, not yet done
 

@@ -753,6 +753,8 @@ export class Club{
         // Everyone already in the room chooses for themselves whether their
         // device joins the permanent roster.
         if(!ok('op'))return false;
+        // The pause on new members after a removal covers this way in too.
+        if(r.sealed){invalid('unavailable');return true}
         const verdict=clubhouse.enrol(house,p.key,{alias:p.alias,build:p.build,now});
         if(verdict!=='enrol'){invalid('unavailable');return true}
         return saved();

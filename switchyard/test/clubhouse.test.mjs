@@ -288,6 +288,11 @@ test('a kick in a clubhouse is for tonight, and nobody new is enrolled until the
   assert.equal(await refused(s,door,troll.keys),'unavailable','out for tonight');
   // Before: a fresh identity with the same permanent code walked back in.
   assert.equal(await refused(s,code),'unavailable');
+  // Nor by being let in as tonight's guest and asking to join from inside.
+  const guest=await enter(s,(await host.next('room',r=>r.crew.length===2&&r.code)).code);
+  guest.send({type:'club',op:'join'});
+  assert.equal((await guest.next('error')).reason,'unavailable');
+  await leave(guest);
   assert.equal(house().members.length,3,'and no new name on the roster');
   // Members are never kept out by this.
   await leave(founder);

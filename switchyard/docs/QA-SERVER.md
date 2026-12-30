@@ -179,7 +179,7 @@ The same tapes check the property prediction rests on: taking the pose the autho
 
 At these frame rates each frame carries six or seven steps, which exercises batching and the cushion at its limit; it says nothing about feel.
 
-**On GitHub's hosted runner** the core job passes in about 20 seconds. The rendered check was tried there twice and is not part of CI: with two software-rendered players the runner draws about one frame every two seconds, and at that rate the authority correctly treats a moving truck as stalled and stops it, so the trucks never get going. It needs a machine that manages at least a few frames a second.
+**On GitHub's hosted runner** the core job passes in about 25 seconds. The rendered check was tried there twice and is not part of CI: with two software-rendered players the runner draws about one frame every two seconds, and at that rate the authority correctly treats a moving truck as stalled and stops it, so the trucks never get going. It needs a machine that manages at least a few frames a second.
 
 ### The 0.9 client, unmodified
 
