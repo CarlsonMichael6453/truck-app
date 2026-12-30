@@ -95,9 +95,9 @@ export function samplePoses(samples,when){
   const dt=clamp((when-a.t)/1000,0,.14);
   return {...a,x:a.x+Math.sin(a.yaw)*a.speed*dt,z:a.z+Math.cos(a.yaw)*a.speed*dt,yaw:a.yaw+a.turn*dt};
 }
-export function suspension(s,t){
+export function suspension(s,t,height=terrain){
   const half=t.wheelbase*.5,width=t.axle,sn=Math.sin(s.yaw),cs=Math.cos(s.yaw);
-  const h=(side,end)=>terrain(s.x+side*width*cs+end*half*sn,s.z-side*width*sn+end*half*cs);
+  const h=(side,end)=>height(s.x+side*width*cs+end*half*sn,s.z-side*width*sn+end*half*cs);
   const heights=[h(1,1),h(-1,1),h(1,-1),h(-1,-1)];
   const [fl,fr,rl,rr]=heights;
   return {heights,y:(fl+fr+rl+rr)*.25,pitch:Math.atan2(rl+rr-fl-fr,4*half),roll:Math.atan2(fl+rl-fr-rr,4*width)};

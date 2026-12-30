@@ -118,7 +118,7 @@ export class Cruise{
     const s=this.scene,m=this.m;
     switch(this.phase++){
       case 0:this.heightAt=landscape(s);break;
-      case 1:this.road=paving(s,m);this.illuminate=roadLights(this.road);span(s,m);break;
+      case 1:this.road=paving(s,m,this.heightAt);this.illuminate=roadLights(this.road);span(s,m);break;
       case 2:this.forest=woodland(s,m,this.heightAt);break;
       case 3:this.village=harbor(s,m);break;
       case 4:this.tiles=coastTiles(s);this.ready=true;break;

@@ -2,6 +2,7 @@ import * as T from 'three';
 import {PI,TAU,Kit,std,basic,canvasTexture,xyz,signMat,FLOOR,AX,AZ,RX} from './kit.mjs';
 import {random,mix,clamp,smooth,south,shore,inlet,isWater,ground,land,terrain,roads,nearRoad,inPlaza,objects,pointsOfInterest} from '../../shared/roads.mjs';
 import {grain} from './coast.mjs';
+import {contactProbe} from './contact.mjs';
 import {verge} from './shoreline.mjs';
 const noCast={cast:false,receive:true};
 const asphalt='#535963';
@@ -42,7 +43,7 @@ function roadPoint(p,offset,height=.017){
   const x=p.x+Math.cos(p.yaw)*offset,z=p.z-Math.sin(p.yaw)*offset;
   return [x,ground(x,z)+height,z];
 }
-export function paving(scene,m){
+export function paving(scene,m,heightAt){
   const k=new Kit('Continuous road ribbons');
   const map=grain(737,asphalt,'road');
   const pavement=std(0xffffff,.82,.03,{map,side:T.DoubleSide,envMapIntensity:.29});
@@ -104,6 +105,7 @@ export function paving(scene,m){
     const cx=Math.cos(poi.heading),cz=-Math.sin(poi.heading);
     for(const s of [-1,1])k.cyl(m.iron,x+s*cx*1.46,y+1.274,z+s*cz*1.46,.072,2.543,6);
   }
+  scene.userData.contact=contactProbe(heightAt,k.batch(pavement),k.batch(gravel));
   k.finish(scene,noCast);
   return {pavement,lot,gravel};
 }

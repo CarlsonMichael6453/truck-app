@@ -137,32 +137,68 @@ export function coast(scene,{seed=777,radius=600,base=-1.35,water=true}={}){
     sea=new T.Mesh(new T.PlaneGeometry(radius*2.48,radius*2.48),new T.ShaderMaterial({uniforms:params,vertexShader:vertex,fragmentShader:seaFragment}));
     sea.rotation.x=-PI/2;sea.position.y=base;sea.name='Salt water';scene.add(sea);
   }
+  // Three ribbons with independent crest, ridges and gullies. Most of the
+  // silhouette comes from a small number of long ridgelines. The lower
+  // tree line uses a much finer edge. Bake the color into one draw call.
   const rng=random(seed),range=new Kit('Distant headlands'),silhouette=basic(0xffffff,{side:T.DoubleSide,fog:false});
+  const stone=new T.Color(),pine=new T.Color(),sunlit=new T.Color();
   for(let layer=0;layer<3;layer++){
-    const r=radius*(.92-.17*layer);
-    const points=[];
-    for(let i=0;i<280;i++){
-      const a=i*TAU/280,amplitude=(Math.sin(4*a+layer*.37)+1.51)*.033+.019;
-      const h=r*(amplitude+.038*Math.sin(13*a+.77*layer)+.021*Math.sin(23*a+.8*layer)+.011*Math.sin(64*a+layer*.9)+rng()*.019);
-      points.push([Math.sin(a)*r,Math.max(.011*r,h),Math.cos(a)*r]);
+    const r=radius*[1.113,.928,.745][layer],n=[420,434,832][layer],rows=layer===2?3:5;
+    const crest=[],phase=layer*2.918+rng()*.632;
+    for(let i=0;i<n;i++){
+      const a=i*TAU/n;
+      const saddle=.63+.31*Math.sin(a*4+phase)+.19*Math.cos(7*a+phase);
+      const spine=.64*Math.sin((11+layer)*a+phase-.38*Math.cos(7*a))+
+        .31*Math.sin(21*a+phase)+.22*Math.sin(37*a+.7*phase)+.12*Math.cos(66*a+phase);
+      const peak=(.117*saddle+.042*spine+.041)*[1.079,.733,.39][layer];
+      const f=layer===2?rng()*.011:rng()*.0065;
+      crest.push({h:Math.max(.019,peak)+f,rd:.976+.022*Math.sin(9*a+phase)+.009*spine,f});
     }
-    range.patch(silhouette,280,7,(u,v,i)=>{
-      const p=points[i%280],band=Math.cos(i*.363+v*2.3+layer)*.062*v;
-      return [p[0],mix(-radius*.18,p[1],v),p[2],(1-.178*layer)*(1.75-v*.841+band)];
+    const batch=range.batch(silhouette),start=batch.c.length;
+    range.patch(silhouette,n,rows,(u,v,i,j)=>{
+      i=i%n;
+      const a=i*TAU/n,p=crest[i];
+      const scour=.5+.31*Math.sin(a*68+phase+v*4)+.19*Math.cos(a*129+v*2);
+      const pt=clampedRamp(v);
+      const rd=r*(p.rd-(1-v)*(.106+scour*.043));
+      const yaw=a+.016*(1-v)*Math.sin(19*a+phase);
+      const height=j?mix(.003,p.h,pt)-scour*.014*Math.sin(PI*v):-.104;
+      return [rd*Math.sin(yaw),r*height,rd*Math.cos(yaw)];
     });
+    const draw=range.batch(silhouette);
+    for(let j=0;j<=rows;j++)for(let i=0;i<=n;i++){
+      const p=crest[i%n],next=crest[(i+1)%n],prev=crest[(i-1+n)%n],a=i*TAU/n;
+      const v=j/rows;
+      const slope=clamp(.5+(next.h-prev.h)*14+.18*Math.sin(a*41+v*2));
+      const rim=.5+.5*Math.cos(a+1.18);
+      const snow=layer===0?clamp((p.h*v-.176)*24+.37*rim-.56*slope):0;
+      const wash=clamp(1-v*1.23);
+      stone.set([0xbcb2b1,0x898498,0x546470][layer]);
+      pine.set(0x63818a);
+      sunlit.set(layer===2?0xa8a79d:0xffddb7);
+      const facing=.53*rim+slope*.47;
+      stone.lerp(pine,layer===2?.19:.07).lerp(sunlit,.05+facing*[.298,.234,.13][layer]);
+      stone.multiplyScalar(1.011-.37*slope+.046*Math.sin(a*84+v*7));
+      stone.lerp(pine.set(0xf4f4f0),snow*.84);
+      stone.lerp(pine.set(0xe2e4eb),Math.min(.876,wash*[.648,.74,.756][layer]+[.04,.063,.104][layer]));
+      if(layer===2&&j===rows)stone.multiplyScalar(.78+p.f*7);
+      const offset=start+(j*(n+1)+i)*3;
+      stone.toArray(draw.c,offset);
+    }
   }
+  function clampedRamp(v){return v===0?0:(v**1.274-.04)/.96}
   const hills=range.finish(scene,{cast:false,receive:false});
   function change(hour,weather){
     const f=times[hour],cloud=[0,.53,1][weather];
     values.sunDir.set(...f.pos).normalize();values.sunColor.set(f.sun).multiplyScalar(hour===3?.29:1.14);
     values.topColor.set(f.top);values.horizon.set(f.mid);values.lowColor.set(f.low);
     values.seaColor.set(f.sea);params.cloud.value=cloud;params.night.value=hour===3?1:0;
-    silhouette.color.set(f.fog).lerp(new T.Color(0x6a7783),.36).multiplyScalar(hour===3?.733:.82);
+    silhouette.color.set(f.fog).lerp(new T.Color(hour===3?0x293d66:0xc8d3da),cloud*.51).multiplyScalar(hour===3?1.096:1.32);
   }
   function update(camera,clock){
     params.clockTime.value=clock;
     sky.position.copy(camera.position);
-    hills.position.set(camera.position.x*.905,-9,camera.position.z*.905);
+    hills.position.set(camera.position.x*.948,-base-4,camera.position.z*.948);
     if(sea){sea.position.x=camera.position.x;sea.position.z=camera.position.z}
   }
   change(1,0);

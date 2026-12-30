@@ -27,7 +27,7 @@ function saveBuild(g,name){
 }
 function changeLight(g){
   g.local.lights=g.lights=!g.lights;
-  g.room.send('lights',{on:g.lights});
+  if(!g.draft)g.room.send('lights',{on:g.lights});
   if(g.mode==='garage')tools(g);
   else{
     const btn=document.querySelector('#roadUI [data-act="lights"]');

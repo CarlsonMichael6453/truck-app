@@ -35,6 +35,9 @@ await run(async({server,open})=>{
   const a0={...owner.build},b0={...stylist.build};
   assert.notEqual(a0.id,b0.id);assert.equal(b0.id,fleet[12].id);
   await begin(b,owner.id);
+  assert.equal(stylist.lights,true);
+  await b.keyboard.press('f');
+  assert.equal(await b.locator('[data-act="lights"]').first().getAttribute('aria-label'),'Lights on');
   await click(b,'part:paint:#159f98');await click(b,'tab:3');
   await b.locator('#opt-lift').fill('6');await click(b,'tab:2');await click(b,'part:wheel:6');
   await click(b,'undo');await click(b,'redo');await wait(b,430);
@@ -45,6 +48,8 @@ await run(async({server,open})=>{
   await b.keyboard.press(']');await visible(b,'#game.designing #view[data-vehicle="'+a0.id+'"]');
   await click(b,'send-draft','#nav');
   await visible(a,'#game[data-offers="1"]');await visible(b,'#game:not(.designing)');
+  assert.equal(stylist.lights,true);
+  assert.equal(await b.locator('[data-act="lights"]').first().getAttribute('aria-label'),'Lights off');
   await click(a,'crew');await screen(a,'design-inbox');await click(a,'review:'+stylist.id);
   await visible(a,'.inspect');await screen(a,'design-preview');
   assert.deepEqual(owner.build,a0);assert.deepEqual((await state(a)).build,a0);

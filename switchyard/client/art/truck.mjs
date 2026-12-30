@@ -5,7 +5,7 @@ import {proportions,shell} from './shell.mjs';
 import {instruments,wipers} from './cabin.mjs';
 import {nose,tail} from './trim.mjs';
 import {rollingStock,brakeKit} from './wheels.mjs';
-import {clamp,mix,terrain,inPlaza,nearRoad} from '../../shared/roads.mjs';
+import {clamp,mix,terrain} from '../../shared/roads.mjs';
 import {suspension} from '../../shared/drive.mjs';
 export const lightColors=[0xffefd1,0xb3e6ff,0xffb044,0x85ffce,0xe0aaff];
 const both={side:T.DoubleSide};
@@ -101,7 +101,8 @@ export class Truck{
   pose(dt,s=null,motion=true,hang=0,interior=false){
     const {g,body,root,m,hubs}=this,t=g.t;
     const moving=!!s;
-    const frame=moving?suspension(s,t):{pitch:0,roll:0,y:0};
+    const contact=root.parent?.userData.contact??terrain;
+    const frame=moving?suspension(s,t,contact):{pitch:0,roll:0,y:0};
     const accel=moving?s.acc??0:0,lat=moving?s.lat??0:0;
     const damping=t.damping;
     const response=1-Math.exp(-dt*9);
@@ -109,9 +110,7 @@ export class Truck{
     const bodyFlex=motion?this.flex:0;
     const groundOffset=frame.y;
     if(moving){
-      const road=nearRoad(s.x,s.z);
-      const offset=inPlaza(s.x,s.z)?.042:road.p&&road.d<road.p.width+.5?.02:-.104;
-      root.position.set(s.x,groundOffset+offset,s.z);root.rotation.y=s.yaw;
+      root.position.set(s.x,groundOffset,s.z);root.rotation.y=s.yaw;
       this.travel+=(s.speed||0)*dt;
     }
     if(this.initial||Math.abs(this.height-groundOffset)>.55){
@@ -129,7 +128,7 @@ export class Truck{
     this.blob.rotation.set(-PI/2+frame.pitch,0,frame.roll,'ZXY');
     const sn=Math.sin(root.rotation.y),cs=Math.cos(root.rotation.y);
     for(const {x,z,pivot,spin,shade,sign,i} of hubs){
-      const ground=moving?terrain(s.x+x*cs+z*sn,s.z-x*sn+z*cs)-groundOffset:(i===0&&sign>0?bodyFlex*.174:0);
+      const ground=moving?contact(s.x+x*cs+z*sn,s.z-x*sn+z*cs)-groundOffset:(i===0&&sign>0?bodyFlex*.174:0);
       pivot.position.y=t.radius+ground;
       pivot.rotation.y=(sign<0?PI:0)+(i===0?(moving?-(s.angle||0):-.132):0);
       spin.rotation.x=sign*(this.travel/t.radius);

@@ -40,6 +40,10 @@ async function init(){
       if(i===6)Object.assign(pose,{x:100,z:162,yaw:Math.PI/2});
       if(i===7)Object.assign(pose,{x:0,z:56,yaw:Math.PI});
       if(i===8)Object.assign(pose,{x:590,z:92,yaw:Math.PI/2});
+      if(i===9)Object.assign(pose,{x:0,z:-9,yaw:-Math.PI/2});
+      if(i===10)Object.assign(pose,{x:99,z:-75,yaw:Math.PI});
+      if(i===11)Object.assign(pose,{x:234,z:189,yaw:0});
+      if(i===12)Object.assign(pose,{x:678,z:224,yaw:.66});
       truck.pose(1/60,pose);cam.far=1800;
       world.update(cam,truck,pose,.016,1,{time:Number(variant[0]),weather:Number(variant[1]||0),camera:Number(variant[2]||0)});
       renderer.render(world.scene,cam);

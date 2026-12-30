@@ -11,14 +11,16 @@ export function designFor(g,id){
   if(!o||o.zone!=='garage'||g.mode!=='garage'||g.draft)return;
   const store=openGarage(null);
   store.data.build=cleanBuild(o.build);
-  g.draft={id,store,name:label(g,o),base:cleanBuild(o.build),tab:g.tab};
+  g.draft={id,store,name:label(g,o),base:cleanBuild(o.build),tab:g.tab,lights:g.lights,gate:g.local.gateOpen,flex:g.local.flex};
   g.preview=null;g.inspect=null;g.compare=false;g.tab=0;
   g.shop.view(0);g.newTruck();g.refresh(true);
 }
 export function closeDraft(g){
   if(!g.draft)return;
-  g.tab=g.draft.tab;g.preview=null;g.draft=null;g.compare=false;
-  g.shop.view(0);g.newTruck();g.refresh(true);
+  const {tab,lights,gate,flex}=g.draft;
+  g.tab=tab;g.lights=lights;g.preview=null;g.draft=null;g.compare=false;
+  g.shop.view(0);g.newTruck();
+  g.local.lights=lights;g.local.gateOpen=gate;g.local.flex=flex;g.refresh(true);
 }
 export function sendDraft(g){
   if(!g.draft)return;

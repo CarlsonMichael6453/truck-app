@@ -1,3 +1,5 @@
+import {cityscape} from './city.mjs';
+import {cottage,market} from './frontage.mjs';
 import {harborLights} from './lamps.mjs';
 import * as T from 'three';
 import {PI,TAU,Kit,std,basic,group,xyz,signMat,canvasTexture,gradientTexture,AX,RX,FLOOR,AZ} from './kit.mjs';
@@ -80,17 +82,10 @@ function build(k,m,p,rng,index){
     k.box(m.house,x,y+4.74,z-d-.266,w*1.922,.501,.299,0,undefined,amber);
     k.plane(signMat('06',{ratio:1,fg:'#ffe5bd'}),x,y+4.939,z-d-.428,5.284,5.177,[0,PI,0]);
   }else if(name==='Market'){
-    k.box(m.house,x,y+2.174,z+d+.217,w*1.906,3.143,.485,0,undefined,0x462c20);
-    const count=Math.floor(w*2);
-    for(let i=0;i<count;i++){
-      const xx=x-w+i+.5;
-      k.box(m.house,xx,y+3.901,z+d+1.279,1.013,.13,2.561,0,[.316,0,0],i%2?ivory:red);
-      k.box(m.house,xx,y+3.289,z+d+2.453,1.009,.447,.124,0,undefined,i%2?ivory:red);
-      k.box(m.house,xx,y+.998,z+d+1.281,1.003,.643,1.46,0,undefined,0x98714c);
-      for(let j=0;j<3;j++)k.sphere(m.house,xx-.313+j*.32,y+1.313,z+d+1.55,.205,.175,.224,6,[amber,0x779245,red][i%3]);
-    }
-    if(w>14)k.plane(signMat('SALT MARKET',{bg:'#234b49',fg:'#ffdeb0',tracking:7,ratio:6},true),x,y+5.168,z+d+.23,12,2.042);
-  }else if(!small){
+    market(k,m,x,y,z,w,d,h);
+  }else if(small){
+    cottage(k,m,x,y,z,w,d,h,gable,name==='Keeper');
+  }else{
     warehouse(k,m,x,y,z,w,d,h,tint,index,name);
     const nameMat=signMat(name==='Mill'?'MILL   04':name==='Cannery'?'CANNERY':name==='Fish market'?'COLD STORAGE':'FREIGHT',{fg:'#e6d1a5',tracking:7,ratio:5.1});
     k.plane(nameMat,x-w-.183,y+h*.755,z,Math.min(13,d*1.43),2.143,[0,-PI/2,0]);
@@ -104,7 +99,6 @@ function build(k,m,p,rng,index){
   }
 }
 function port(k,m){
-  const rng=random(7611);
   // Deep water cranes, freight pier and a row of corrugated containers.
   for(const z of [-74,62,108,166]){
     const cx=shore(z)-2;
@@ -137,29 +131,6 @@ function port(k,m){
     k.box(m.iron,x+18.4,10.379,z,8.249,1.437,11.474);
     k.cyl(m.iron,x+18.4,14.373,z,.274,9,6);
   }
-  // Subdued silhouette across the water gives the night drive a horizon.
-  const windows=new Kit('Across the bay');
-  const night=basic(0xffe69e,{fog:false});
-  const stamp=random(651);
-  for(let i=0;i<46;i++){
-    const z=-128+rng()*409,x=-212-rng()*57;
-    const height=6+rng()**2*38;
-    k.box(m.house,x,height*.5-1,z,13.113,height+1,12.224,0,undefined,0x4f6271);
-    if(i%3){
-      k.box(m.house,x,height-.113,z,9.73,3.48,8.64,0,undefined,0x607681);
-      if(i%2)k.box(m.house,x+.91,height+.684,z-1.743,4.044,4.167,3.772,0,undefined,0x82898b);
-      if(i%7===0)k.cyl(m.iron,x,height+4.39,z,.118,9.3,5);
-    }
-    for(let v=2.4;v<height-1;v+=3.128){
-      for(let j=-2;j<=2;j++){
-        const hue=stamp(),lit=hue<.48;
-        const view=lit?windows:k,mat=lit?night:m.house;
-        view.plane(mat,x+6.573,v,z+j*2.173,1.414,1.565,[0,Math.PI/2,0],hue<.167?0xffc272:lit?0xc0def0:0x1a3747);
-      }
-    }
-  }
-  k.box(m.concrete,-240,-1.982,75,81,4.1,440);
-  return {lights:windows,mat:night};
 }
 function roadside(k,m,glows){
   const lamps=new Kit('Street lamp pools');
@@ -212,8 +183,8 @@ export function harbor(scene,m){
   const k=new Kit('Breakwater • landmarks and yard'),rng=random(344);
   const glows=[];
   for(const [i,structure] of structures.entries())build(k,m,structure,rng,i);
-  const city=port(k,m);plazaDetails(k,m);
-  const windows=city.lights.finish(scene,{receive:false,cast:false});
+  port(k,m);plazaDetails(k,m);
+  const town=cityscape(scene);
   const lamps=roadside(k,m,glows);
   const lightGround=lamps.finish(scene,{receive:false,cast:false});
   const glow=harborLights(scene,glows);
@@ -241,8 +212,7 @@ export function harbor(scene,m){
     const b=bird.finish(scene,{cast:false,receive:false});birds.push(b);
   }
   function update(clock,hour,tier,x,z){
-    windows.visible=hour>1&&x<92&&tier>0;
-    city.mat.color.set(hour===3?0xffd289:0x80716c).multiplyScalar(hour===3?.68:.39);
+    town(hour,x);
     glow(hour,tier);lightGround.visible=hour>1;rotor.visible=hour>0;
     rotor.rotation.y=clock*.52;
     bob.forEach((h,i)=>{h.position.y=-1.412+.136*Math.sin(clock*1.15+i);h.rotation.z=.076*Math.sin(i+clock)});
