@@ -23,7 +23,7 @@ export function ground(x,z){
   if(bridge(x,z))return 3.15*Math.sin((x-63)*Math.PI/130)**2;
   return land(x,z);
 }
-export const isWater=(x,z)=>x<shore(z)||z<south(x)||z>inlet(x);
+export const isWater=(x,z)=>x<shore(z)||z<south(x)||z>inlet(x)||(z>245&&x<388);
 export const outOfBounds=(x,z)=>x>900||z>360||z<-236||x<-33||isWater(x,z)&&!bridge(x,z);
 export const inPlaza=(x,z)=>x>-27&&x<25&&z>-30&&z<40;
 export const pointsOfInterest=[
@@ -134,7 +134,7 @@ export const structures=[
   [151,-94,12,6,'Market'],[77,-101,8,5,'Market'],[172,39,12,15,'Mill'],
   [330,178,11,8,'Cabin'],[698,252,18,9,'Cabin'],[760,117,9,12,'Cabin'],
   [340,-54,19,14,'Depot'],[277,-25,17,12,'Depot'],[245,-37,11,14,'Depot'],
-  [96,58,17,13,'Depot'],[123,69,8,11,'Silo'],[67,94,12,8,'Depot']
+  [96,58,17,13,'Depot'],[58,84,6,22,'Containers'],[123,69,8,11,'Silo'],[67,94,12,8,'Depot']
 ];
 const rng=random(1703);
 for(const [x,z,dx,dz] of structures){

@@ -1,0 +1,14 @@
+{
+  "name": "Switchyard Truck Club",
+  "short_name": "Switchyard",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#10171d",
+  "theme_color": "#10171d",
+  "icons": [
+    {"src":"./icon-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"./icon-512.png","type":"image/png","sizes":"512x512"},
+    {"src":"./icon.svg","type":"image/svg+xml","sizes":"any"}
+  ]
+}

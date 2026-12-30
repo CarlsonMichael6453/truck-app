@@ -3,7 +3,7 @@ export const KEY='koiflame.switchyard.v1';
 const states=['.A','.B'];
 const start=()=>({
   schema:1,build:factory(),fleet:{},presets:[],
-  prefs:{tier:0,sound:true,master:55,engine:65,effects:65,ambient:50,units:0,alias:Math.floor(Math.random()*256),motion:false,big:false,assist:true,contrast:false,lefty:false,vibrate:false,hideNames:false,muted:false,steer:50,frame:0,tutorial:0,camera:0},
+  prefs:{tier:0,sound:true,master:55,engine:65,effects:65,ambient:50,units:0,alias:Math.floor(Math.random()*256),motion:false,big:false,assist:true,contrast:false,lefty:false,vibrate:false,hideNames:false,muted:false,touch:false,stats:false,steer:50,frame:0,tutorial:0,camera:0},
   world:{time:1,weather:0},records:{meters:0,best:[0,0,0],trips:0,discoveries:0,photos:0},blocks:[],mutes:[]
 });
 function restore(input){

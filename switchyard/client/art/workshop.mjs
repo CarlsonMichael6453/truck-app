@@ -298,7 +298,7 @@ export class Workshop{
   setTier(tier){this.tier=tier;this.light.preset(tier);this.mirror.visible=tier===2&&this.fancy}
   view(id=0){
     this.focus=id;this.dragSpeed=0;this.auto=false;
-    const [a,p,z]=[[.848,.186,1],[1.572,.094,1.02],[2.357,.245,1],[.825,.179,1],[2.777,.641,1],[0,0,1],[.036,.18,1]][id];
+    const [a,p,z]=[[.848,.186,1],[1.572,.094,1.02],[2.357,.245,1],[.825,.179,1],[2.777,.641,1],[-.066,-.352,1],[.036,.18,1]][id];
     this.angle=a;this.pitch=p;this.zoom=z;if(id===5)this.snap=true;
   }
   orbit(dx,dy){
@@ -317,7 +317,7 @@ export class Workshop{
     const yaw=this.angleNow,pitch=this.pitchNow;
     const front=Math.cos(yaw),side=Math.sin(yaw),up=Math.sin(pitch),flat=Math.cos(pitch);
     if(this.focus===5){
-      camera.fov=clamp(83/Math.max(.9,ratio*.81)/this.zoom,52,97);
+      camera.fov=clamp(81/Math.max(.9,ratio*.78)/this.zoom,59,97);
       truck.lookFromCab(camera,yaw,pitch);this.snap=true;
       this.mirror.visible=false;
     }else{
@@ -339,7 +339,7 @@ export class Workshop{
       }
       if(this.focus===3){target=xyz(g.half-.111,g.t.radius+.106,g.axles[0]);distance=Math.max(2.52,1.054/(tan*Math.min(1,ratio)))}
       if(this.focus===4){target=xyz(0,g.bedY+g.t.sprung+.12,(g.bedBack+g.bedFront)*.5);distance=Math.max(4.28,1.57/(tan*Math.min(1,ratio)))}
-      this.d=mix(this.d,Math.min(13.42,distance/this.zoom),f);this.target.lerp(target,f);
+      this.d=mix(this.d,Math.min(15.3,distance*(this.focus===3?1:ratio>1.49?1.072:1.01)/this.zoom),f);this.target.lerp(target,f);
       camera.position.set(flat*side,up,flat*front).multiplyScalar(this.d).add(this.target);
       camera.lookAt(this.target);this.snap=false;
     }

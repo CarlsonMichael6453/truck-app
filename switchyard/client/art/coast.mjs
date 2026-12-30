@@ -47,7 +47,7 @@ export function grain(seed,base,style='floor'){
 }
 export const times=[
   {top:0x509eda,mid:0xfff2d5,low:0xffd89e,sea:0x237e94,sun:0xfff2cd,pos:[-.64,.68,.46],strength:2.45,ambient:1.41,fog:0xc8d7d8,far:548},
-  {top:0x597fab,mid:0xffbf81,low:0xff7853,sea:0x28758a,sun:0xffd192,pos:[-.78,.245,.585],strength:2.93,ambient:1.11,fog:0xf7bd91,far:523},
+  {top:0x396aa2,mid:0xff9f59,low:0xff5c37,sea:0x28758a,sun:0xffca85,pos:[-.78,.245,.585],strength:2.93,ambient:1.11,fog:0xf7bd91,far:523},
   {top:0x263968,mid:0xcf8192,low:0xff9861,sea:0x284065,sun:0xffb280,pos:[-.82,.086,.545],strength:1.67,ambient:.86,fog:0x977d92,far:450},
   {top:0x0f1533,mid:0x32446c,low:0x625278,sea:0x122a49,sun:0xb5d4ff,pos:[-.35,.62,.695],strength:.87,ambient:.58,fog:0x213253,far:360}
 ];
@@ -76,9 +76,9 @@ void main(){
   vec2 plane=d.xz/(y+.063);
   vec2 uv=plane*vec2(.021,.037)+vec2(clockTime*.000021,0.);
   float c=fbm(uv);
-  float mask=smoothstep(.514-cloud*.14,.67,c)*smoothstep(.011,.108,y);
+  float mask=smoothstep(.553-cloud*.14,.716,c)*smoothstep(.011,.108,y);
   vec3 cloudColor=mix(mix(horizon,vec3(.98),.51),mix(topColor,vec3(.064),.33),cloud);
-  col=mix(col,cloudColor*(.78+.44*fbm(uv-vec2(.0012,0.))),mask*.71);
+  col=mix(col,cloudColor*(.78+.44*fbm(uv-vec2(.0012,0.))),mask*(.69-night*.55));
   col+=sunColor*(pow(a,12.)*.198+pow(a,156.)*.51+pow(a,1506.)*.96)*(1.-cloud*.58);
   col+=sunColor*smoothstep(.99944,.99962,a)*(1.-cloud*.78)*4.4;
   vec2 star=vec2(atan(d.x,d.z),asin(clamp(d.y,-1.,1.)))*163.;
@@ -100,7 +100,7 @@ void main(){
   vec3 water=seaColor*(.68+wave*.68);
   water=mix(water,horizon,.37*fres)+sunColor*(.6*pow(shine,31.)+2.*pow(shine,320.));
   water+=smoothstep(.813,.94,wave)*.166;
-  water=mix(water,horizon,smoothstep(220.,710.,length(cameraPosition-vWorld))*.6);
+  water=mix(water,horizon,smoothstep(292.,814.,length(cameraPosition-vWorld))*.6);
   gl_FragColor=vec4(water,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -125,7 +125,7 @@ export function coast(scene,{seed=777,radius=600,base=-1.35,water=true}={}){
       points.push([Math.sin(a)*r,Math.max(.011*r,h),Math.cos(a)*r]);
     }
     range.patch(silhouette,152,1,(u,v,i)=>{
-      const p=points[i%152];return [p[0],v?p[1]:-radius*.18,p[2],(1-.249*layer)*(v?.85:1.54)];
+      const p=points[i%152];return [p[0],v?p[1]:-radius*.18,p[2],(1-.184*layer)*(v?.94:1.29)];
     });
   }
   const hills=range.finish(scene,{cast:false,receive:false});
@@ -139,7 +139,7 @@ export function coast(scene,{seed=777,radius=600,base=-1.35,water=true}={}){
   function update(camera,clock){
     params.clockTime.value=clock;
     sky.position.copy(camera.position);
-    hills.position.set(camera.position.x*.905,-4,camera.position.z*.905);
+    hills.position.set(camera.position.x*.905,-9,camera.position.z*.905);
     if(sea){sea.position.x=camera.position.x;sea.position.z=camera.position.z}
   }
   change(1,0);

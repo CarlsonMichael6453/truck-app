@@ -1,4 +1,7 @@
 import * as T from 'three';
+import {Cruise} from '../client/art/cruise.mjs';
+import {vehicle} from '../shared/drive.mjs';
+import {pointsOfInterest} from '../shared/roads.mjs';
 import {Workshop} from '../client/art/workshop.mjs';
 import {Truck} from '../client/art/truck.mjs';
 import {metrics} from '../client/art/kit.mjs';
@@ -11,7 +14,7 @@ async function init(){
   scene.background=new T.Color('#61727a');
   lightRig(scene,renderer,true,2);
   const ground=new T.Mesh(new T.PlaneGeometry(80,80),new T.MeshStandardMaterial({color:0x5d6365,roughness:.58}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
-  let truck,shop;
+  let truck,shop,world;
   window.stage=async token=>{
     const [id,view='front',detail='2',variant='0']=token.split('-');
     const data=factory(fleet[Number(id)].id);
@@ -27,7 +30,20 @@ async function init(){
     if(view==='cab')truck.lookFromCab(cam);
     if(view==='inspect'){cam.position.set(2.48,.84,g.axles[0]+1.35);cam.lookAt(g.half-.05,.61,g.axles[0])}
     cam.fov=view==='cab'?77:32;cam.updateProjectionMatrix();
-    if(view.startsWith('shop')){
+    if(view.startsWith('road')){
+      world??=new Cruise(renderer,2);while(!world.ready)world.prepare();
+      const i=Number(view.slice(4)||0);
+      const p=pointsOfInterest[i]??pointsOfInterest[0];
+      world.setTier(Number(detail));world.reset();
+      world.scene.add(truck.root);
+      const pose={...vehicle(),x:p.x,z:p.z,yaw:p.heading};
+      if(i===6)Object.assign(pose,{x:100,z:162,yaw:Math.PI/2});
+      if(i===7)Object.assign(pose,{x:0,z:56,yaw:Math.PI});
+      if(i===8)Object.assign(pose,{x:590,z:92,yaw:Math.PI/2});
+      truck.pose(1/60,pose);cam.far=1800;
+      world.update(cam,truck,pose,.016,1,{time:Number(variant[0]),weather:Number(variant[1]||0),camera:Number(variant[2]||0)});
+      renderer.render(world.scene,cam);
+    }else if(view.startsWith('shop')){
       shop??=new Workshop(renderer,2);
       shop.setTier(Number(detail));
       shop.view(Number(view.slice(4)||0));shop.scene.add(truck.root);shop.snap=true;
@@ -40,7 +56,7 @@ async function init(){
     const invalid=[];
     scene.traverse(o=>{if(o.geometry&&(!o.geometry.attributes.position.array.every(Number.isFinite)||!o.geometry.attributes.normal.array.every(Number.isFinite)))invalid.push(o.name)});
     if(invalid.length)throw Error(invalid.join(','));
-    return {ms:Math.round(t1-t0),...metrics(truck.root),callsDrawn:renderer.info.render.calls};
+    return {ms:Math.round(t1-t0),...metrics(truck.root),callsDrawn:renderer.info.render.calls,trisDrawn:renderer.info.render.triangles};
   };
 }
 init();

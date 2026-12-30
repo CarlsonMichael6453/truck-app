@@ -74,7 +74,7 @@ export class Room{
   async start(op,value=''){
     if(this.ws||this.active)return;
     if(op==='join'&&!isCode(value))return this.setState('solo',messages.unavailable);
-    if(!['https:','http:'].includes(location.protocol))return this.setState('solo',messages.offline);
+    if(globalThis.SY_OFFLINE||!['https:','http:'].includes(location.protocol))return this.setState('solo',messages.offline);
     if(!window.isSecureContext)return this.setState('solo',messages.secure);
     const gen=++this.generation;
     this.setState(op==='resume'?'retry':'connecting');

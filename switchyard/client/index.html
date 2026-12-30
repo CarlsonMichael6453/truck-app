@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Switchyard • Truck Club</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#10171d">
+  <meta name="description" content="Build a truck, bring your crew and cruise the coast. An original KoiFlame truck playground.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="manifest" href="./app.webmanifest">
+  <link rel="stylesheet" href="./game.css">
+  <script src="./game.js" defer></script>
+</head>
+<body>
+<main id="game" class="garage">
+  <div id="stage">
+    <canvas id="view" tabindex="0" aria-label="3D truck view. Drag to orbit and pinch to zoom. Use arrow keys or WASD and Z or X on a keyboard."></canvas>
+    <div id="labels" aria-live="off"></div>
+    <section id="hero" aria-label="Current truck"></section>
+    <div id="tools" class="row" role="toolbar" aria-label="Camera and truck tools"></div>
+    <div id="guide"></div>
+    <div id="roadUI"></div>
+    <section id="cameraUI" aria-label="Photo controls"></section>
+  </div>
+  <header id="top">
+    <div class="wordmark"><svg viewBox="0 0 53 33" aria-hidden="true"><path d="M1 32 14 1h10L11 32zm14 0 13-31h10L25 32zm14 0L42 1h10L39 32z"/></svg><b>SWITCHYARD</b></div>
+    <div id="topTools" class="row"></div>
+  </header>
+  <nav id="nav" aria-label="Play modes"></nav>
+  <section id="workshop" aria-label="Truck customization">
+    <div id="head" class="row"></div>
+    <div id="categories" aria-label="Choose a customization category" role="group"></div>
+    <div id="choices" class="scroll"></div>
+    <div id="go" class="row"></div>
+  </section>
+  <div id="loading" aria-live="polite"><div class="loader-mark"><i></i><i></i><i></i></div><h1>SWITCHYARD</h1><p id="loadingText">Opening the workshop…</p></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="status" class="sr-only" aria-live="polite"></div>
+</main>
+<dialog id="sheet" aria-labelledby="sheetTitle">
+  <div id="sheetHead" class="row"></div>
+  <div id="sheetBody" class="scroll"></div>
+  <div id="sheetFoot"></div>
+  <div id="sheetToast" role="status" aria-live="polite"></div>
+</dialog>
+<input type="file" id="import" accept=".json,application/json" hidden>
+<noscript>This game needs JavaScript and WebGL 2.</noscript>
+</body>
+</html>

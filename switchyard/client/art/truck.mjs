@@ -3,7 +3,7 @@ import {Kit,PI,TAU,AX,RX,std,basic,group,signMat,paintMaterial,shadowBlob,dispos
 import {proportions,shell} from './shell.mjs';
 import {nose,tail} from './trim.mjs';
 import {rollingStock,brakeKit} from './wheels.mjs';
-import {clamp,mix,terrain} from '../../shared/roads.mjs';
+import {clamp,mix,terrain,inPlaza,nearRoad} from '../../shared/roads.mjs';
 import {suspension} from '../../shared/drive.mjs';
 export const lightColors=[0xffefd1,0xb3e6ff,0xffb044,0x85ffce,0xe0aaff];
 const both={side:T.DoubleSide};
@@ -69,7 +69,9 @@ export class Truck{
     const bodyFlex=motion?this.flex:0;
     const groundOffset=frame.y;
     if(moving){
-      root.position.set(s.x,groundOffset,s.z);root.rotation.y=s.yaw;
+      const road=nearRoad(s.x,s.z);
+      const offset=inPlaza(s.x,s.z)?.042:road.p&&road.d<road.p.width+.5?.02:-.104;
+      root.position.set(s.x,groundOffset+offset,s.z);root.rotation.y=s.yaw;
       this.travel+=(s.speed||0)*dt;
     }
     if(this.initial||Math.abs(this.height-groundOffset)>.55){
@@ -89,7 +91,7 @@ export class Truck{
       pivot.position.y=t.radius+ground;
       pivot.rotation.y=(sign<0?PI:0)+(i===0?(moving?-(s.angle||0):-.132):0);
       spin.rotation.x=sign*(this.travel/t.radius);
-      shade.position.y=ground+.025;shade.rotation.set(-PI/2+frame.pitch,0,frame.roll,'ZXY');
+      shade.position.y=ground+.032;shade.rotation.set(-PI/2+frame.pitch,0,frame.roll,'ZXY');
     }
     this.gate.rotation.x=mix(this.gate.rotation.x,this.gateOpen?-PI*.5:0,motion?response:1);
     this.rev=Math.max(0,this.rev-dt*1.44);
