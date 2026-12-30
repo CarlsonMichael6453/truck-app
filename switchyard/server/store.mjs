@@ -10,7 +10,9 @@ import path from 'node:path';
 import {createHmac,randomBytes} from 'node:crypto';
 
 const DAY=86400000;
-export const RETENTION=Object.freeze({reportDays:90,clubDays:180,reportBytes:4194304,generations:3});
+// A clubhouse is let go after clubDays without a meet, and after
+// loneClubDays when nobody but its founder ever joined.
+export const RETENTION=Object.freeze({reportDays:90,clubDays:180,loneClubDays:30,reportBytes:4194304,generations:3});
 const readJSON=(file,fallback)=>{
   try{return JSON.parse(fs.readFileSync(file,'utf8'))}catch{return fallback}
 };
@@ -44,16 +46,16 @@ export function openStore(dir='',{now=()=>Date.now(),retention={}}={}){
   let secret;
   if(durable){
     fs.mkdirSync(dir,{recursive:true,mode:0o700});
-    fs.mkdirSync(file('requests'),{recursive:true,mode:0o700});
-    fs.mkdirSync(file('replies'),{recursive:true,mode:0o700});
+    for(const sub of ['requests','replies','clubhouses'])fs.mkdirSync(file(sub),{recursive:true,mode:0o700});
     const saved=readJSON(file('secret.json'),null);
     if(typeof saved?.key==='string'&&/^[\w-]{43}$/.test(saved.key))secret=Buffer.from(saved.key,'base64url');
     else{secret=randomBytes(32);writeJSON(file('secret.json'),{note:'Keys the pseudonymous device handles in this folder. Not a login.',key:secret.toString('base64url')})}
   }else secret=randomBytes(32);
 
-  // A device key digest never leaves the room authority. Reports, the deny
-  // list and clubhouse rosters hold this keyed handle instead, so a copied
-  // file cannot be matched against another server.
+  // Reports and the deny list never hold a device key digest. They hold this
+  // keyed handle instead, so a copied file cannot be matched against another
+  // server. A clubhouse roster is the exception: it has to recognise a
+  // returning device and apply its blocks, so it holds the digest itself.
   const handle=key=>createHmac('sha256',secret).update('device\n'+key).digest('base64url').slice(0,22);
 
   // ---- reports -----------------------------------------------------------
@@ -154,34 +156,39 @@ export function openStore(dir='',{now=()=>Date.now(),retention={}}={}){
   };
 
   // ---- clubhouses --------------------------------------------------------
-  const houses=new Map();
-  let housesAt=-1,dirty=false;
-  function loadHouses(){
-    if(!durable)return;
-    housesAt=mtime(file('clubhouses.json'));
-    const data=readJSON(file('clubhouses.json'),null);
-    houses.clear();
-    if(Array.isArray(data?.houses))for(const h of data.houses)if(typeof h?.id==='string')houses.set(h.id,h);
+  // One small file per clubhouse, so a change to one roster is one small
+  // write however many there are, and a damaged file costs one clubhouse.
+  const houses=new Map(),changed=new Set(),gone=new Set();
+  const houseId=id=>typeof id==='string'&&/^c[0-9a-z]{10}$/.test(id);
+  const houseFile=id=>path.join(dir,'clubhouses',id+'.json');
+  if(durable){
+    let names=[];
+    try{names=fs.readdirSync(file('clubhouses'))}catch{}
+    for(const name of names.sort()){
+      const id=name.endsWith('.json')?name.slice(0,-5):'';
+      if(!houseId(id))continue;
+      const h=readJSON(houseFile(id),null);
+      if(h?.id===id)houses.set(id,h);
+    }
   }
-  loadHouses();
   const clubs={
     all:()=>[...houses.values()],
     get:id=>houses.get(id)??null,
-    put(house){houses.set(house.id,house);dirty=true},
-    remove(id){if(houses.delete(id))dirty=true},
-    // Batched by the caller's sweep so a busy roster is one write.
-    flush(){
-      if(!dirty)return false;
-      if(!durable){dirty=false;return true}
-      // On failure the roster stays dirty and the next sweep tries again.
-      const saved=guard('save clubhouses',()=>{writeJSON(file('clubhouses.json'),{version:1,houses:[...houses.values()]});housesAt=mtime(file('clubhouses.json'));return true});
-      if(saved)dirty=false;
-      return saved;
+    put(house){
+      if(!houseId(house?.id))return;
+      houses.set(house.id,house);changed.add(house.id);gone.delete(house.id);
     },
-    purge(){
-      const cutoff=now()-keep.clubDays*DAY;let gone=0;
-      for(const h of [...houses.values()])if((h.seen||h.created)<cutoff){houses.delete(h.id);gone++;dirty=true}
-      return gone;
+    remove(id){if(houses.delete(id)){changed.delete(id);gone.add(id)}},
+    // Batched by the caller's sweep. Whatever could not be written stays
+    // marked, and the next sweep tries again.
+    flush(){
+      if(!changed.size&&!gone.size)return false;
+      if(!durable){changed.clear();gone.clear();return true}
+      return guard('save clubhouses',()=>{
+        for(const id of [...changed]){writeJSON(houseFile(id),houses.get(id));changed.delete(id)}
+        for(const id of [...gone]){fs.rmSync(houseFile(id),{force:true});gone.delete(id)}
+        return true;
+      });
     }
   };
 

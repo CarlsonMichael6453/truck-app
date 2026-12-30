@@ -188,6 +188,33 @@ test('batches of steps followed by a pause cannot be used to outrun the clock',a
   for(let i=0;i<real;i++)drive(honest,{...idle(),gas:1},t);
   assert.ok(drove<honest.travel,'drove '+drove.toFixed(1)+' m; an honest driver covers '+honest.travel.toFixed(1)+' m');
 });
+test('pausing over and over earns nothing: the free cushion is only free as often as a person pauses',async()=>{
+  const {w,d}=await solo(5);
+  d.send('jump',{to:1});await w.run(700);
+  const p=w.member(d),t0=w.t,from=p.v.travel;
+  let steps=0;
+  const integrate=w.club.integrate.bind(w.club);
+  w.club.integrate=(...args)=>{steps++;integrate(...args)};
+  d.control=()=>idle();
+  // Twenty-four times a second: exactly a cushion's worth of full throttle, then "pause".
+  let seq=p.stream?.seen??0,e=p.reset,free=0;
+  const cheat=()=>{
+    if(w.t-t0>=10000)return;
+    const n=p.stream?.cushion??PACE.cushion;
+    seq+=n;free+=n;
+    d.room.ws.send(JSON.stringify({type:'drive',seq,e,steps:[[1000,0,0,0,n]]}));
+    d.room.ws.send(JSON.stringify({type:'stop'}));e++;
+    w.after(1000/24,cheat);
+  };
+  cheat();
+  await w.run(10200);
+  const real=(w.t-t0)/TICK;
+  // Before: every one of those was integrated without touching the allowance.
+  assert.ok(free>=900,'offered '+free+' free steps');
+  assert.ok(steps<=real+PACE.cushionMax*(4+10+1),'integrated '+steps+' steps in '+Math.round(real)+' real ones');
+  assert.ok(p.v.travel-from<12,'and it went '+(p.v.travel-from).toFixed(1)+' m in ten seconds');
+  assert.equal(d.room.state,'live','a real pause is never refused');
+});
 test('a parked truck reports nothing, and pausing leaves it where the driver saw it stop',async()=>{
   const {w,d}=await solo(100);
   d.control=gas(1);

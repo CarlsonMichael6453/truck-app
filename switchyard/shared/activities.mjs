@@ -77,17 +77,18 @@ export function setReady(a,id){
   a.ready.push(id);return true;
 }
 export const everyoneReady=a=>['build','design','show'].includes(a.phase)&&a.entrants.length>0&&a.entrants.every(id=>a.ready.includes(id));
-// Build-Off, show phase: hand out one ribbon.
-export function pickRibbon(a,giver,to,ribbon){
+// Build-Off, show phase: hand out one ribbon. `allowed(giver,receiver)` is
+// false for two drivers who have blocked each other since the pairing.
+export function pickRibbon(a,giver,to,ribbon,allowed=()=>true){
   if(a.kind!=='buildoff'||a.phase!=='show'||!isIn(a,giver)||!Number.isInteger(ribbon)||ribbon<0||ribbon>=RIBBONS.length)return false;
   const target=a.mode==='round'?a.pairs[giver]:to;
-  if(!target||target===giver||!isIn(a,target)||(a.mode==='round'&&to&&to!==target))return false;
+  if(!target||target===giver||!isIn(a,target)||(a.mode==='round'&&to&&to!==target)||!allowed(giver,target))return false;
   a.picks[giver]={to:target,ribbon};return true;
 }
 // Secret Santa, design phase: the latest design for the assigned driver is
 // held until the reveal. It must be for the truck they brought.
 export function wrapGift(a,giver,to,build){
-  if(a.kind!=='santa'||a.phase!=='design'||!isIn(a,giver)||a.pairs[giver]!==to||!validBuild(build))return false;
+  if(a.kind!=='santa'||a.phase!=='design'||!isIn(a,giver)||!isIn(a,to)||a.pairs[giver]!==to||!validBuild(build))return false;
   if(build.id!==a.bases[to]?.id)return false;
   a.gifts[giver]=cleanBuild(build);return true;
 }
@@ -107,12 +108,18 @@ export function advance(a,ctx){
     }
     if(next==='results'){
       const rows=[];
-      for(const giver of a.entrants){
-        let pick=a.picks[giver];
-        // In a round nobody goes without: an unpicked truck gets a ribbon
-        // drawn for it.
-        if(!pick&&a.mode==='round'&&isIn(a,a.pairs[giver]??''))pick={to:a.pairs[giver],ribbon:Math.floor(rng()*RIBBONS.length),drawn:true};
-        if(pick&&isIn(a,pick.to))rows.push({from:giver,to:pick.to,ribbon:pick.ribbon,drawn:!!pick.drawn});
+      if(a.mode==='round'){
+        // In a round nobody goes without. A truck whose giver did not pick,
+        // stepped out, or has since been blocked gets a ribbon drawn for it,
+        // and a drawn ribbon is never credited across a block.
+        const giverOf=new Map(Object.entries(a.pairs).map(([g,r])=>[r,g]));
+        for(const to of a.entrants){
+          const g=giverOf.get(to),fair=!!g&&isIn(a,g)&&allowed(g,to),pick=fair?a.picks[g]:null;
+          rows.push(pick?.to===to?{from:g,to,ribbon:pick.ribbon,drawn:false}:{from:fair?g:'',to,ribbon:Math.floor(rng()*RIBBONS.length),drawn:true});
+        }
+      }else for(const giver of a.entrants){
+        const pick=a.picks[giver];
+        if(pick&&isIn(a,pick.to)&&allowed(giver,pick.to))rows.push({from:giver,to:pick.to,ribbon:pick.ribbon,drawn:false});
       }
       // Presentation order is shuffled so it never reads as a placing.
       a.results=shuffled(rows,rng);
@@ -127,7 +134,9 @@ export function advance(a,ctx){
     if(next==='reveal'){
       const rows=[],santaOf=new Map(Object.entries(a.pairs).map(([g,r])=>[r,g]));
       for(const to of a.entrants){
-        const from=santaOf.get(to),made=from&&isIn(a,from)?a.gifts[from]:null;
+        // A santa who stepped out, never finished, or whom the driver has
+        // blocked since the draw is replaced by a workshop gift.
+        const from=santaOf.get(to),made=from&&isIn(a,from)&&allowed(from,to)?a.gifts[from]:null;
         rows.push(made?{from,to,build:made,elf:false}:{from:'',to,build:surprise(a.bases[to]??builds[to],rng),elf:true});
       }
       a.results=shuffled(rows,rng);
@@ -144,8 +153,11 @@ export function viewFor(a,viewer,sees=()=>true){
     entrants:a.entrants.filter(id=>id===viewer||sees(id)),ready:a.ready.filter(id=>id===viewer||sees(id)),
     you:{in:inside,ready:a.ready.includes(viewer),target:'',done:false},results:null};
   if(inside){
-    if(a.kind==='santa'&&a.phase==='design'){view.you.target=a.pairs[viewer]??'';view.you.done=!!a.gifts[viewer]}
-    if(a.kind==='buildoff'&&a.phase==='show'){view.you.target=a.mode==='round'?a.pairs[viewer]??'':'';view.you.done=!!a.picks[viewer]}
+    // Nobody is pointed at a driver who has stepped out or whom they can no
+    // longer see.
+    const paired=a.pairs[viewer]??'',target=paired&&isIn(a,paired)&&sees(paired)?paired:'';
+    if(a.kind==='santa'&&a.phase==='design'){view.you.target=target;view.you.done=!!a.gifts[viewer]}
+    if(a.kind==='buildoff'&&a.phase==='show'){view.you.target=a.mode==='round'?target:'';view.you.done=!!a.picks[viewer]}
   }
   if(a.results&&(a.phase==='results'||a.phase==='reveal')){
     view.results=a.results.filter(r=>(r.to===viewer||sees(r.to))&&(!r.from||r.from===viewer||sees(r.from)));

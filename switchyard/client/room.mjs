@@ -47,6 +47,7 @@ export const messages={
   slow:'Give it a moment and try again.',offline:'No room server here. Solo play is still available.',
   lost:'Connection lost. You can keep driving solo.',replaced:'You connected elsewhere.',access:'Join a room first.',
   suspended:'This device cannot join meets on this server.',activity:'That activity has moved on.',
+  limit:'This server has taken as many of those as it allows for now. Try again later.',
   fault:'The server had a problem and this meet ended. You can start another.'
 };
 // A silent connection is treated as gone after this long. The authority
@@ -74,6 +75,13 @@ export class Room{
     this.state='solo';this.room=null;this.slots=new Map();this.self='';this.slot=0;this.seq=0;
     this.saved='';this.ticket='';this.attempt=0;this.skew=0;this.ws=null;this.generation=0;
     this.net=null;this.caps=0;this.grace=30000;this.lostAt=0;this.heard=0;this.lastSend=0;this.lastParked=false;
+    // The latest crew wall, garage activity and convoy the authority sent, or
+    // null. Read these rather than keeping copies of the messages: what was
+    // said just before a drop may never have arrived, and what ended while
+    // this device was away was never said, so every `entered`, new or
+    // resumed, starts them clean and the authority then sends whichever of
+    // them there is.
+    this.club=null;this.activity=null;this.convoy=null;
     // Set to keep to plain wire v3 even when the authority offers more.
     this.plain=false;
     // Days this server keeps a report on disk. 0: an hour, in memory only.
@@ -178,6 +186,7 @@ export class Room{
               this.reportDays=Number.isInteger(m.policy?.reportDays)?m.policy.reportDays:0;
               this.net=this.caps&CAPS.steps&&!this.plain?new Predictor():null;
               this.lastReset=undefined;this.lastSend=0;this.lastParked=false;
+              this.club=null;this.activity=null;this.convoy=null;
               this.state='live';this.watch(ws);this.emit(m);break;
             case 'room':
               this.room=m;
@@ -199,6 +208,9 @@ export class Room{
               for(const id of this.slots.keys())if(!present.has(id))this.slots.delete(id);
               this.emit(m);break;
             }
+            case 'club':this.club=m.id?m:null;this.emit(m);break;
+            case 'activity':this.activity=m.kind&&!['done','cancelled'].includes(m.phase)?m:null;this.emit(m);break;
+            case 'convoy':this.convoy=m.ids?.length?m:null;this.emit(m);break;
             case 'ended':this.finish(m.reason);break;
             case 'error':
               if(!this.active)this.finish(m.reason);
@@ -256,6 +268,7 @@ export class Room{
     const ws=this.ws;this.ws=null;
     if(ws&&ws.readyState<2)ws.close(1000,'Leaving');
     this.attempt=0;this.lostAt=0;this.self='';this.slot=0;this.slots.clear();this.lastSnap=0;this.room=null;this.net=null;
+    this.club=null;this.activity=null;this.convoy=null;
     this.remember();this.setState('solo',messages[reason]??messages.lost);
   }
 }

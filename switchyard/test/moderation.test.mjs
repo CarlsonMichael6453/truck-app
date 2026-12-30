@@ -190,7 +190,11 @@ test('an operator can refuse a reported device: it is removed at once and cannot
   await done;clearInterval(pump);
   assert.equal((await b.next('ended')).reason,'suspended');
   assert.equal(live().members.size,2);
-  const again=await peer(s,b.keys);again.enter('join',code);
+  // They still know the invite and a new device identity is free, so it is replaced.
+  assert.notEqual((await host.next('room',r=>r.crew.length===2&&r.code!==code)).code,'');
+  const fresh=await peer(s);fresh.enter('join',code);
+  assert.equal((await fresh.next('error')).reason,'unavailable');
+  const again=await peer(s,b.keys);again.enter('join',live().code);
   assert.equal((await again.next('error')).reason,'suspended');
   const hosting=await peer(s,b.keys);hosting.enter();
   assert.equal((await hosting.next('error')).reason,'suspended');
@@ -244,4 +248,76 @@ test('a fault in one meet or one message ends only that meet or that connection'
   assert.equal(logged.length,2);
   const fresh=await peer(s);fresh.enter();await fresh.next('entered');
   assert.equal(s.club.rooms.size,2,'and the server is still taking new meets');
+});
+// ---- found by the independent review of this branch ----------------------
+test('reports are counted per visitor, so one visitor with many identities cannot switch reporting off for everyone',async t=>{
+  const dataDir=folder(t);
+  const from=address=>({headers:{'x-real-ip':address}});
+  const s=await start({dataDir,visitorHeader:'x-real-ip'});t.after(()=>s.close());
+  const meet=async(address,count)=>{
+    const crew=[];
+    for(let i=0;i<count;i++){
+      const p=await peer(s,null,null,from(address));
+      p.enter(i?'join':'host',i?crew[0].room.code:'',{alias:30+i});
+      p.me=await p.next('entered');p.room=await p.next('room');crew.push(p);
+    }
+    return crew;
+  };
+  const report=async(p,id,reason)=>{
+    p.clear();p.send({type:'report',id,reason});
+    const m=await p.first(['receipt','error']);
+    return m.type==='receipt'?'kept':m.reason;
+  };
+  // One address, five device identities, reporting for every reason there is.
+  const flood=await meet('198.51.100.7',5);
+  const outcome=[];
+  for(const p of flood.slice(1))for(let reason=0;reason<3;reason++)outcome.push(await report(p,flood[0].me.id,reason));
+  // Each identity has its own small allowance (two, then 'slow'). Before,
+  // nothing counted the visitor: forty reports from fresh identities used up
+  // the whole server's budget, and nobody else's report was taken.
+  assert.deepEqual(outcome,['kept','kept','slow','kept','kept','slow','kept','kept','slow','limit','limit','limit']);
+  assert.equal(s.store.reports.list().length,6);
+  // A refusal for the visitor costs the driver nothing of their own.
+  const last=[...s.club.accounts.values()].find(p=>p.id===flood[4].me.id);
+  assert.equal(last.limit.report.ready(2),true);
+  // Another household reports as normal, and is on file.
+  const honest=await meet('203.0.113.9',2);
+  assert.equal(await report(honest[1],honest[0].me.id,1),'kept');
+  const kept=s.store.reports.list();
+  assert.equal(kept.length,7);assert.equal(kept[0].reason,REPORTS[1]);
+  // The new 'limit' answer is worded truthfully by this client, and an older one falls back to its general message.
+  const {messages}=await import('../client/room.mjs');
+  assert.match(messages.limit,/later/);
+});
+test('a dropped driver who is turned away somewhere else keeps the seat they had',async t=>{
+  const {s,host,guests,code}=await room(t,2);
+  const [b]=guests;
+  const other=await peer(s);other.enter();
+  const there=await other.next('room');
+  other.send({type:'lock',on:true});await other.next('room',r=>r.locked);
+  b.ws.terminate();
+  await host.next('room',r=>r.crew.some(o=>o.id===b.me.id&&!o.online));
+  // Before: asking to join anywhere else gave the old seat away first, even when the answer was no.
+  const b2=await peer(s,b.keys);
+  b2.enter('join',there.code);
+  assert.equal((await b2.next('error')).reason,'unavailable');
+  assert.equal([...s.club.rooms].find(r=>r.code===code).members.size,2,'still seated');
+  b2.enter('join',code);
+  const back=await b2.next('entered');
+  assert.equal(back.resumed,true);assert.equal(back.id,b.me.id);assert.equal(back.slot,b.me.slot);
+  // Accepted somewhere else, the old seat is given up as before.
+  b2.ws.terminate();
+  await host.next('room',r=>r.crew.some(o=>o.id===b.me.id&&!o.online));
+  other.send({type:'lock',on:false});await other.next('room',r=>!r.locked);
+  const b3=await peer(s,b.keys);
+  b3.enter('join',there.code);
+  assert.equal((await b3.next('entered')).resumed,false);
+  assert.equal((await host.next('room',r=>r.crew.length===1)).crew[0].id,host.me.id);
+  // A new meet of their own counts as somewhere else too.
+  b3.ws.terminate();
+  await other.next('room',r=>r.crew.some(o=>!o.online));
+  const b4=await peer(s,b.keys);b4.enter();
+  await b4.next('entered');
+  assert.equal((await other.next('room',r=>r.crew.length===1)).crew.length,1);
+  assert.equal(s.club.accounts.size,3);
 });

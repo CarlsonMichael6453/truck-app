@@ -20,6 +20,9 @@ export async function start({port=0,root=fileURLToPath(new URL('../dist/web/',im
   const visitors=options.visitors??new Visitors({limits});
   const store=options.store??openStore(dataDir);
   const club=new Club({...options,visitors,store}),wss=new WebSocketServer({noServer:true,maxPayload:6144,perMessageDeflate:false,clientTracking:false});
+  // Mark the data folder as in use straight away, so the operator's command
+  // line hands its changes to this process instead of editing files under it.
+  store.beat();
   let origin='',authority='';
   const files=new Map();
   for(const asset of [...shell,'worker.js']){

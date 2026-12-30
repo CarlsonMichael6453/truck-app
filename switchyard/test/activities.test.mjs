@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import * as events from '../shared/activities.mjs';
 import {factory,fleet,validBuild} from '../shared/catalog.mjs';
 import {random} from '../shared/roads.mjs';
+import {openStore} from '../server/store.mjs';
 import {World,Driver,meetup} from './harness.mjs';
 
 const ids=n=>Array.from({length:n},(_,i)=>'driver'+i);
@@ -245,4 +246,147 @@ test('an activity survives its host leaving and ends tidily when too few remain'
   await b.expect('activity',m=>m.kind==='santa'&&m.entrants.length===2);
   await w.run(events.TIMING.gather+600);
   assert.equal((await d.expect('activity',m=>m.phase==='design')).kind,'santa');
+});
+// ---- found by the independent review of this branch ----------------------
+test('a block made after the pairing is honoured: nobody is pointed at, credited to or gifted by a driver they cannot see',()=>{
+  for(let seed=1;seed<=40;seed++){
+    // Build-Off in a round. One giver and their truck fall out with each other during the lineup.
+    const crew=ids(3+seed%4),a=events.begin('buildoff',{host:crew[0],now:0});
+    for(const id of crew.slice(1))events.enroll(a,id);
+    events.advance(a,ctx(seed));events.advance(a,ctx(seed));
+    const giver=crew[seed%crew.length],truck=a.pairs[giver];
+    const apart=(g,t)=>!((g===giver&&t===truck)||(g===truck&&t===giver));
+    const sees=viewer=>id=>apart(viewer,id);
+    // Chosen before the block, it no longer stands; afterwards it is refused.
+    assert.equal(events.pickRibbon(a,giver,'',3),true);
+    assert.equal(events.pickRibbon(a,giver,'',4,apart),false);
+    assert.equal(events.viewFor(a,giver,sees(giver)).you.target,'','and the giver is no longer pointed at them');
+    assert.equal(events.viewFor(a,truck,sees(truck)).you.target,a.pairs[truck]===giver?'':a.pairs[truck]);
+    // Another driver steps out altogether.
+    const gone=crew.find(id=>id!==giver&&id!==truck&&a.pairs[id]!==truck)??'';
+    if(gone)events.withdraw(a,gone);
+    assert.equal(events.advance(a,ctx(seed,{allowed:apart})),'results');
+    const left=crew.filter(id=>id!==gone);
+    assert.deepEqual(a.results.map(r=>r.to).sort(),left.slice().sort(),'every truck still there has exactly one ribbon');
+    const row=a.results.find(r=>r.to===truck);
+    assert.equal(row.from,'');assert.equal(row.drawn,true,'drawn for them, credited to nobody');
+    if(gone){
+      const orphan=a.results.find(r=>r.to===a.pairs[gone]);
+      assert.equal(orphan.from,'');assert.equal(orphan.drawn,true,'a truck whose giver left is not forgotten');
+    }
+    for(const viewer of [giver,truck])assert.ok(events.viewFor(a,viewer,sees(viewer)).results.every(r=>apart(viewer,r.to)&&apart(viewer,r.from)));
+    // Secret Santa. The same falling out after the draw.
+    const b=events.begin('santa',{host:crew[0],now:0});
+    for(const id of crew.slice(1))events.enroll(b,id);
+    events.advance(b,ctx(seed));
+    const santa=crew[(seed+1)%crew.length],to=b.pairs[santa],split=(g,t)=>!((g===santa&&t===to)||(g===to&&t===santa));
+    for(const id of crew)assert.equal(events.wrapGift(b,id,b.pairs[id],{...ctx(seed).builds[b.pairs[id]],paint:'#654321'}),true);
+    assert.equal(events.viewFor(b,santa,id=>split(santa,id)).you.target,'');
+    assert.equal(events.advance(b,ctx(seed,{allowed:split})),'reveal');
+    const gift=b.results.find(r=>r.to===to);
+    assert.equal(gift.elf,true);assert.equal(gift.from,'');assert.notEqual(gift.build.paint,'#654321','the blocked santa’s design is not delivered');
+    // A two-driver swap is across the block both ways; otherwise only one gift is.
+    assert.equal(b.results.filter(r=>r.elf).length,b.pairs[to]===santa?2:1);
+  }
+  // In free mode a ribbon cannot name a truck its giver cannot see.
+  const crew=ids(3),f=events.begin('buildoff',{host:crew[0],mode:'free',now:0});
+  for(const id of crew.slice(1))events.enroll(f,id);
+  events.advance(f,ctx(1));events.advance(f,ctx(1));
+  assert.equal(events.pickRibbon(f,crew[1],crew[2],2,()=>false),false);
+  assert.equal(events.pickRibbon(f,crew[1],crew[2],2,()=>true),true);
+  // A gift cannot be wrapped for a driver who has stepped out.
+  const g=events.begin('santa',{host:crew[0],now:0});
+  for(const id of crew.slice(1))events.enroll(g,id);
+  events.advance(g,ctx(3));
+  const out=g.pairs[crew[0]];events.withdraw(g,out);
+  assert.equal(events.wrapGift(g,crew[0],out,ctx(3).builds[out]),false);
+  assert.equal(events.viewFor(g,crew[0]).you.target,'');
+});
+// Three drivers and a Secret Santa as far as the design phase. With three
+// the draw is always a ring, so exactly one pair does not involve the host.
+async function santaRing(seed){
+  const w=new World({seed});
+  const crew=await meetup(w,3,{up:20,down:20});
+  const [a]=crew,id=x=>x.room.self,by=key=>crew.find(x=>id(x)===key);
+  a.send('activity',{op:'start',kind:'santa',theme:0,mode:'round'});
+  for(const x of crew.slice(1))x.send('activity',{op:'join'});
+  await a.expect('activity',m=>m.entrants.length===3);
+  a.send('activity',{op:'go'});
+  const views=await Promise.all(crew.map(x=>x.expect('activity',m=>m.phase==='design')));
+  const target=Object.fromEntries(crew.map((x,i)=>[id(x),views[i].you.target]));
+  const santa=crew.find(x=>x!==a&&target[id(x)]!==id(a)),recipient=by(target[id(santa)]);
+  for(const x of crew){
+    const to=by(target[id(x)]);
+    x.send('design',{id:id(to),build:{...to.data.build,paint:x===santa?'#00ff00':'#8800ff'}});
+    await x.expect('offered');
+  }
+  for(const x of crew)x.inbox.length=0;
+  return {w,crew,a,santa,recipient,id,tagFor:(viewer,other)=>viewer.roster.crew.find(o=>o.id===id(other)).tag};
+}
+test('Secret Santa: a gift from a driver blocked since the draw is never delivered, and a mute hides it quietly',async()=>{
+  {
+    const {w,a,santa,recipient,id,tagFor}=await santaRing(31);
+    recipient.data.blocks.push(tagFor(recipient,santa));recipient.room.privacy();
+    await w.until(()=>!recipient.roster.crew.some(o=>o.id===id(santa)));
+    assert.equal((await santa.expect('activity',m=>m.phase==='design')).you.target,'','the santa is no longer told who they had');
+    a.send('activity',{op:'go'});
+    const opened=await recipient.expect('activity',m=>m.phase==='reveal');
+    const mine=opened.results.find(r=>r.to===id(recipient));
+    assert.equal(mine.elf,true);assert.equal(mine.from,'');assert.notEqual(mine.build.paint,'#00ff00');
+    assert.ok(opened.results.every(r=>r.to!==id(santa)&&r.from!==id(santa)));
+    await w.run(1500);
+    // Before: the blocked driver's design arrived as a private offer, with their id on it.
+    assert.equal(recipient.take('design'),null);
+    assert.ok((await santa.expect('activity',m=>m.phase==='reveal')).results.every(r=>r.to!==id(recipient)&&r.from!==id(recipient)));
+    assert.equal((await a.expect('activity',m=>m.phase==='reveal')).results.length,3,'the host still sees the whole reveal');
+  }
+  {
+    const {w,a,santa,recipient,id,tagFor}=await santaRing(32);
+    recipient.data.mutes.push(tagFor(recipient,santa));recipient.room.privacy();
+    await w.run(400);
+    a.send('activity',{op:'go'});
+    const opened=await santa.expect('activity',m=>m.phase==='reveal');
+    const row=opened.results.find(r=>r.to===id(recipient));
+    assert.equal(row.elf,false);assert.equal(row.from,id(santa));assert.equal(row.build.paint,'#00ff00','nothing tells the santa they were muted');
+    await w.run(1500);
+    assert.equal(recipient.take('design'),null,'but no offer from someone they muted pops up');
+    assert.ok(a.take('design')||santa.take('design'),'the other gifts arrive as usual');
+  }
+});
+test('a Build-Off truck stays under wraps on the clubhouse wall as well as in the meet',async()=>{
+  // A store that keeps clubhouses in memory, as an operator's data folder would on disk.
+  const w=new World({store:Object.assign(openStore(''),{durable:true})});
+  const [a,b]=await meetup(w,2,{up:20,down:20}),id=x=>x.room.self;
+  const walls=d=>{const seen=[];for(let m;(m=d.take('club'));)seen.push(m);return seen};
+  a.send('club',{op:'found'});
+  await a.expect('club');
+  b.send('club',{op:'join'});
+  await b.expect('club',m=>m.role==='member');
+  a.send('activity',{op:'start',kind:'buildoff',theme:0,mode:'round'});
+  await b.expect('activity',m=>m.phase==='gather');
+  b.send('activity',{op:'join'});
+  await a.expect('activity',m=>m.entrants.length===2);
+  a.send('activity',{op:'go'});
+  await b.expect('activity',m=>m.phase==='build');
+  const before=a.data.build.paint;
+  walls(b);
+  a.data.build={...a.data.build,paint:'#abcdef'};a.room.commit();
+  await w.until(()=>w.member(a).build.paint==='#abcdef');
+  await w.run(600);
+  assert.equal(b.roster.crew.find(o=>o.id===id(a)).build.paint,before,'hidden in the meet');
+  // Before: the same roster message showed the new build on the crew wall.
+  assert.ok(walls(b).every(m=>m.members.find(x=>x.id===id(a)).build.paint===before),'and on the wall');
+  assert.equal(w.room.house.members[0].build.paint,before,'the roster keeps the truck they arrived with until they leave');
+  for(const x of [a,b])x.send('activity',{op:'ready'});
+  await b.expect('activity',m=>m.phase==='show');
+  await w.until(()=>b.roster.crew.find(o=>o.id===id(a)).build.paint==='#abcdef');
+  assert.equal((await b.expect('club',m=>m.members.find(x=>x.id===id(a)).build.paint==='#abcdef')).size,2,'both change together at the lineup');
+  // The wall is only sent when it changes, not with every roster.
+  walls(b);
+  a.send('lights',{on:false});
+  await w.until(()=>b.roster.crew.find(o=>o.id===id(a)).lights===false);
+  assert.deepEqual(walls(b),[]);
+  a.room.leave();
+  await w.until(()=>b.roster.crew.length===1);
+  assert.equal(w.room.house.members[0].build.paint,'#abcdef','and what they left with is what the wall remembers');
 });

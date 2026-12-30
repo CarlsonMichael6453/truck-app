@@ -8,10 +8,10 @@ import * as events from '../shared/activities.mjs';
 import * as clubhouse from '../shared/clubhouse.mjs';
 import {openStore} from './store.mjs';
 import {Visitors,bucket} from './limits.mjs';
-const secret=n=>randomBytes(n).toString('base64url');
-const makeCode=()=>Array.from({length:12},()=>alphabet[randomInt(alphabet.length)]).join('');
 const digest=s=>createHash('sha256').update(s).digest('base64url');
-const chance=()=>randomInt(0x100000000)/0x100000000;
+// Every id, code, ticket and draw comes from the operating system's
+// generator. Tests pass a seeded one so that a run can be replayed.
+const system=Object.freeze({bytes:randomBytes,int:randomInt});
 // A viewer's private handle for another device. Stable across rooms, so a
 // mute or block made once keeps applying. Cached: rosters ask constantly.
 const pairTag=(viewerKey,otherKey)=>createHmac('sha256',viewerKey).update(otherKey).digest('base64url').slice(0,16);
@@ -19,12 +19,14 @@ function viewerTag(viewer,other){
   let t=viewer.tagCache.get(other.key);
   if(!t){
     t=pairTag(viewer.key,other.key);
+    if(viewer.tagCache.size>=512)viewer.tagCache.clear();
     viewer.tagCache.set(other.key,t);
   }
   return t;
 }
 const blocks=(a,b)=>a.blocks.has(viewerTag(a,b));
-const visible=(a,b)=>a===b||(!blocks(a,b)&&!blocks(b,a));
+// Two drivers see each other unless either has blocked the other.
+export const visible=(a,b)=>a===b||(!blocks(a,b)&&!blocks(b,a));
 const REST=Object.freeze(idle());
 // Pacing of the tick-accurate input stream, in 60 Hz steps.
 //   credit   steps a driver may be owed after a stall; also the speed limit:
@@ -89,7 +91,8 @@ async function authenticate(m,nonce,origin){
 // All identifiers with global scope stay on the authority. Other clients receive
 // room-local ids and pairwise mute/block handles, never a signing key or token.
 export class Club{
-  constructor({graceMs=180000,hostGraceMs=45000,roomMs=14400000,inviteMs=1800000,reportNetwork=false,clock,store,visitors,limits}={}){
+  constructor({graceMs=180000,hostGraceMs=45000,roomMs=14400000,inviteMs=1800000,reportNetwork=false,clock,store,visitors,limits,entropy=system}={}){
+    this.entropy=entropy;
     // A seat is kept for graceMs after a drop. A dropped host keeps the room
     // for hostGraceMs, then a connected driver takes over.
     this.graceMs=graceMs;this.hostGraceMs=Math.min(hostGraceMs,graceMs);this.roomMs=roomMs;this.inviteMs=inviteMs;
@@ -99,21 +102,26 @@ export class Club{
     this.visitors=visitors??new Visitors({limits,now:this.clock.mono});
     this.rooms=new Set();this.codes=new Map();this.tickets=new Map();this.accounts=new Map();
     this.reports=[];this.sockets=new Set();this.sessions=new Map();this.seq=0;this.tickCount=0;
-    this.reportBudget=this.budget(.2,40);
     // Counters an operator can read: trucks stopped for stalling, and
     // reported steps that had to be dropped.
     this.stats={stalls:0,dropped:0,faults:0};this.lastFault='';
     this.houses=new Map();this.houseCodes=new Map();this.live=new Map();
     for(const raw of this.store.clubs.all()){
       const h=clubhouse.cleanHouse(raw);
-      if(h){this.houses.set(h.id,h);this.houseCodes.set(h.code,h)}
+      if(h&&!this.houses.has(h.id)&&!this.houseCodes.has(h.code)){this.houses.set(h.id,h);this.houseCodes.set(h.code,h)}
+    }
+    for(const h of this.houses.values()){
+      if(!h.door||this.houseCodes.has(h.door)){h.door=this.freshCode();this.store.clubs.put(h)}
+      this.houseCodes.set(h.door,h);
     }
     this.lastBeat=-Infinity;this.lastPurge=this.clock.now();
   }
   budget(rate,limit=rate){return bucket(rate,limit,this.clock.mono)}
+  secret(n){return this.entropy.bytes(n).toString('base64url')}
+  int(n){return this.entropy.int(n)}
   freshCode(){
     let code;
-    do{code=makeCode()}while(this.codes.has(code)||this.houseCodes.has(code));
+    do{code=Array.from({length:12},()=>alphabet[this.int(alphabet.length)]).join('')}while(this.codes.has(code)||this.houseCodes.has(code));
     return code;
   }
   rotate(r){
@@ -122,7 +130,6 @@ export class Club{
     r.inviteUntil=this.clock.now()+this.inviteMs;this.codes.set(r.code,r);
   }
   roster(r){
-    const house=r.house;
     for(const p of r.members.values()){
       if(!p.ws)continue;
       const host=r.host===p.id;
@@ -134,19 +141,37 @@ export class Club{
         crew.push({id:other.id,alias:other.alias,slot:other.slot,host:other.id===r.host,zone:other.zone,build:other===p?other.build:other.veil??other.build,
           online:!!other.ws,riding:other.riding&&!!r.run&&!r.run.finish,tag:other===p?'':viewerTag(p,other),lights:other.lights});
       }
-      const message={type:'room',crew,host,locked:r.locked,code:host?r.code:'',inviteUntil:host?r.inviteUntil:0,
-        until:r.until,time:r.time,weather:r.weather,pin:r.pin,chord:r.chord};
-      // The crew wall lists members who are away too. A block applies to
-      // them in both directions, from the blocks they last brought.
-      if(house)message.club=clubhouse.houseView(house,p.key,{
+      send(p.ws,{type:'room',crew,host,locked:r.locked,code:host?r.code:'',inviteUntil:host?r.inviteUntil:0,
+        until:r.until,time:r.time,weather:r.weather,pin:r.pin,chord:r.chord});
+      this.wall(r,p);
+    }
+  }
+  // The crew wall of a clubhouse meet. It can be far bigger than a roster,
+  // so it travels on its own and only when what this driver may see of it
+  // has changed. It lists members who are away too; a block applies to them
+  // in both directions, from the blocks they last brought.
+  wall(r,p){
+    const house=r.house;
+    let view=null;
+    if(house){
+      const present=key=>{const o=this.accounts.get(key);return o?.room===r?o:null};
+      view=clubhouse.houseView(house,p.key,{
         tagOf:key=>viewerTag(p,{key}),
         hidden:m=>{
-          const o=this.accounts.get(m.key);
-          return o?.room===r?!visible(p,o):p.blocks.has(viewerTag(p,m))||m.blocks.includes(pairTag(m.key,p.key));
+          const o=present(m.key);
+          return o?!visible(p,o):p.blocks.has(viewerTag(p,m))||m.blocks.includes(pairTag(m.key,p.key));
         },
-        here:key=>{const o=this.accounts.get(key);return o?.room===r?o.id:''}});
-      send(p.ws,message);
+        here:key=>present(key)?.id??'',
+        // Someone who is here is shown as the meet shows them, so a truck
+        // still under wraps in a Build-Off is under wraps on the wall too.
+        buildOf:m=>{const o=present(m.key);return o?(o===p?o.build:o.veil??o.build):m.build},
+        sealed:!!r.sealed});
     }
+    // `p.wall` is what this driver was last sent on this connection.
+    const text=view?JSON.stringify(view):'';
+    if(text===p.wall)return;
+    p.wall=text;
+    send(p.ws,view?{type:'club',...view}:{type:'club',id:''});
   }
   snapshots(r,now,force=true){
     const live=[...r.members.values()].filter(p=>p.ws);
@@ -178,7 +203,7 @@ export class Club{
     }
   }
   connect(ws,origin,visitor='local'){
-    const nonce=secret(24);
+    const nonce=this.secret(24);
     const limit=this.budget(50,80),errors=this.budget(.75,8),enter=this.budget(.5,5);
     const session={phase:'challenge',key:'',member:null,alive:true,visitor,since:this.clock.now()};
     this.sockets.add(ws);this.sessions.set(ws,session);
@@ -249,8 +274,8 @@ export class Club{
     const visitor=session.visitor;
     const release=this.visitors.room(visitor,this.rooms.size);
     if(!release)return null;
-    const r={id:secret(12),members:new Map(),banned:new Set(),host:'',until:now+this.roomMs,locked:false,time:m.time,weather:m.weather,run:null,pin:-1,
-      release,departed:[],warned:0,convoy:convoyTracker(),convoyAt:0,activity:null,house,chord:chordRoot(house?house.seed:randomInt(0x7fffffff))};
+    const r={id:this.secret(12),members:new Map(),banned:new Set(),host:'',until:now+this.roomMs,locked:false,time:m.time,weather:m.weather,run:null,pin:-1,
+      release,departed:[],warned:0,sealed:false,activity:null,house,chord:chordRoot(house?house.seed:this.int(0x7fffffff))};
     this.rotate(r);this.rooms.add(r);
     if(house)this.live.set(house.id,r);
     return r;
@@ -258,7 +283,7 @@ export class Club{
   enter(ws,key,m,session){
     const now=this.clock.now();
     if(this.store.deny.has(this.store.handle(key))){fail(ws,'suspended');ws.close(1008,'Suspended');return null}
-    let r,p,presented='',resumed=false,house=null,enrol=false;
+    let r,p,presented='',resumed=false,house=null,enrol=false,stale=null,outranks=false;
     if(m.op==='resume'){
       presented=digest(m.value);
       p=this.tickets.get(presented);
@@ -268,12 +293,14 @@ export class Club{
       if(m.op==='join'){
         r=this.codes.get(m.value);
         if(!r&&(house=this.houseCodes.get(m.value))){
-          // A clubhouse code names the crew, not one evening. Members always
-          // get in; newcomers only while enrolment is open.
+          // A clubhouse has two codes. The door admits the roster and nobody
+          // else. The invite also enrols a newcomer while enrolment is open.
           const verdict=clubhouse.admit(house,key);
-          if(!['member','enrol'].includes(verdict))return fail(ws,'unavailable');
-          enrol=verdict==='enrol';
+          enrol=verdict==='enrol'&&m.value===house.code;
+          if(verdict!=='member'&&!enrol)return fail(ws,'unavailable');
           r=this.houseRoom(house,now);
+          // After a removal nobody new is enrolled until that meet has ended.
+          if(enrol&&r?.sealed)return fail(ws,'unavailable');
         }
         if(!r&&!house)return fail(ws,'unavailable');
       }
@@ -281,10 +308,11 @@ export class Club{
       if(seat){
         // Coming back to the same meet reclaims the seat, whether or not the
         // old connection has been noticed as dead. Anywhere else, a live
-        // seat means another window; a dropped one is simply given up.
+        // seat means another window. A dropped one is given up, but only
+        // once the new place has said yes.
         if(r&&seat.room===r){p=seat;resumed=true;presented=p.ticket}
         else if(seat.ws)return fail(ws,'already');
-        else this.remove(seat,'left');
+        else stale=seat;
       }
     }
     if(resumed){
@@ -295,25 +323,36 @@ export class Club{
       p.spare=presented;
       p.ack=0;p.last=0;p.stream=null;restart(p);
       // Resume restores the authoritative build and privacy state.
+      // The device may have changed network on the way back. A client starts
+      // every `entered` with no crew wall, activity or convoy, because what
+      // was sent just before a drop may never have arrived: say them again.
+      p.visitor=session.visitor;p.convoy=null;p.wall='';
     }else{
       const fresh=!r;
       if(fresh){
         r=this.open(key,m,session,now,house);
+        // The seat being given up may be what is holding this visitor's last room.
+        if(!r&&stale&&stale.room.members.size===1){this.remove(stale,'left');stale=null;r=this.open(key,m,session,now,house)}
         if(!r)return fail(ws,'busy');
       }else{
         const member=house&&!enrol;
         if(r.until<=now||r.members.size>=MAX_CREW||r.banned.has(key)||(!member&&(r.locked||(!house&&r.inviteUntil<=now))))return fail(ws,'unavailable');
       }
       const slot=Array.from({length:MAX_CREW},(_,i)=>i).find(i=>![...r.members.values()].some(member=>member.slot===i));
-      p={id:secret(12),key,alias:m.alias,room:r,slot,zone:'garage',build:cleanBuild(m.build),tune:tune(m.build),u:idle(),v:vehicle(slot),ack:0,reset:0,
+      p={id:this.secret(12),key,alias:m.alias,room:r,slot,zone:'garage',build:cleanBuild(m.build),tune:tune(m.build),u:idle(),v:vehicle(slot),ack:0,reset:0,
          last:0,riding:false,gates:0,blocks:new Set(m.blocks),mutes:new Set(m.mutes),lights:true,tagCache:new Map(),visitor:session.visitor,
-         stream:null,spare:'',ticket:'',honk:-Infinity,recent:[],offers:[],veil:null,limit:{
-           drive:this.budget(40,60),design:this.budget(.08,2),social:this.budget(.65,3),custom:this.budget(5,8),manage:this.budget(3,10),jump:this.budget(.6,3),report:this.budget(.05,2)}};
+         stream:null,spare:'',ticket:'',honk:-Infinity,recent:[],offers:[],veil:null,wall:'',convoy:null,limit:{
+           drive:this.budget(40,60),design:this.budget(.08,2),social:this.budget(.65,3),custom:this.budget(5,8),manage:this.budget(3,10),jump:this.budget(.6,3),
+           report:this.budget(.05,2),stop:this.budget(1,4)}};
       const owner=r.members.get(r.host);
       if(owner&&!visible(owner,p)){
-        if(fresh)this.end(r,'closed');
-        return fail(ws,'unavailable');
+        // The host and this driver cannot share a meet. Normally the host's
+        // meet is the host's. In a clubhouse standing decides: tonight's host
+        // cannot keep out someone who looks after the house, and makes room.
+        outranks=this.standing(r,p)>this.standing(r,owner);
+        if(!outranks)return fail(ws,'unavailable');
       }
+      if(stale)this.remove(stale,'left');
       if(!r.host)r.host=p.id;
       r.members.set(p.id,p);this.accounts.set(key,p);
       const home=r.house;
@@ -322,11 +361,12 @@ export class Club{
         if(clubhouse.touch(home,key,{alias:p.alias,build:p.build,blocks:p.blocks,now}))this.store.clubs.put(home);
       }
     }
-    const ticket=secret(24);p.ticket=digest(ticket);this.tickets.set(p.ticket,p);
+    const ticket=this.secret(24);p.ticket=digest(ticket);this.tickets.set(p.ticket,p);
     p.ws=ws;p.expires=0;
     // `policy` lets the player say truthfully what happens to a report here.
     send(ws,{type:'entered',id:p.id,ticket,slot:p.slot,zone:p.zone,resumed,caps:CAPS.steps|CAPS.resume,grace:this.graceMs,
       policy:{reportDays:this.store.durable?this.store.keep.reportDays:0}});
+    if(outranks)this.settle(r);
     this.roster(r);this.snapshots(r,now);
     if(r.activity)this.announce(r,p);
     return p;
@@ -339,15 +379,29 @@ export class Club{
     let banned=false;
     for(const o of [...r.members.values()]){
       if(o===host||visible(host,o))continue;
-      if(blocks(host,o)){
-        // In a clubhouse, tonight's host cannot remove someone who looks
-        // after the house by blocking them. The host steps out instead.
-        if(this.standing(r,o)>this.standing(r,host)){this.remove(host,'left');return}
-        r.banned.add(o.key);banned=true;this.forget(o,'removed');
-      }else this.forget(o,'left');
+      // In a clubhouse standing decides which of the two makes room.
+      // Tonight's host can neither push out nor keep out someone who looks
+      // after the house: the host steps out, and the next host is settled
+      // in turn.
+      if(this.standing(r,o)>this.standing(r,host)){this.remove(host,blocks(o,host)?'removed':'left');return}
+      if(blocks(host,o)){this.expel(r,o);banned=true}
+      else this.forget(o,'left');
     }
     // A removed guest still knows the invite. Retire it.
     if(banned)this.rotate(r);
+  }
+  // Out of tonight's meet for good. In a clubhouse the same person could
+  // come straight back as a new device with the code they already hold, so
+  // nobody new is enrolled until this meet has ended. The caller retires
+  // the invite.
+  expel(r,o){
+    this.ban(r,o.key);
+    if(r.house)r.sealed=true;
+    this.forget(o,'removed');
+  }
+  ban(r,key){
+    r.banned.add(key);
+    if(r.banned.size>512)r.banned.delete(r.banned.values().next().value);
   }
   // Standing in a clubhouse: founder 2, keeper 1, member 0, guest -1.
   // Everyone is equal in an ordinary meet.
@@ -364,9 +418,14 @@ export class Club{
     const r=p.room,handle=this.store.handle;
     const from=handle(p.key),about=handle(o.key),label=REPORTS[reason];
     const again=this.reports.find(q=>q.from===from&&q.subject===about&&q.reason===label&&q.room===r.id&&now-q.time<600000);
-    if(again)return again.receipt;
-    if(!this.reportBudget())return '';
-    const receipt=secret(9),age=t=>Math.round((now-t)/1000);
+    if(again)return {receipt:again.receipt,kept:again.kept};
+    // The driver's own allowance, then their visitor's and the server's.
+    // Device identities are free, so the visitor is what stops one person
+    // using up everybody's. A refusal spends nothing.
+    if(!p.limit.report.ready())return {refused:'slow'};
+    if(!this.visitors.report(p.visitor))return {refused:'limit'};
+    p.limit.report();
+    const receipt=this.secret(9),age=t=>Math.round((now-t)/1000);
     const who=(q,present)=>{
       const out={device:handle(q.key),callsign:q.alias,seat:q.slot+1,host:r.host===q.id,present,truck:q.build.id,paint:q.build.paint};
       if(this.reportNetwork)out.network=handle('net\n'+q.visitor).slice(0,10);
@@ -381,9 +440,10 @@ export class Club{
         signals:o.recent.filter(q=>now-q.t<600000).map(q=>({secondsAgo:age(q.t),signal:SIGNALS[q.i]})),
         offersToReporter:o.offers.filter(q=>q.to===p.key&&now-q.t<600000).length,
         reporterMutedSubject:p.mutes.has(viewerTag(p,o))}});
-    this.reports.push({receipt,time:now,room:r.id,from,subject:about,reason:label,kept:kept&&this.store.durable});
+    const entry={receipt,time:now,room:r.id,from,subject:about,reason:label,kept:kept&&this.store.durable};
+    this.reports.push(entry);
     if(this.reports.length>128)this.reports.shift();
-    return receipt;
+    return entry;
   }
   // Honks that land together are a chord. Each viewer hears only the voices
   // they have not muted or blocked.
@@ -417,7 +477,7 @@ export class Club{
     const a=r.activity,member=id=>r.members.get(id);
     const builds={};
     for(const id of a.entrants)if(member(id))builds[id]=member(id).build;
-    const phase=events.advance(a,{now,rng:chance,builds,allowed:(g,t)=>!!member(g)&&!!member(t)&&visible(member(g),member(t))});
+    const phase=events.advance(a,{now,rng:()=>this.int(0x100000000)/0x100000000,builds,allowed:(g,t)=>!!member(g)&&!!member(t)&&visible(member(g),member(t))});
     if(phase==='cancelled'||phase==='done'){this.closeActivity(r,phase);return}
     if(phase==='build')for(const id of a.entrants){const o=member(id);if(o)o.veil=o.build}
     if(phase==='show')for(const o of r.members.values())o.veil=null;
@@ -426,7 +486,11 @@ export class Club{
       // already knows how to preview, accept and undo them.
       for(const g of a.results){
         const to=member(g.to),from=g.from&&member(g.from);
-        if(to?.ws&&from&&to.zone==='garage'&&to.build.id===g.build.id)send(to.ws,{type:'design',id:from.id,build:g.build,until:now+90000});
+        // The pairing already kept blocked drivers apart, and a gift across
+        // a later block became a workshop gift. A mute hides the offer, as
+        // it would any other, without telling the santa.
+        if(to?.ws&&from&&visible(to,from)&&!to.mutes.has(viewerTag(to,from))&&to.zone==='garage'&&to.build.id===g.build.id)
+          send(to.ws,{type:'design',id:from.id,build:g.build,until:now+90000});
       }
     }
     this.roster(r);this.announce(r);
@@ -488,7 +552,8 @@ export class Club{
         const s=p.stream;
         if(s&&p.zone==='road'){
           const waiting=p.riding&&r.run&&now<r.run.start;
-          for(let held=s.cushion;s.q.length&&(held>0||s.credit>=1);){
+          // The cushion is free only as often as a person pauses.
+          for(let held=p.limit.stop()?s.cushion:0;s.q.length&&(held>0||s.credit>=1);){
             if(held>0)held--;else s.credit--;
             this.integrate(p,r,now,r.weather===2,waiting);
           }
@@ -507,8 +572,9 @@ export class Club{
       case 'custom':{
         if(!ok('build')||!validBuild(m.build)||p.zone!=='garage')return false;
         if(!rate('custom'))return true;
+        // The clubhouse remembers the truck a member leaves with, not every
+        // edit on the way, which would also show a Build-Off truck early.
         p.build=cleanBuild(m.build);p.tune=tune(p.build);
-        if(r.house&&clubhouse.touch(r.house,p.key,{build:p.build,now}))this.store.clubs.put(r.house);
         break;
       }
       case 'design':{
@@ -535,11 +601,10 @@ export class Club{
         const gone=tag(m.id)?r.departed.find(d=>d.p.id===m.id&&now-d.at<900000&&visible(p,d.p))?.p:null;
         const o=target()??gone;
         if(!ok('id','reason')||!o||!int(m.reason,0,REPORTS.length-1))return false;
-        if(!rate('report'))return true;
-        const receipt=this.report(p,o,m.reason,now);
-        if(!receipt){invalid('slow');return true}
+        const filed=this.report(p,o,m.reason,now);
+        if(filed.refused){invalid(filed.refused);return true}
         // `kept` is honest: false when there is no data folder or the write failed.
-        send(ws,{type:'receipt',receipt,kept:!!this.reports.find(q=>q.receipt===receipt)?.kept});return true;
+        send(ws,{type:'receipt',receipt:filed.receipt,kept:!!filed.kept});return true;
       }
       default: {
         if(!rate('manage'))return true;
@@ -599,7 +664,7 @@ export class Club{
                 if(m.type==='kick'){
                   // In a clubhouse a member cannot remove someone who looks after it.
                   if(this.standing(r,o)>this.standing(r,p)){invalid('host');return true}
-                  r.banned.add(o.key);this.forget(o,'removed');this.rotate(r);
+                  this.expel(r,o);this.rotate(r);
                   if(r.activity)this.announce(r);
                   break;
                 }
@@ -652,7 +717,8 @@ export class Club{
       }
       case 'ribbon':{
         if(!ok('op','id','ribbon')||!(m.id===''||tag(m.id)))return false;
-        if(!a||!events.pickRibbon(a,p.id,m.id,m.ribbon)){invalid('activity');return true}
+        const sees=(g,t)=>{const x=r.members.get(g),y=r.members.get(t);return !!x&&!!y&&visible(x,y)};
+        if(!a||!events.pickRibbon(a,p.id,m.id,m.ribbon,sees)){invalid('activity');return true}
         this.announce(r,p);return true;
       }
       default:return false;
@@ -671,10 +737,13 @@ export class Club{
       if(r.host!==p.id)return refuse();
       if(house||!this.store.durable||this.houses.size>=clubhouse.CLUB.total||
         [...this.houses.values()].filter(h=>clubhouse.memberOf(h,p.key)?.role==='founder').length>=clubhouse.CLUB.perFounder){invalid('unavailable');return true}
-      let id;
-      do{id='c'+Array.from({length:10},()=>'0123456789abcdefghijklmnopqrstuvwxyz'[randomInt(36)]).join('')}while(this.houses.has(id));
-      const h=clubhouse.newHouse({id,code:this.freshCode(),key:p.key,alias:p.alias,build:p.build,now,seed:randomInt(0x7fffffff)});
-      this.houses.set(id,h);this.houseCodes.set(h.code,h);this.live.set(id,r);
+      // A new device identity costs nothing, so the per-founder limit alone
+      // would let one visitor fill the table.
+      if(!this.visitors.found(p.visitor)){invalid('limit');return true}
+      const h=clubhouse.newHouse({id:this.houseId(),code:this.freshCode(),door:'',key:p.key,alias:p.alias,build:p.build,now,seed:this.int(0x7fffffff)});
+      const id=h.id;
+      this.houses.set(id,h);this.houseCodes.set(h.code,h);
+      h.door=this.freshCode();this.houseCodes.set(h.door,h);this.live.set(id,r);
       r.house=h;r.chord=chordRoot(h.seed);
       this.store.clubs.put(h);this.roster(r);return true;
     }
@@ -700,20 +769,24 @@ export class Club{
       case 'renew':
         if(!ok('op'))return false;
         if(!clubhouse.can(house,p.key,'renew'))return refuse();
-        this.houseCodes.delete(house.code);house.code=this.freshCode();this.houseCodes.set(house.code,house);
+        this.renew(house);
         return saved();
       case 'rename':
         if(!ok('op'))return false;
         if(!clubhouse.can(house,p.key,'rename'))return refuse();
-        house.seed=randomInt(0x7fffffff);r.chord=chordRoot(house.seed);return saved();
+        house.seed=this.int(0x7fffffff);r.chord=chordRoot(house.seed);return saved();
       case 'drop':{
         const q=named();
         if(!ok('op','tag')||!q)return false;
         if(!clubhouse.drop(house,p.key,q.key))return refuse();
+        // They may hold the invite, and a new device identity is free: the
+        // invite is replaced. The crew still on the roster come in by the
+        // door, which never admitted anyone else.
+        this.renew(house);
         // If they are here tonight they go now, and whoever was hosting is
         // replaced if it was them.
         const here=this.accounts.get(q.key);
-        if(here?.room===r){r.banned.add(q.key);this.remove(here,'removed');this.rotate(r)}
+        if(here?.room===r){this.ban(r,q.key);this.remove(here,'removed');this.rotate(r)}
         return saved();
       }
       case 'keeper':{
@@ -735,11 +808,24 @@ export class Club{
       default:return false;
     }
   }
+  houseId(){
+    let id;
+    do{id='c'+Array.from({length:10},()=>'0123456789abcdefghijklmnopqrstuvwxyz'[this.int(36)]).join('')}while(this.houses.has(id));
+    return id;
+  }
+  // Replace a clubhouse's invite. Its door, and so its members, are untouched.
+  // Whoever was removed tonight does not know the new one, so enrolment can
+  // carry on.
+  renew(house){
+    this.houseCodes.delete(house.code);house.code=this.freshCode();this.houseCodes.set(house.code,house);
+    const r=this.live.get(house.id);
+    if(r)r.sealed=false;
+  }
   retire(house){
-    this.houses.delete(house.id);this.houseCodes.delete(house.code);this.store.clubs.remove(house.id);
+    this.houses.delete(house.id);this.houseCodes.delete(house.code);this.houseCodes.delete(house.door);this.store.clubs.remove(house.id);
     const r=this.live.get(house.id);
     this.live.delete(house.id);
-    if(r){r.house=null;this.roster(r)}
+    if(r){r.house=null;r.sealed=false;this.roster(r)}
   }
   forget(p,reason){
     const r=p.room;
@@ -875,21 +961,22 @@ export class Club{
   // Four times a second: who is cruising together, whether an activity
   // phase is over, and whether the meet is about to close.
   pulse(r,now){
-    const trucks=[];
-    for(const p of r.members.values())if(p.ws&&p.zone==='road')trucks.push(p);
-    trucks.sort((a,b)=>a.slot-b.slot);
-    const view=trucks.length>1||r.convoyAt?r.convoy.update(trucks.map(p=>({id:p.id,x:p.v.x,z:p.v.z,yaw:p.v.yaw,speed:p.v.speed})),now):null;
-    if(view||(r.convoyAt&&now-r.convoyAt>=2000)){
-      if(view)r.convoyView=view;
-      const v=r.convoyView;
-      r.convoyAt=v.ids.length?now:0;
-      for(const p of r.members.values()){
-        if(!p.ws)continue;
-        const sees=id=>{const o=r.members.get(id);return !!o&&visible(p,o)};
-        const ids=v.ids.filter(sees);
-        send(p.ws,ids.length>1?{type:'convoy',ids,shape:v.shape,tight:v.tight,layers:v.layers.filter(sees),since:v.since}:
-          {type:'convoy',ids:[],shape:'',tight:false,layers:[],since:0});
-      }
+    const road=[];
+    for(const p of r.members.values())if(p.ws&&p.zone==='road')road.push(p);
+    road.sort((a,b)=>a.slot-b.slot);
+    // Each driver's convoy is made of the trucks they can see, so someone
+    // they have blocked never shapes it, times it or lends it a layer.
+    for(const p of r.members.values()){
+      if(!p.ws)continue;
+      const c=p.convoy??={tracker:convoyTracker(),at:0,view:null};
+      const trucks=road.filter(o=>visible(p,o));
+      const view=trucks.length>1||c.at?c.tracker.update(trucks.map(o=>({id:o.id,x:o.v.x,z:o.v.z,yaw:o.v.yaw,speed:o.v.speed})),now):null;
+      // Said again every two seconds while it lasts, for anyone who missed it.
+      if(!view&&!(c.at&&now-c.at>=2000))continue;
+      if(view)c.view=view;
+      const v=c.view;
+      c.at=v.ids.length?now:0;
+      send(p.ws,{type:'convoy',ids:v.ids,shape:v.shape,tight:v.tight,layers:v.layers,since:v.since});
     }
     const a=r.activity;
     if(a&&now>=a.until)this.advanceActivity(r,now);
@@ -917,12 +1004,22 @@ export class Club{
     if(now-this.lastPurge>86400000){
       this.lastPurge=now;this.store.reports.purge();
       const before=this.houses.size;
-      for(const h of [...this.houses.values()])if(!this.live.has(h.id)&&(h.seen||h.created)<now-this.store.keep.clubDays*86400000)this.retire(h);
+      // A clubhouse nobody has visited in a long time is let go, and one
+      // that nobody else ever joined much sooner.
+      const lapsed=h=>now-(h.seen||h.created)>(h.members.length===1?this.store.keep.loneClubDays:this.store.keep.clubDays)*86400000;
+      for(const h of [...this.houses.values()])if(!this.live.has(h.id)&&lapsed(h))this.retire(h);
       if(this.houses.size!==before)this.store.clubs.flush();
     }
   }
   enforce(){
-    for(const p of [...this.accounts.values()])if(this.store.deny.has(this.store.handle(p.key)))this.remove(p,'suspended');
+    const rooms=new Set();
+    for(const p of [...this.accounts.values()])if(this.store.deny.has(this.store.handle(p.key))){rooms.add(p.room);this.remove(p,'suspended')}
+    // They still know the invite, and a new device identity is free.
+    for(const r of rooms){
+      if(!this.rooms.has(r))continue;
+      this.rotate(r);if(r.house)r.sealed=true;
+      this.roster(r);
+    }
   }
   // Operator requests arrive as files from server/admin.mjs. There is no
   // network path to any of this.
@@ -940,11 +1037,11 @@ export class Club{
       case 'purge':return {ok:true,reports:this.store.reports.purge()};
       case 'club-new':{
         if(this.houses.size>=clubhouse.CLUB.total)return {ok:false,error:'Clubhouse limit reached'};
-        let id;
-        do{id='c'+Array.from({length:10},()=>'0123456789abcdefghijklmnopqrstuvwxyz'[randomInt(36)]).join('')}while(this.houses.has(id));
-        const now=this.clock.now();
-        const h={id,code:this.freshCode(),seed:randomInt(0x7fffffff),created:now,seen:now,open:true,banned:[],members:[]};
-        this.houses.set(id,h);this.houseCodes.set(h.code,h);this.store.clubs.put(h);this.store.clubs.flush();
+        const id=this.houseId(),now=this.clock.now();
+        const h={id,code:this.freshCode(),door:'',seed:this.int(0x7fffffff),created:now,seen:now,open:true,banned:[],members:[]};
+        this.houses.set(id,h);this.houseCodes.set(h.code,h);
+        h.door=this.freshCode();this.houseCodes.set(h.door,h);
+        this.store.clubs.put(h);this.store.clubs.flush();
         return {ok:true,id,code:h.code,name:clubhouse.crewName(h.seed)};
       }
       case 'club-renew':case 'club-retire':case 'club-open':{
@@ -952,7 +1049,7 @@ export class Club{
         if(!h)return {ok:false,error:'No such clubhouse'};
         if(body.op==='club-retire'){this.retire(h);this.store.clubs.flush();return {ok:true}}
         if(body.op==='club-open')h.open=!!body.on;
-        else{this.houseCodes.delete(h.code);h.code=this.freshCode();this.houseCodes.set(h.code,h)}
+        else this.renew(h);
         this.store.clubs.put(h);this.store.clubs.flush();
         const r=this.live.get(h.id);if(r)this.roster(r);
         return {ok:true,id:h.id,code:h.code,open:h.open};

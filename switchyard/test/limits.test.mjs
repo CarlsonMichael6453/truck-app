@@ -5,7 +5,7 @@ import http from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
 import {WebSocket} from 'ws';
 import {start} from '../server/start.mjs';
-import {visitorKey,visitorOf,Visitors,LIMITS} from '../server/limits.mjs';
+import {visitorKey,visitorOf,areaKey,Visitors,LIMITS} from '../server/limits.mjs';
 import {peer,url} from './peer.mjs';
 
 const from=address=>({headers:{'x-real-ip':address}});
@@ -101,4 +101,62 @@ test('a flood of new addresses cannot grow the visitor table without bound',()=>
   assert.ok(v.seen.size<=51);
   now+=200000;v.request('203.0.113.1');
   assert.ok(v.seen.size<=3,'idle entries are dropped');
+});
+// ---- found by the independent review of this branch ----------------------
+test('an IPv6 /48 cannot pose as thousands of visitors',()=>{
+  assert.equal(areaKey(visitorKey('2001:db8:12:34::1')),'2001:db8:12::/48');
+  for(const none of ['203.0.113.9','0:0:0:0::/64','unknown','local','overflow'])assert.equal(areaKey(none),'',none);
+  let now=0;
+  const v=new Visitors({now:()=>now}),L=LIMITS;
+  const address=i=>visitorKey('2001:db8:12:'+i.toString(16)+'::1');
+  // One customer of a tunnel broker walks through its /64s, one socket each.
+  const held=[];
+  for(let i=0;i<400;i++){const release=v.upgrade(address(i),held.length);if(release)held.push(release);now+=1000}
+  assert.ok(held.length>L.visitorSockets&&held.length<=L.visitorSockets*L.area,held.length+' sockets from one /48');
+  assert.ok(v.seen.size<=L.areaVisitors+2,'and it cannot fill the visitor table: '+v.seen.size+' entries');
+  // Rooms, reports and founding are held to the same few households' worth.
+  const rooms=[];
+  for(let i=0;i<400;i++){const release=v.room(address(i),rooms.length);if(release)rooms.push(release)}
+  assert.equal(rooms.length,L.visitorRooms*L.area);
+  let reports=0,houses=0;
+  for(let i=0;i<400;i++){if(v.report(address(i)))reports++;if(v.found(address(i)))houses++}
+  assert.equal(reports,L.visitorReports[1]*L.area);assert.equal(houses,L.visitorFounding[1]*L.area);
+  // Everyone outside that /48 is untouched, on either protocol.
+  for(const other of ['203.0.113.9',visitorKey('2001:db8:13:1::1')]){
+    const s=v.upgrade(other,held.length),r=v.room(other,rooms.length);
+    assert.ok(s&&r&&v.report(other)&&v.found(other),other);
+    s();r();
+  }
+  // Letting go gives it all back, and nothing is left counted.
+  for(const release of [...held,...rooms])release();
+  const area=v.seen.get('2001:db8:12::/48');
+  assert.equal(area.sockets,0);assert.equal(area.rooms,0);
+  now+=8*86400000;v.trim();v.trim();
+  assert.equal(v.seen.size,0,'and in time the table forgets them');
+});
+test('the slow allowances refill slowly, are kept while they matter, and a refusal spends nothing',()=>{
+  let now=0;
+  const v=new Visitors({now:()=>now}),L=LIMITS,who='198.51.100.7';
+  const count=fn=>{let n=0;while(fn())n++;return n};
+  assert.equal(count(()=>v.report(who)),L.visitorReports[1]);
+  assert.equal(count(()=>v.found(who)),L.visitorFounding[1]);
+  // The visitor is not forgotten while forgetting them would hand the allowance back.
+  now+=30*60000;v.trim();
+  assert.ok(v.seen.has(who));
+  assert.equal(count(()=>v.report(who)),3,'one more every ten minutes');
+  now+=86400000;
+  assert.equal(count(()=>v.found(who)),1,'one more clubhouse a day');
+  assert.equal(count(()=>v.report(who)),L.visitorReports[1],'never more than the allowance, however long they wait');
+  // The whole server has a ceiling too, for a flood from many addresses.
+  const flood=new Visitors({now:()=>now});
+  let taken=0;
+  for(let i=0;i<4000;i++)if(flood.report('198.51.'+(i>>8)+'.'+(i&255)))taken++;
+  assert.equal(taken,L.reports[1]);
+  // A visitor turned away by that ceiling keeps their own allowance for later.
+  const late=flood.entry('203.0.113.200');
+  assert.equal(flood.report('203.0.113.200'),false);
+  assert.equal(late.reports.ready(L.visitorReports[1]),true);
+  // On a single PC there is no visitor to tell apart: only the ceiling applies.
+  const home=new Visitors({now:()=>now});
+  assert.equal(count(()=>home.found('127.0.0.1')),L.founding[1]);
 });

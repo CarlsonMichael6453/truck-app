@@ -1,10 +1,13 @@
-// A crew's permanent home: a code that keeps working, a roster of device
-// guests and the trucks they last brought. Pure rules; the authority stores
-// the record and checks every action against these functions.
+// A crew's permanent home: a roster of device guests and the trucks they
+// last brought, and two codes. The invite `code` lets a newcomer enrol while
+// enrolment is open, and can be renewed. The `door` never changes and only
+// ever admits a device already on the roster, so it is safe to keep.
+// Pure rules; the authority stores the record and checks every action
+// against these functions.
 import {ALIASES,CALLSIGNS,cleanBuild,validBuild,int,plain} from './catalog.mjs';
 import {isCode} from './wire.mjs';
 
-export const CLUB=Object.freeze({members:24,keepers:4,perFounder:3,total:512});
+export const CLUB=Object.freeze({members:24,keepers:4,perFounder:3,total:512,banned:64});
 export const ROLES=Object.freeze(['member','keeper','founder']);
 export const rank=role=>ROLES.indexOf(role);
 // No typed names. A crew is called by two words drawn from the callsign
@@ -14,13 +17,14 @@ const day=ms=>Math.floor(ms/86400000);
 // A roster remembers the day a member joined and was last here, not the minute.
 const dated=ms=>day(ms)*86400000;
 
-export function newHouse({id,code,key,alias,build,now,seed}){
-  return {id,code,seed:seed>>>0,created:now,seen:now,open:true,banned:[],
+export function newHouse({id,code,door,key,alias,build,now,seed}){
+  return {id,code,door,seed:seed>>>0,created:now,seen:now,open:true,banned:[],
     members:[{key,alias,role:'founder',joined:dated(now),seen:dated(now),build:cleanBuild(build),blocks:[]}]};
 }
 export const memberOf=(house,key)=>house.members.find(m=>m.key===key)??null;
-// Whether a device may come in with the permanent code. Enrolled members
-// always may. Anyone else only while the founder keeps enrolment open.
+// Whether a device may come in. Enrolled members always may. Anyone else
+// only while the founder keeps enrolment open, and then only with the
+// current invite code: the caller checks which code was used.
 export function admit(house,key){
   if(house.banned.includes(key))return 'banned';
   if(memberOf(house,key))return 'member';
@@ -62,7 +66,7 @@ export function drop(house,actor,target){
   if(!a||!t||a===t||!can(house,actor,'drop')||rank(t.role)>=rank(a.role))return false;
   house.members=house.members.filter(m=>m!==t);
   if(!house.banned.includes(target))house.banned.push(target);
-  if(house.banned.length>64)house.banned.shift();
+  if(house.banned.length>CLUB.banned)house.banned.shift();
   return true;
 }
 export function leave(house,key){
@@ -93,13 +97,19 @@ export function hand(house,actor,target){
 // What a member is shown. `tagOf(key)` is the viewer's own handle for that
 // device (the same one used for mute and block); `hidden(member)` is true
 // for anyone the viewer has blocked or been blocked by; `here(key)` returns
-// the room-local id when that member is in the live meet.
-export function houseView(house,viewerKey,{tagOf,hidden=()=>false,here=()=>''}){
+// the room-local id when that member is in the live meet; `buildOf(member)`
+// is the truck to show for them, which for someone present is whatever the
+// meet is showing. `sealed`: nobody new can enrol for the rest of this meet.
+export function houseView(house,viewerKey,{tagOf,hidden=()=>false,here=()=>'',buildOf=m=>m.build,sealed=false}){
   const me=memberOf(house,viewerKey);
-  return {id:house.id,name:crewName(house.seed),open:house.open,role:me?.role??'',size:house.members.length,limit:CLUB.members,
-    code:me&&rank(me.role)>=1?house.code:'',
-    members:house.members.filter(m=>m.key===viewerKey||!hidden(m)).map(m=>({
-      tag:m.key===viewerKey?'':tagOf(m.key),id:here(m.key),alias:m.alias,role:m.role,build:m.build,since:day(m.joined),seen:day(m.seen)}))};
+  return {id:house.id,name:crewName(house.seed),open:house.open,sealed,role:me?.role??'',size:house.members.length,limit:CLUB.members,
+    // The invite is for those who look after the house to hand out. Every
+    // member holds the door, which is how they come back.
+    code:me&&rank(me.role)>=1?house.code:'',door:me?house.door:'',
+    // The wall is for the crew. A guest of one evening sees who is in the
+    // meet, like anyone, but not who else belongs or when they were last in.
+    members:!me?[]:house.members.filter(m=>m.key===viewerKey||!hidden(m)).map(m=>({
+      tag:m.key===viewerKey?'':tagOf(m.key),id:here(m.key),alias:m.alias,role:m.role,build:buildOf(m),since:day(m.joined),seen:day(m.seen)}))};
 }
 // Defensive read of a stored record. Anything malformed is dropped rather
 // than trusted, the same way a saved garage is revalidated.
@@ -115,6 +125,7 @@ export function cleanHouse(h){
   if(members.length&&!members.some(m=>m.role==='founder'))members[0].role='founder';
   let founders=0;
   for(const m of members)if(m.role==='founder'&&++founders>1)m.role='keeper';
-  return {id:h.id,code:h.code,seed:(+h.seed||0)>>>0,created:+h.created||0,seen:+h.seen||0,open:h.open!==false,
-    banned:Array.isArray(h.banned)?h.banned.filter(key).slice(-64):[],members};
+  // A record without a usable door is given one by the authority on load.
+  return {id:h.id,code:h.code,door:isCode(h.door)&&h.door!==h.code?h.door:'',seed:(+h.seed||0)>>>0,created:+h.created||0,seen:+h.seen||0,open:h.open!==false,
+    banned:Array.isArray(h.banned)?h.banned.filter(key).slice(-CLUB.banned):[],members};
 }

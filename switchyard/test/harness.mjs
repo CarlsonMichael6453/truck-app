@@ -43,14 +43,18 @@ class Heap{
 }
 export class World{
   constructor({start=1_800_000_000_000,seed=7,...options}={}){
-    this.t=start;this.heap=new Heap();this.order=0;this.rng=random(seed);
+    this.t=start;this.heap=new Heap();this.order=0;this.seed=seed;this.rng=random(seed);
     this.origin=ORIGIN;this.up=true;this.options=options;this.drivers=[];
     this.boot();
     this.every(1000/60,()=>{if(this.up)this.club.step()});
     this.every(5000,()=>{if(this.up)this.club.keepAlive()});
   }
   boot(){
-    this.club=new Club({clock:{now:()=>Math.floor(this.t),mono:()=>this.t},...this.options});
+    // The authority's ids, codes and draws come from the seed as well, on a
+    // stream of their own, so that a run can be replayed exactly.
+    const draw=this.draw??=random(this.seed*7919+13);
+    const entropy={bytes:n=>Buffer.from(Array.from({length:n},()=>Math.floor(draw()*256))),int:n=>Math.floor(draw()*n)};
+    this.club=new Club({clock:{now:()=>Math.floor(this.t),mono:()=>this.t},entropy,...this.options});
   }
   at(time,fn){
     const e={time,order:this.order++,fn,dead:false};

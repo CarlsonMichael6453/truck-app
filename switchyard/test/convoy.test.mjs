@@ -136,3 +136,30 @@ test('honking together plays the crew chord; mutes and blocks are respected',asy
   await w.run(600);
   assert.ok(crew.every(x=>!x.take('chord')));
 });
+// ---- found by the independent review of this branch ----------------------
+test('a driver’s convoy is made only of trucks they can see',async()=>{
+  const w=new World({seed:9});
+  const crew=await meetup(w,3,{up:30,down:30});
+  const [a,b,c]=crew,id=x=>x.room.self;
+  for(const x of crew)await x.toRoad();
+  // A file with b in the middle. Each neighbour is in reach; the two ends are not.
+  const road=routes[1].line,gap=(lead,me)=>Math.hypot(lead.v.x-me.v.x,lead.v.z-me.v.z);
+  const space=CONVOY.reach*.68;
+  a.control=follow(road,{pace:13});
+  b.control=follow(road,{pace:()=>13+(gap(a,b)-space)*.6});
+  c.control=follow(road,{pace:()=>13+(gap(b,c)-space)*.6});
+  const all=[a,b,c].map(id).join();
+  await c.expect('convoy',m=>m.ids.join()===all,40000);
+  await w.until(()=>gap(a,c)>CONVOY.reach+3&&gap(a,b)<CONVOY.reach-3&&gap(b,c)<CONVOY.reach-3,20000,100);
+  for(const x of crew)x.inbox.length=0;
+  c.data.blocks.push(c.roster.crew.find(o=>o.id===id(b)).tag);c.room.privacy();
+  // Before: c was still told about a convoy of a and c, shaped and timed by
+  // the truck in between that c cannot see. Without it there is no convoy.
+  const alone=await c.expect('convoy',m=>!m.ids.includes(id(b)),15000);
+  assert.deepEqual([alone.ids,alone.shape,alone.tight,alone.layers,alone.since],[[],'',false,[],0]);
+  assert.deepEqual((await b.expect('convoy',m=>!m.ids.includes(id(c)),15000)).ids,[id(a),id(b)]);
+  await w.run(3000);
+  assert.ok(gap(a,c)>CONVOY.reach,'still spread out');
+  for(let m;(m=c.take('convoy'));)assert.deepEqual(m.ids,[]);
+  assert.equal(a.take('convoy',m=>m.ids.length!==3),null,'the host, who sees everyone, still has all three');
+});

@@ -126,12 +126,12 @@ await run(async({open,server,errors})=>{
   await state(b,'[data-connection=live][data-crew="2"]');
   assert.equal(room.members.size,2);assert.equal(room.host,host.id);
   assert.deepEqual(wb.errors.filter(e=>e!=='slow'),[]);
-  // The browser logs each refused attempt while offline. That is the only
-  // console error this run is allowed.
-  const expected=/ERR_INTERNET_DISCONNECTED/;
-  assert.ok(errors.some(e=>expected.test(e)),'the player did try to reconnect while offline');
+  // The browser logs each attempt it refused while offline. Whether one
+  // falls inside the spell depends on how soon the dead socket is noticed,
+  // so there may be none. They are the only console errors this run allows.
+  const expected=/ERR_INTERNET_DISCONNECTED/,refused=errors.filter(e=>expected.test(e)).length;
   errors.splice(0,errors.length,...errors.filter(e=>!expected.test(e)));
-  console.log('PASS · offline spell, seat kept, back in the same meet · sockets used',wb.sockets);
+  console.log('PASS · offline spell, seat kept, back in the same meet · sockets used',wb.sockets,'· attempts refused while offline',refused);
 
   await click(a,'crew');await click(a,'end-meet');await click(a,'confirm');
   await state(b,'[data-connection=solo]');

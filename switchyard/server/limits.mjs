@@ -10,6 +10,17 @@ export const LIMITS=Object.freeze({
   upgrades:[24,72],visitorUpgrades:[1.5,14],
   requests:[320,640],visitorRequests:[80,220],
   rooms:64,visitorRooms:4,
+  // Device identities are free, so anything a fresh identity could repeat
+  // without end is counted per visitor as well. Reports: six, then one every
+  // ten minutes, which is too slow for one visitor ever to push an older
+  // report out of the files. Founding a clubhouse: two, then one a day.
+  reports:[.05,120],visitorReports:[1/600,6],
+  founding:[1/3600,12],visitorFounding:[1/86400,2],
+  // IPv6 addresses are free as well: one customer of a hosting company or a
+  // tunnel broker holds a /48, which is 65,536 "visitors". Everything in one
+  // /48 together gets this many visitors' allowances, and only this many of
+  // its /64s are counted separately.
+  area:3,areaVisitors:16,
   visitors:4096
 });
 const expand=address=>{
@@ -50,15 +61,25 @@ export function visitorOf(req,header=''){
   const named=visitorKey(raw.split(',').at(-1));
   return named&&!isLoopback(named)?named:'unknown';
 }
+// Token bucket. Calling it spends; `ready` only looks, so several budgets can
+// be checked together and spent only when all of them allow.
 export function bucket(rate,limit,now){
   let total=limit,ts=now();
-  return (weight=1)=>{
+  const fill=()=>{
     const t=now();
     total=Math.min(limit,total+Math.max(0,t-ts)*rate/1000);ts=t;
+  };
+  const spend=(weight=1)=>{
+    fill();
     if(total<weight)return false;
     total-=weight;return true;
   };
+  spend.ready=(weight=1)=>{fill();return total>=weight};
+  return spend;
 }
+const refill=([rate,limit])=>Math.min(604800000,rate>0?limit/rate*1000:Infinity);
+// The /48 a visitor's /64 belongs to, or '' for IPv4 and local addresses.
+export const areaKey=key=>key.endsWith('::/64')&&!isLoopback(key)?key.split(':').slice(0,3).join(':')+'::/48':'';
 // Local play has no proxy header: every browser profile on this machine is
 // the same loopback peer and only a local program can reach the listener, so
 // that one visitor is given the whole process allowance.
@@ -66,50 +87,83 @@ export class Visitors{
   constructor({limits=LIMITS,now=()=>performance.now()}={}){
     this.limits={...LIMITS,...limits};this.now=now;this.seen=new Map();
     this.upgrades=bucket(...this.limits.upgrades,now);this.requests=bucket(...this.limits.requests,now);
+    this.reports=bucket(...this.limits.reports,now);this.founding=bucket(...this.limits.founding,now);
   }
-  entry(key){
+  entry(key,scale=1,parent=''){
     let v=this.seen.get(key);
     if(!v){
       if(this.seen.size>=this.limits.visitors)this.trim();
       // A flood of fresh addresses shares one strict entry instead of
       // growing the table without bound.
-      if(this.seen.size>=this.limits.visitors)key='overflow',v=this.seen.get(key);
+      if(this.seen.size>=this.limits.visitors){key='overflow';scale=1;parent='';v=this.seen.get(key)}
     }
     if(!v){
-      const local=isLoopback(key),L=this.limits;
-      v={sockets:0,rooms:0,local,used:this.now(),
-        upgrades:local?null:bucket(...L.visitorUpgrades,this.now),requests:local?null:bucket(...L.visitorRequests,this.now)};
+      const local=isLoopback(key),L=this.limits,grant=([rate,limit])=>local?null:bucket(rate*scale,limit*scale,this.now);
+      v={sockets:0,rooms:0,kids:0,local,parent,used:this.now(),keep:0,
+        maxSockets:local?L.sockets:L.visitorSockets*scale,maxRooms:local?L.rooms:L.visitorRooms*scale,
+        upgrades:grant(L.visitorUpgrades),requests:grant(L.visitorRequests),reports:grant(L.visitorReports),founding:grant(L.visitorFounding)};
       this.seen.set(key,v);
+      if(parent)this.seen.get(parent).kids++;
     }
     v.used=this.now();
     return v;
   }
-  trim(){
-    const cutoff=this.now()-120000;
-    for(const [key,v] of this.seen)if(!v.sockets&&!v.rooms&&v.used<cutoff)this.seen.delete(key);
+  // Everyone an action is charged to: the visitor, and for IPv6 the /48
+  // around them. Once a /48 has many /64s on the books, the rest share one.
+  who(key){
+    const wide=areaKey(key);
+    if(!wide)return [this.entry(key)];
+    const area=this.entry(wide,this.limits.area);
+    // With the table full both of them are the one shared entry.
+    if(this.seen.get(wide)!==area)return [area];
+    const own=this.seen.has(key)||area.kids<this.limits.areaVisitors?key:wide+'+';
+    const v=this.seen.get(own)??(this.seen.size<this.limits.visitors?this.entry(own,1,wide):this.entry('overflow'));
+    v.used=this.now();
+    return v.parent===wide?[v,area]:[v];
   }
+  // An idle visitor is forgotten after two minutes, unless they have spent
+  // one of the slow allowances: forgetting them would hand it straight back.
+  trim(){
+    const now=this.now(),cutoff=now-120000;
+    for(const [key,v] of this.seen){
+      if(v.sockets||v.rooms||v.kids||v.used>=cutoff||now<v.keep)continue;
+      this.seen.delete(key);
+      const area=v.parent&&this.seen.get(v.parent);
+      if(area)area.kids--;
+    }
+  }
+  // Spend one from each allowance, or from none of them.
+  slow(key,name,holdMs){
+    const all=this.who(key),shared=this[name];
+    if(!shared.ready()||all.some(v=>v[name]&&!v[name].ready()))return false;
+    shared();
+    for(const v of all)if(v[name]){v[name]();v.keep=Math.max(v.keep,this.now()+holdMs)}
+    return true;
+  }
+  // Held for as long as the allowance takes to refill, a week at most.
+  report(key){return this.slow(key,'reports',refill(this.limits.visitorReports))}
+  found(key){return this.slow(key,'founding',refill(this.limits.visitorFounding))}
   request(key){
-    const v=this.entry(key);
-    return (v.requests?v.requests():true)&&this.requests();
+    return this.who(key).every(v=>!v.requests||v.requests())&&this.requests();
   }
   // Reserve a socket. The caller must call the returned release exactly once.
   upgrade(key,open){
-    const v=this.entry(key),L=this.limits;
+    const all=this.who(key);
     // Every attempt spends the visitor's own rate first, so hammering at a
     // full allowance never reaches the shared budget.
-    if(v.upgrades&&!v.upgrades())return null;
-    if(open>=L.sockets||v.sockets>=(v.local?L.sockets:L.visitorSockets))return null;
+    if(!all.every(v=>!v.upgrades||v.upgrades()))return null;
+    if(open>=this.limits.sockets||all.some(v=>v.sockets>=v.maxSockets))return null;
     if(!this.upgrades())return null;
-    v.sockets++;
+    for(const v of all)v.sockets++;
     let released=false;
-    return ()=>{if(!released){released=true;v.sockets--}};
+    return ()=>{if(!released){released=true;for(const v of all)v.sockets--}};
   }
   // Rooms a visitor is holding, including empty ones waiting out a reconnect.
   room(key,total){
-    const v=this.entry(key),L=this.limits;
-    if(total>=L.rooms||v.rooms>=(v.local?L.rooms:L.visitorRooms))return null;
-    v.rooms++;
+    const all=this.who(key);
+    if(total>=this.limits.rooms||all.some(v=>v.rooms>=v.maxRooms))return null;
+    for(const v of all)v.rooms++;
     let released=false;
-    return ()=>{if(!released){released=true;v.rooms--}};
+    return ()=>{if(!released){released=true;for(const v of all)v.rooms--}};
   }
 }

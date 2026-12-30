@@ -8,6 +8,7 @@ import {SILENCE} from '../client/room.mjs';
 import {routes} from '../shared/roads.mjs';
 import {idle} from '../shared/drive.mjs';
 import {MAX_CREW} from '../shared/catalog.mjs';
+import {openStore} from '../server/store.mjs';
 
 const gas=()=>({...idle(),gas:1});
 test('a clean drop resumes on its own with the same seat, truck and host role',async()=>{
@@ -224,4 +225,45 @@ test('Resume after a reload survives a failed first attempt',async()=>{
   await w.until(()=>again.room.active,10000);
   assert.equal(again.room.self,id);assert.equal(again.entered.resumed,true);
   assert.equal(w.room.members.size,2);
+});
+// Found by test/fuzz.test.mjs.
+test('a driver who was away is never left with a crew wall, activity or convoy that ended meanwhile',async()=>{
+  const w=new World({store:Object.assign(openStore(''),{durable:true})});
+  const [a,b,c]=await meetup(w,3,{up:40,down:40});
+  a.send('club',{op:'found'});
+  await w.until(()=>!!b.room.club);
+  b.send('club',{op:'join'});
+  await w.until(()=>b.room.club.role==='member');
+  a.send('activity',{op:'start',kind:'buildoff',theme:1,mode:'round'});
+  await w.until(()=>b.room.activity?.phase==='gather');
+  b.send('activity',{op:'join'});
+  await w.until(()=>a.room.activity.entrants.length===2);
+  // b's phone loses its network without a word. Everything b knew ends while it is away.
+  b.vanish();
+  await w.run(1200);
+  a.send('activity',{op:'cancel'});
+  a.send('club',{op:'retire'});
+  await w.until(()=>!c.room.club&&!c.room.activity);
+  assert.equal(w.room.house,null);assert.equal(w.room.activity,null);
+  assert.ok(b.room.club&&b.room.activity,'b has not heard');
+  await b.online();
+  await w.until(()=>b.room.active&&b.entered.resumed&&w.member(b).ws,20000);
+  await w.run(500);
+  // Before: nothing was sent about what had ended, so b kept showing both.
+  assert.equal(b.room.club,null);assert.equal(b.room.activity,null);assert.equal(b.room.convoy,null);
+  // And what is still there is always sent again, as after a page reload.
+  a.send('club',{op:'found'});
+  await w.until(()=>!!c.room.club);
+  a.send('activity',{op:'start',kind:'santa',theme:0,mode:'round'});
+  await w.until(()=>c.room.activity?.kind==='santa');
+  const wall=c.room.club.id;
+  c.link.sever();
+  await w.until(()=>!c.room.active);
+  assert.equal(c.room.club?.id,wall,'kept on screen while reconnecting');
+  await w.until(()=>c.room.active&&c.entered.resumed,8000);
+  await w.run(500);
+  assert.equal(c.room.club.id,wall);assert.equal(c.room.activity.kind,'santa');
+  // Leaving a meet leaves all of it behind.
+  c.room.leave();
+  assert.equal(c.room.club,null);assert.equal(c.room.activity,null);
 });
