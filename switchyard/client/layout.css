@@ -359,3 +359,23 @@ kbd{display:inline-block;background:#101c24ca;border:1px solid #fff5;min-width:2
 .contrast .glass,.contrast .tip{background:#05111d;color:#fff;border-color:#b1c0c8}
 .reduce *{scroll-behavior:auto!important;animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+#radio{display:block;pointer-events:none;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--safe-b) + 83px);background:#122128eb;border:1px solid #a6dfd275;z-index:3;max-width:90%;width:max-content;font-weight:700;color:#dcf7ec;font-size:.875rem;text-align:center;padding:9px 13px;border-radius:12px;box-shadow:0 4px 16px #0004}
+#radio:empty,.photo #radio{display:none}
+.drive.touch #radio{bottom:calc(var(--safe-b) + 214px)}
+.radio-log{list-style:none;padding:9px 12px;background:#0e161b;border-radius:12px;margin:14px 0 4px}
+.radio-log li{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;font-size:.86rem;padding:5px;color:#e5ecf1}
+.radio-log li span{color:#96e4cf;font-weight:700}
+#roadUI .convoy{color:#fae063;max-width:190px}
+#roadUI .convoy b{max-width:125px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#roadUI .convoy small{color:#f2eedd}
+.inspect .watch{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:#6ef4b7;box-shadow:0 0 7px #78eeaf66}
+@media(max-width:480px){
+  #roadUI .convoy b{max-width:27vw}
+  #roadUI .convoy small{font-size:.651rem}
+  #radio{font-size:.799rem}
+}
+@media(max-height:560px){
+  .drive.touch #radio{bottom:calc(var(--safe-b) + 96px);max-width:54vw}
+  #radio{font-size:.77rem;bottom:64px}
+}

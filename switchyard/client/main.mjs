@@ -10,6 +10,7 @@ import {Cruise} from './art/cruise.mjs';
 import {Truck} from './art/truck.mjs';
 import {Lineup} from './art/lineup.mjs';
 import {Room} from './room.mjs';
+import {crewChanged,radioSignal,drawRadio} from './crew.mjs';
 import {Sound} from './audio.mjs';
 import {Input} from './input.mjs';
 import {byId,toolbar,hero,tools,panel,guide,categories} from './garage.mjs';
@@ -35,7 +36,7 @@ export class Player{
     this.v=vehicle();this.u=idle();this.run=null;this.road=null;this.offscreen=false;
     this.room=new Room(this.data,m=>this.network(m));
     this.lineup=new Lineup(this);this.localPin=-1;this.lastSpot=-1;
-    this.invite='';this.reveal=false;this.others=new Map();this.bubbles=new Map();
+    this.invite='';this.reveal=false;this.others=new Map();this.bubbles=new Map();this.signals=[];this.follow='';
     this.tickCarry=0;this.lastTick=0;this.lastSend=0;this.lastSnap=0;this.lastSaved=0;this.animation=0;
     this.lastDraw=0;this.schedule=0;this.average=0;this.fps=0;this.sampleStart=0;this.frameCount=0;
     this.epoch=0;this.changing=false;this.tier=1;this.lowCount=0;this.frozen=false;
@@ -230,7 +231,7 @@ export class Player{
       }else{
         if(network)this.room.send('zone',{zone:'garage'});
         if(!this.room.active)this.run=null;
-        this.shop.scene.add(this.local.root);this.shop.snap=true;this.local.root.position.set(0,0,0);
+        this.follow='';this.shop.scene.add(this.local.root);this.shop.snap=true;this.local.root.position.set(0,0,0);
         this.local.root.rotation.set(0,0,0);this.local.initial=true;this.local.travel=0;
         this.v.speed=0;this.v.turn=0;
       }
@@ -367,6 +368,7 @@ export class Player{
     }
     this.root.dataset.replicas=String(this.others.size);
     this.root.dataset.crew=String(list.filter(o=>o.online).length);
+    crewChanged(this);
     if(this.photo)cameraUI(this);
   }
   network(m){
@@ -429,7 +431,7 @@ export class Player{
         this.lastSnap=performance.now();break;
       }
       case 'signal':
-        if(!this.prefs.muted||m.id===this.room.self)this.bubble(m.id,m.index);
+        radioSignal(this,m.id,m.index);
         break;
       case 'notice':this.toast(m.message);break;
       case 'receipt':hide(this);this.toast('Report held on this room server · '+m.receipt,5000);break;
@@ -460,7 +462,10 @@ export class Player{
         const p=samplePoses(this.room.slots.get(id)??[],this.room.now-113);
         if(p)q.model.pose(dt,p,motion,this.animation);
         q.model.root.visible=!!p&&Math.hypot(p.x-this.v.x,p.z-this.v.z)<[72,150,242][this.tier];
-      }else q.model.root.visible=this.camera.position.distanceTo(q.model.root.position)>4.17;
+      }else{
+        if(q.model.nod>0||q.model.settling)q.model.pose(dt,null,motion,this.animation);
+        q.model.root.visible=this.camera.position.distanceTo(q.model.root.position)>4.17;
+      }
     }
     if(this.lineup.enabled){
       if(!this.lineup.frame(this.camera,dt)){
@@ -485,6 +490,7 @@ export class Player{
       if(p.until<now){p.el.remove();this.bubbles.delete(id);continue}
       this.positionTag(p.el,id==='local'||id===this.room.self?this.local:this.others.get(id)?.model,.08);
     }
+    drawRadio(this,now);
     if(driveMode&&!this.photo)updateHUD(this,now);
     this.audio.tick(dt,this.v,this.driving,this.u.gas,this.local.rev,this.world.weather===2,this.build.engine);
     this.frameCount++;

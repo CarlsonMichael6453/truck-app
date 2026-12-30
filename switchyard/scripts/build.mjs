@@ -1,3 +1,4 @@
+import {clips,shell} from '../shared/app-shell.mjs';
 import {readFileSync as read,writeFileSync as write,mkdirSync as mkdir,statSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {build,transform} from 'esbuild';
@@ -34,9 +35,10 @@ for(const n of [192,512])add('icon-'+n+'.png',mark(n));
 add('favicon.ico',icon());
 for(const name of ['Anton-Regular.ttf','Figtree.ttf'])add('fonts/'+name,read('media/fonts/'+name));
 const audio={};
-for(const key of ['engine_idle','engine_mid','engine_high','horn','door_clunk','tailgate','thud_a','skid_a']){
+for(const key of clips){
   const path='audio/'+key+'.wav',data=read('media/'+path);audio[key]=uri('audio/wav',data);add(path,data);
 }
+if(assets.size!==shell.length||shell.some(key=>!assets.has(key)))throw Error('App shell and public asset list disagree');
 const hash=createHash('sha256');
 for(const [key,buffer] of assets)hash.update(key).update(buffer);
 const version=hash.digest('hex').slice(0,16);

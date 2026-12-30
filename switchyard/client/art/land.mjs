@@ -67,7 +67,7 @@ export function paving(scene,m){
           const p=path[j-1],q=path[j];if(inPlaza(p.x,p.z)||p.d<12&&ri!==0||road.distance-q.d<12)continue;
           if(ri===0&&p.d<49)continue;
           strip(edge,edge+dir*.145,.021,line,0xf2edd9,[p,q]);
-          if((j%10<4||ri===6)&&ri!==5){
+          if((j%10<4||ri===6||ri===0&&p.x>47&&p.x<202)&&ri!==5){
             strip(dir*.097,dir*.186,.024,line,0xffb339,[p,q]);
           }else if(ri===5&&j%6<3&&dir===1)strip(-.078,.078,.024,line,0xf1e7c8,[p,q]);
         }
@@ -105,7 +105,7 @@ export function paving(scene,m){
     for(const s of [-1,1])k.cyl(m.iron,x+s*cx*1.46,y+1.274,z+s*cz*1.46,.072,2.543,6);
   }
   k.finish(scene,noCast);
-  return {pavement,lot};
+  return {pavement,lot,gravel};
 }
 export function span(scene,m){
   const k=new Kit('Redspan tied arch');
@@ -114,6 +114,17 @@ export function span(scene,m){
   const arc=x=>19.2*Math.sin((x-lo)*PI/(hi-lo))**.824+.76;
   for(const dir of [-1,1]){
     const side=z+dir*7.46;
+    for(const foot of [lo,hi]){
+      const sign=foot===lo?1:-1;
+      k.box(m.concrete,foot,.221,side,2.82,.56,1.83,.084);
+      k.box(m.iron,foot,.583,side,2.07,.148,1.39,.028);
+      k.box(red,foot+sign*.188,.894,side,1.426,.548,1.069,.056);
+      for(const d of [-1,1]){
+        k.rod(red,[foot-sign*.411,.807,side+d*.491],[foot+sign*1.382,2.037,side+d*.321],.132,6);
+        for(let j=-2;j<=2;j++)k.cyl(m.iron,foot+j*.414,.676,side+d*.601,.064,.146,6);
+        for(let j=-1;j<=1;j++)k.cyl(white,foot+j*.397+sign*.174,.897,side+d*.536,.051,.057,6,AZ);
+      }
+    }
     for(let i=0;i<52;i++){
       const a=mix(lo,hi,i/52),b=mix(lo,hi,(i+1)/52),h=ground(a+.01,z),next=ground(b-.01,z);
       for(const kx of [.16,.79,1.23]){
@@ -132,6 +143,18 @@ export function span(scene,m){
         k.rod(red,[a,arc(a),z-7.46],[a,arc(a),z+7.46],.195,7);
         if(i<46)for(const s of [-1,1])k.rod(red,[a,arc(a)-.141,z+s*7.26],[a+10,arc(a+10)-.141,z-s*7.26],.105,7);
         k.box(m.glow,a,arc(a)-.297,z,.36,.112,2.65);
+      }
+      if(i%4===0){
+        k.box(white,a,h+.71,side-dir*.134,.187,.866,.153);
+        k.box(m.glow,a,h+.958,side-dir*.227,.191,.12,.052,0,undefined,0xff9132);
+        k.box(m.glow,a,h+.502,side-dir*1.034,.124,.067,.12,0,undefined,0xffb64c);
+      }
+      if(i%4===2&&i>=6&&i<=46){
+        const lampY=ground(a,z)+5.743;
+        k.rod(m.iron,[a,h+.34,side],[a,lampY-.54,side],.096,7);
+        k.rod(m.iron,[a,lampY-.54,side],[a,lampY,side-dir*1.611],.067,6);
+        k.box(m.iron,a,lampY+.017,side-dir*1.814,.298,.114,.991,.026);
+        k.box(m.glow,a,lampY-.061,side-dir*1.814,.243,.056,.823);
       }
       if(i%13===0)k.box(m.concrete,a,h-4.23,side,2.174,8.5,2.016);
     }

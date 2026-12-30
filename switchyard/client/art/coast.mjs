@@ -83,24 +83,46 @@ void main(){
   col+=sunColor*smoothstep(.99944,.99962,a)*(1.-cloud*.78)*4.4;
   vec2 star=vec2(atan(d.x,d.z),asin(clamp(d.y,-1.,1.)))*163.;
   float s=step(.991,noise2((floor(star)+.5)/256.))*(1.-smoothstep(.006,.19,length(fract(star)-.5)));
-  col+=vec3(s)*smoothstep(.05,.35,y)*night;
-  col=mix(col,vec3(.27,.355,.41),cloud*.51);
+  col+=vec3(s)*smoothstep(.05,.35,y)*night*(1.-cloud);
+  col=mix(col,mix(vec3(.27,.355,.41),vec3(.024,.043,.094),night),cloud*.562);
   gl_FragColor=vec4(col,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 const seaFragment=uniforms+`
 void main(){
-  vec2 p=vWorld.xz*vec2(.019,.057);
-  float wave=fbm(p+clockTime*vec2(.002,.007));
+  // Two opposing swells and three ripple scales. Use long wavelengths at
+  // grazing angles, where a fine normal map loses contrast in its mip chain.
+  vec2 p=vWorld.xz;
+  float dist=length(cameraPosition-vWorld);
+  float t=clockTime;
+  vec2 a=p*vec2(.00079,.00265)+t*vec2(.00021,.00061);
+  vec2 b=p.yx*vec2(.00179,.00056)-t*vec2(.00065,.00023);
+  float low=noise2(a)*.58+noise2(b)*.42;
+  float wave=noise2(a*3.41+b*.24)*.52+noise2(b*4.66-a*.69)*.48;
+  float ripples=noise2(a*9.7+vec2(0.,t*.0027));
+  float ripple2=noise2(b*5.41-vec2(t*.0027,0.));
+  float chop=(.076+.087*cloud);
   vec3 eye=normalize(cameraPosition-vWorld);
-  vec3 n=normalize(vec3(.17*(wave-.5),1.,.18*(noise2(p*1.49-clockTime*.003)-.5)));
-  float fres=pow(1.-abs(dot(n,eye)),3.);
-  float shine=max(0.,dot(reflect(-sunDir,n),eye));
-  vec3 water=seaColor*(.68+wave*.68);
-  water=mix(water,horizon,.37*fres)+sunColor*(.6*pow(shine,31.)+2.*pow(shine,320.));
-  water+=smoothstep(.813,.94,wave)*.166;
-  water=mix(water,horizon,smoothstep(292.,814.,length(cameraPosition-vWorld))*.6);
+  vec3 n=normalize(vec3((low-.5)*.33+chop*(ripples-.5),1.,
+        (wave-.5)*.37+chop*(ripple2-.5)));
+  float fres=pow(max(0.,1.-abs(dot(n,eye))),3.);
+  vec3 env=reflect(-eye,n);
+  float shine=max(0.,dot(sunDir,env));
+  vec3 sky=mix(horizon,topColor,smoothstep(-.02,.491,env.y));
+  vec3 reflection=mix(seaColor,sky,.32+.46*smoothstep(-.064,.293,env.y));
+  vec3 water=seaColor*(.44+low*.43+wave*.51);
+  water=mix(water,reflection,(.14+.483*fres)*(1.-.31*cloud));
+  water+=sunColor*(.33*pow(shine,20.)+.85*pow(shine,97.)+2.67*pow(shine,427.))*(1.-cloud*.936);
+  float fleck=smoothstep(.759,.951,wave*.414+ripples*.586);
+  water+=vec3(.162,.22,.264)*fleck*(1.-night*.835);
+  // Distant windows and warm light lanes where the ferry channel faces town.
+  float coast=smoothstep(-.15,.92,eye.x)*(1.-smoothstep(-196.,-26.,p.x));
+  float refZ=p.y+env.z*(-228.-p.x)/min(-.1,env.x);
+  float band=pow(max(0.,noise2(vec2(refZ*.0011, .552))),6.);
+  water+=vec3(1.,.53,.22)*band*night*coast*(1.-cloud*.35);
+  vec3 haze=mix(horizon,mix(vec3(.274,.37,.42),vec3(.053,.082,.147),night),cloud*.58);
+  water=mix(water,haze,smoothstep(182.,617.,dist)*.591);
   gl_FragColor=vec4(water,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -119,13 +141,14 @@ export function coast(scene,{seed=777,radius=600,base=-1.35,water=true}={}){
   for(let layer=0;layer<3;layer++){
     const r=radius*(.92-.17*layer);
     const points=[];
-    for(let i=0;i<152;i++){
-      const a=i*TAU/152,amplitude=(Math.sin(4*a+layer*.37)+1.51)*.033+.019;
-      const h=r*(amplitude+.038*Math.sin(13*a+.77*layer)+.021*Math.sin(23*a+.8*layer)+rng()*.041);
+    for(let i=0;i<280;i++){
+      const a=i*TAU/280,amplitude=(Math.sin(4*a+layer*.37)+1.51)*.033+.019;
+      const h=r*(amplitude+.038*Math.sin(13*a+.77*layer)+.021*Math.sin(23*a+.8*layer)+.011*Math.sin(64*a+layer*.9)+rng()*.019);
       points.push([Math.sin(a)*r,Math.max(.011*r,h),Math.cos(a)*r]);
     }
-    range.patch(silhouette,152,1,(u,v,i)=>{
-      const p=points[i%152];return [p[0],v?p[1]:-radius*.18,p[2],(1-.184*layer)*(v?.94:1.29)];
+    range.patch(silhouette,280,7,(u,v,i)=>{
+      const p=points[i%280],band=Math.cos(i*.363+v*2.3+layer)*.062*v;
+      return [p[0],mix(-radius*.18,p[1],v),p[2],(1-.178*layer)*(1.75-v*.841+band)];
     });
   }
   const hills=range.finish(scene,{cast:false,receive:false});
@@ -134,7 +157,7 @@ export function coast(scene,{seed=777,radius=600,base=-1.35,water=true}={}){
     values.sunDir.set(...f.pos).normalize();values.sunColor.set(f.sun).multiplyScalar(hour===3?.29:1.14);
     values.topColor.set(f.top);values.horizon.set(f.mid);values.lowColor.set(f.low);
     values.seaColor.set(f.sea);params.cloud.value=cloud;params.night.value=hour===3?1:0;
-    silhouette.color.set(f.fog).lerp(new T.Color(0x6a7783),.36).multiplyScalar(hour===3?.59:.82);
+    silhouette.color.set(f.fog).lerp(new T.Color(0x6a7783),.36).multiplyScalar(hour===3?.733:.82);
   }
   function update(camera,clock){
     params.clockTime.value=clock;

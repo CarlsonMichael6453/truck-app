@@ -1,3 +1,4 @@
+import {vehicleLights} from './lamps.mjs';
 import * as T from 'three';
 import {Kit,PI,TAU,AX,RX,std,basic,group,signMat,paintMaterial,shadowBlob,dispose,metrics} from './kit.mjs';
 import {proportions,shell} from './shell.mjs';
@@ -25,8 +26,35 @@ function materials(b,g,detail){
   for(const [k,mat] of Object.entries(m))mat.name=k;
   return m;
 }
+// A knuckle turns, the rim spins inside it, and the caliper stays still.
+// Batch the four or six identical sets without losing their independent motion.
+const scratch=new T.Matrix4();
+function wheelInstances(root,hubs){
+  const first=hubs[0],sets=[];
+  for(const {part,kind} of [
+    ...first.spin.children.map(part=>({part,kind:'spin'})),
+    ...first.brake.children.map(part=>({part,kind:'brake'})),
+    {part:first.shade,kind:'shade'}
+  ]){
+    const mesh=new T.InstancedMesh(part.geometry,part.material,hubs.length);
+    mesh.name=part.name||'Tire contact';mesh.castShadow=part.castShadow;
+    mesh.receiveShadow=part.receiveShadow;mesh.renderOrder=part.renderOrder;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    // One conservative local bound covers full lock and axle articulation.
+    mesh.boundingSphere=new T.Sphere(new T.Vector3(0,.51,0),4.8);root.add(mesh);sets.push({mesh,kind});
+  }
+  for(const h of hubs){h.pivot.removeFromParent();h.shade.removeFromParent()}
+  return ()=>{
+    for(const [j,h] of hubs.entries()){
+      h.pivot.updateMatrix();h.spin.updateMatrix();h.shade.updateMatrix();
+      scratch.multiplyMatrices(h.pivot.matrix,h.spin.matrix);
+      for(const {mesh,kind} of sets)mesh.setMatrixAt(j,kind==='spin'?scratch:kind==='brake'?h.pivot.matrix:h.shade.matrix);
+    }
+    for(const {mesh} of sets)mesh.instanceMatrix.needsUpdate=true;
+  };
+}
 export class Truck{
-  constructor(b,detail=2){
+  constructor(b,detail=2,{instance=true}={}){
     this.build={...b};this.detail=detail;
     const root=this.root=group(b.id),g=this.g=proportions(b),m=this.m=materials(b,g,detail);
     const body=this.body=group('Suspended chassis',root),kit=new Kit('Body & interior');
@@ -49,15 +77,17 @@ export class Truck{
       const gap=i&&g.s.dual_gap?g.s.dual_gap:0;
       for(const off of gap?[-gap*.5,gap*.5]:[0]){
         const x=sign*(g.t.axle+off),pivot=group('Steering knuckle',root);
-        const spin=first?wheel:wheel.clone();pivot.add(spin);pivot.add(first?brake:brake.clone());
+        const spin=first?wheel:wheel.clone();const caliper=first?brake:brake.clone();pivot.add(spin,caliper);
         pivot.position.set(x,g.t.radius,z);pivot.rotation.y=sign<0?PI:0;
-        const shade=shadowBlob(root,width*2.87,g.t.radius*2.19,.024,.99,2.42);
+        const shade=first?shadowBlob(root,width*2.87,g.t.radius*2.19,.024,.99,2.42):this.hubs[0].shade.clone();
+        if(!first)root.add(shade);
         shade.position.set(x,.026,z);
-        this.hubs.push({x,z,sign,i,pivot,spin,shade});first=false;
+        this.hubs.push({x,z,sign,i,pivot,spin,shade,brake:caliper});first=false;
       }
     }
+    if(instance){this.syncWheels=wheelInstances(root,this.hubs);this.scatter=vehicleLights(body,g,lightColors[b.light])}
     this.travel=0;this.roll=0;this.pitch=0;this.bounce=0;this.velocity=0;this.height=0;this.initial=true;
-    this.gateOpen=false;this.rev=0;this.flex=0;this.lights=true;
+    this.gateOpen=false;this.rev=0;this.flex=0;this.nod=0;this.settling=false;this.lights=true;
     this.pose(1/60);
   }
   pose(dt,s=null,motion=true,hang=0,interior=false){
@@ -84,8 +114,10 @@ export class Truck{
     this.pitch=mix(this.pitch,frame.pitch-(motion?accel*.0035:0),response);
     this.roll=mix(this.roll,frame.roll+(motion?lat*.0046:0)+bodyFlex*.072+rev*.011*Math.sin(hang*42),response);
     const bounce=clamp(this.height-groundOffset,-.098,.098);
-    body.position.y=t.sprung+bounce+.011*rev;
-    body.rotation.set(this.pitch,this.rev*.003,this.roll,'YXZ');
+    const dip=motion&&this.nod>0?Math.sin(this.nod*TAU)*Math.sin(this.nod*PI):0;
+    this.nod=Math.max(0,this.nod-dt*1.06);this.settling=dip!==0;
+    body.position.y=t.sprung+bounce+.011*rev-.025*dip;
+    body.rotation.set(this.pitch+.039*dip,rev*.003,this.roll,'YXZ');
     this.blob.rotation.set(-PI/2+frame.pitch,0,frame.roll,'ZXY');
     const sn=Math.sin(root.rotation.y),cs=Math.cos(root.rotation.y);
     for(const {x,z,pivot,spin,shade,sign,i} of hubs){
@@ -95,11 +127,14 @@ export class Truck{
       spin.rotation.x=sign*(this.travel/t.radius);
       shade.position.y=ground+.032;shade.rotation.set(-PI/2+frame.pitch,0,frame.roll,'ZXY');
     }
+    if(moving||this.wasMoving||this.lastFlex!==bodyFlex)this.syncWheels?.();
+    this.wasMoving=moving;this.lastFlex=bodyFlex;
     this.gate.rotation.x=mix(this.gate.rotation.x,this.gateOpen?-PI*.5:0,motion?response:1);
     this.dials?.(s,rev,hang,interior);
     this.rev=Math.max(0,this.rev-dt*1.44);
     m.lamp.emissiveIntensity=this.lights?1.66:.02;
     m.brake.emissiveIntensity=moving&&(accel<-2.5||s.braking)?2.5:this.lights?.39:.093;
+    this.scatter?.(this.lights,m.brake.emissiveIntensity,s?[.074,.232,.672,1][root.parent?.userData?.hour??1]:0);
     m.reverse.emissiveIntensity=moving&&s.speed<-.06?2:0;
     m.red.color.set(m.brake.emissiveIntensity>1?0xffbbb1:0xe23f25);
   }

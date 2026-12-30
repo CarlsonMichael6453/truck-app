@@ -174,6 +174,7 @@ export function dispose(root){
   const geos=new Set(),materials=new Set(),maps=new Set();
   root.traverse(o=>{
     if(o.geometry)geos.add(o.geometry);
+    if(o.isInstancedMesh)o.dispose();
     if(o.material)for(const m of [].concat(o.material))if(!m.userData.persistent)materials.add(m);
   });
   for(const m of materials){

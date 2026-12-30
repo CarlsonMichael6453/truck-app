@@ -81,17 +81,24 @@ export function toolbar(g){
   const room=g.room;
   const state=room.active?'live':room.state==='solo'?'solo':'waiting';
   const crew=room.active?room.room?.crew.filter(x=>x.online).length:0;
+  const key=[state,crew,g.prefs.sound,g.mode].join('/');
+  if(g.toolbarKey===key)return;
+  g.toolbarKey=key;
+  const focused=document.activeElement;
+  const target=focused?.closest('#nav,#topTools,#go')?.id;
+  if(byId('go').children.length)byId('go').innerHTML=button('drive','arrow','Cruise','primary go-drive')+button('crew','crew',room.active?'My crew':'Invite','line');
   byId('topTools').innerHTML=`<div id="network" class="${state}"><i></i>${state==='live'?(location.hostname==='127.0.0.1'?'Local meet':'Private meet'):state==='solo'?'Solo':'Connecting'}</div>`+
     round('sound',g.prefs.sound?'sound':'muted',g.prefs.sound?'Mute sound':'Turn sound on','quiet')+round('settings','settings','Settings','quiet');
   byId('nav').innerHTML=button('garage','garage','Garage',g.mode==='garage'?'active':'')+
     button('drive','drive','Cruise',g.mode==='drive'?'active':'')+button('crew','crew','Crew'+(crew?' · '+crew:''));
+  if(target&&focused.dataset.act)byId(target).querySelector('[data-act="'+focused.dataset.act+'"]')?.focus({preventScroll:true});
 }
 export function hero(g){
   const b=g.build,s=specOf(b),i=fleet.indexOf(s);
   byId('hero').innerHTML=`<div class="truck-name"><button class="nameplate" data-act="fleet" aria-label="Choose truck">
     <small>${esc(s.brand)} <i></i> ${esc(s.role)}</small><strong>${esc(s.model)} ${icon('down',19)}</strong></button>
     <div class="stepper row">${round('prev','prev','Previous truck')}<span>${String(i+1).padStart(2,'0')}<em>/</em>15</span>${round('next','next','Next truck')}</div></div>
-    ${g.inspect?'<div class="inspect row"><strong>'+esc(g.inspect.name)+'</strong>'+button('take','check','Use build','primary')+round('cancel-preview','close','Cancel preview')+'</div>':''}`;
+    ${g.inspect?'<div class="inspect row"><strong>'+(g.inspect.watch?'<i class="watch" aria-label="Live"></i>':'')+esc(g.inspect.name)+'</strong>'+button('take','check','Use build','primary')+round('cancel-preview','close','Cancel preview')+'</div>':''}`;
 }
 export function tools(g){
   const c=g.shop;

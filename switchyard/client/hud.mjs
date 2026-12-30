@@ -1,3 +1,4 @@
+import {convoy} from './crew.mjs';
 import {button,icon,esc,round} from './icons.mjs';
 import {byId,active} from './garage.mjs';
 import {pointsOfInterest,roads,routes,wrap,clamp,inlet,shore,south} from '../shared/roads.mjs';
@@ -55,7 +56,10 @@ export function paintMap(canvas,g,large=false){
     c.beginPath();c.arc(px,py,large?17:21,0,Math.PI*2);c.strokeStyle='#6ff4ce';c.lineWidth=5;c.stroke();
     dot(p,'#6ff4ce',large?8:10);
   }
-  if(g.room.active)for(const buf of g.room.slots.values())if(buf.length)dot(buf.at(-1),'#62ecdc',large?9:10);
+  if(g.room.active)for(const [id,buf] of g.room.slots)if(buf.length){
+    const lead=g.follow===id;
+    dot(buf.at(-1),lead?'#fae063':'#62ecdc',lead?14:large?9:10);
+  }
   const [px,py]=xy(g.v.x,g.v.z);c.save();c.translate(px,py);c.rotate(-g.v.yaw);
   const sz=large?16:19;c.beginPath();c.moveTo(0,-sz);c.lineTo(.78*sz,sz*.88);c.lineTo(0,sz*.48);c.lineTo(-.78*sz,sz*.88);c.closePath();
   c.strokeStyle='#111e24';c.lineWidth=5;c.stroke();c.fillStyle='#ff7f42';c.fill();c.restore();
@@ -86,7 +90,7 @@ export function roadUI(g){
   g.lastMap=0;g.lastText='';
 }
 export function updateHUD(g,now){
-  const v=g.v;const r=g.run;
+  const v=g.v;const r=g.run,friend=convoy(g);
   if(!byId('speed'))return;
   if(now-g.lastMap>96){
     paintMap(byId('radar'),g);g.lastMap=now;
@@ -109,6 +113,13 @@ export function updateHUD(g,now){
       <small>${fmt(elapsed)} &nbsp; ${miles(Math.hypot(p.x-v.x,p.z-v.z),g.prefs.units)}</small></span></button>`;
     }
   }else if(g.room.state==='retry')msg='<div class="chip">Reconnecting…</div>';
+  else if(friend){
+    const {o,position:p,name}=friend,distance=Math.hypot(p.x-v.x,p.z-v.z);
+    const angle=-wrap(Math.atan2(p.x-v.x,p.z-v.z)-v.yaw);
+    const arrow='<i style="transform:rotate('+(Math.round(angle*57.296)-90)+'deg)">'+icon('arrow',19)+'</i>';
+    const speed=Math.round(Math.abs(p.speed)*(g.prefs.units?2.236936:3.6))+(g.prefs.units?' mph':' km/h');
+    msg='<button class="glass route-summary convoy" data-act="follow:'+o.id+'" aria-label="Stop following '+esc(name)+'">'+arrow+'<span><b>'+esc(name)+'</b><small>'+miles(distance,g.prefs.units)+' · '+speed+'</small></span></button>';
+  }
   else if(g.pin>=0&&pointsOfInterest[g.pin]){
     const point=pointsOfInterest[g.pin],distance=Math.hypot(point.x-v.x,point.z-v.z);
     const angle=-wrap(Math.atan2(point.x-v.x,point.z-v.z)-v.yaw);
@@ -116,7 +127,13 @@ export function updateHUD(g,now){
     msg='<button class="glass route-summary meetup" data-act="map">'+arrow+'<span><b>'+point.name+'</b><small>'+(distance<36?'Arrived':miles(distance,g.prefs.units))+'</small></span></button>';
   }
   else if(g.room.active)msg=`<button class="glass" data-act="crew">${icon('crew')}${g.room.room?.crew.filter(x=>x.online).length??1} in meet</button>`;
-  if(msg!==g.lastText){byId('runInfo').innerHTML=msg;g.lastText=msg}
+  if(msg!==g.lastText){
+    const bar=byId('runInfo'),pending=bar.contains(document.activeElement);
+    if(!bar.matches(':active')){
+      bar.innerHTML=msg;g.lastText=msg;
+      if(pending)bar.querySelector('button')?.focus({preventScroll:true});
+    }
+  }
   if(byId('countdown').textContent!==counter)byId('countdown').textContent=counter;
 }
 export function cameraUI(g){

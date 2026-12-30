@@ -233,6 +233,17 @@ export function shell(k,b,g,m,detail){
   else {
     g.eye=[g.driverX,sw+.331,mix(c0,c1,.385)];
     k.box(m.dark,0,sw-.11,(c1+c0)*.5,W*1.85,.24,c1-c0);
-    for(const a of [-1,1])k.box(m.trim,a*g.driverX,sw+.051,c0+.35,.45,.56,.17,0,undefined,[0xa76136,0x47494c,0x7d2a29,0xe3d3ab,0x2e6175][b.cabin]);
+    const leather=[0xa76136,0x47494c,0x7d2a29,0xe3d3ab,0x2e6175][b.cabin];
+    const seatZ=g.crew?c1-1.106:mix(c0,c1,.278);
+    for(const a of [-1,1]){
+      k.box(m.trim,a*g.driverX,sw-.094,seatZ,.485,.571,.156,0,[-.127,0,0],leather);
+      k.box(m.trim,a*g.driverX,sw+.222,seatZ-.023,.29,.189,.147,.039,undefined,leather);
+      for(const q of [-1,1])k.box(m.steel,a*g.driverX+q*.079,sw+.186,seatZ-.027,.017,.146,.017);
+      k.box(m.dark,a*W*.91,sw-.016,(c0+c1)*.5,.051,.081,c1-c0-.094);
+    }
+    k.box(m.dark,0,sw+.012,c1-.166,W*1.74,.076,.296,.022);
+    k.ring(m.dark,g.driverX,sw-.005,c1-.514,.178,.021,16,[-.24,0,0],0xaaaaaa,4);
+    k.box(m.dark,0,g.top-.119,c1-.376,.307,.068,.024);
+    k.box(m.dark,0,g.top-.069,c1-.357,.019,.102,.02);
   }
 }

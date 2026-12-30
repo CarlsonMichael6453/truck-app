@@ -1,3 +1,4 @@
+import {shell} from '../shared/app-shell.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,12 +16,9 @@ export async function start({port=0,root=fileURLToPath(new URL('../dist/web/',im
   const upgrades=budget(5,30), requests=budget(160,320);
   let origin='',authority='';
   const files=new Map();
-  if(fs.existsSync(root)){
-    for(const entry of fs.readdirSync(root,{recursive:true,withFileTypes:true})){
-      const name=path.join(entry.parentPath,entry.name);
-      const key='/'+path.relative(root,name).replaceAll('\\','/');
-      if(entry.isFile()&&mime[path.extname(name)]&&!key.includes('..')&&!key.includes('/.'))files.set(key,name);
-    }
+  for(const asset of [...shell,'worker.js']){
+    const full=path.resolve(root,asset);
+    if(fs.lstatSync(full,{throwIfNoEntry:false})?.isFile()&&mime[path.extname(full)])files.set('/'+asset,full);
   }
   const server=http.createServer({maxHeaderSize:8192,requestTimeout:10000,headersTimeout:6000},(req,res)=>{
     const fail=code=>{res.writeHead(code,{'Cache-Control':'no-store'});res.end()};

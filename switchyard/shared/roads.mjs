@@ -136,6 +136,14 @@ export const structures=[
   [340,-54,19,14,'Depot'],[277,-25,17,12,'Depot'],[245,-37,11,14,'Depot'],
   [96,58,17,13,'Depot'],[58,84,6,22,'Containers'],[123,69,8,11,'Silo'],[67,94,12,8,'Depot']
 ];
+// Narrow obstacles share the authority's spatial index. Leave the two
+// openings at the ends of the quay accessible and every parking bay free.
+for(const side of [-1,1]){
+  place('solid',side*6.92,42,.39);
+  for(const z of [-18,7.623,33.246])place('solid',side*17,z,.15);
+  for(let j=0;j<45;j++)place('solid',-26.953,side*(2.56+j*1.474),.203);
+}
+for(let j=0;j<10;j++)place('solid',-26.14,j*9.6-42,.326);
 const rng=random(1703);
 for(const [x,z,dx,dz] of structures){
   for(let a=x-dx+3;a<x+dx;a+=5.8)for(let b=z-dz+3;b<z+dz;b+=5.8)place('solid',a,b,3.8);

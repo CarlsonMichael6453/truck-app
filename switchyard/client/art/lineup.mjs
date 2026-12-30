@@ -55,7 +55,7 @@ export class Lineup {
     center.set(0,0,0);
     for(const {model} of crew)center.add(model.root.position);
     center.multiplyScalar(1/n);center.y+=n>4&&studio?.85:1.083;
-    if(studio&&n>4)center.z+=1.83;
+    if(studio&&n>4)center.z+=2.17;
     const f=this.snap||g.prefs.motion?1:1-Math.exp(-6.9*dt);
     this.aim.lerp(center,f);
     const angle=this.angle+(studio?.055:g.local.root.rotation.y+.273);
@@ -73,7 +73,7 @@ export class Lineup {
       for(const x of [-width,width])for(const y of [0,q.top+q.t.sprung+.416])for(const z of [q.rear-.165,q.front+.21]){
         vertex.set(x,y,z).applyQuaternion(root.quaternion).add(root.position).sub(camera.position);
         const d=Math.max(.22,-vertex.dot(axis));
-        extent=Math.max(extent,Math.abs(vertex.dot(right))/(d*camera.aspect*.933),Math.abs(vertex.dot(up))/(d*(portrait?.661:.834)));
+        extent=Math.max(extent,Math.abs(vertex.dot(right))/(d*camera.aspect*.933),Math.abs(vertex.dot(up))/(d*(portrait?.661:.783)));
       }
     }
     this.span=mix(this.span,extent,f);camera.fov=clamp(Math.atan(this.span/this.zoom)*360/Math.PI,18,133);

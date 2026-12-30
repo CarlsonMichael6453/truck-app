@@ -3,6 +3,7 @@ import {factory,aliasName,specOf,fleet,validField,SIGNALS,hex} from '../shared/c
 import {inviteLink,isCode,cleanCode} from '../shared/wire.mjs';
 import {cameraUI,cameras,roadUI} from './hud.mjs';
 import {show,hide} from './sheets.mjs';
+import {crewChanged,crewName} from './crew.mjs';
 
 function download(url,name){
   const a=document.createElement('a');a.href=url;a.download=name;
@@ -11,8 +12,8 @@ function download(url,name){
 function confirmAction(g,title,detail,label,run){
   g.confirm={title,detail,label,run};show(g,'confirm');
 }
-function preview(g,name,build){
-  g.preview=null;g.inspect={name,build};g.compare=false;
+function preview(g,name,build,watch=null){
+  g.preview=null;g.inspect={name,build,watch};g.compare=false;
   g.shop.view(0);g.newTruck();g.refresh();
 }
 function saveBuild(g,name){
@@ -52,6 +53,10 @@ function preference(g,k,v){
   if(k==='sound'&&v)g.audio.start();
   if(k==='motion'&&v&&g.mode==='garage'){g.local.flex=0;g.shop.auto=false;tools(g);panel(g)}
   if(k==='camera')g.road?.reset();
+  if(k==='muted'||k==='hideNames'){
+    if(k==='muted'&&v)g.signals=[];
+    crewChanged(g);
+  }
   g.updatePrefs();g.refreshSheet();
 }
 function driverPreference(g,kind,member){
@@ -60,6 +65,7 @@ function driverPreference(g,kind,member){
   if(list.includes(member.tag))list.splice(list.indexOf(member.tag),1);
   else{if(list.length>=64){g.toast('This list is full. Manage it under Privacy.');return}list.push(member.tag)}
   const bubble=g.bubbles.get(member.id);if(bubble){bubble.el.remove();g.bubbles.delete(member.id)}
+  g.signals=g.signals.filter(q=>q.id!==member.id);crewChanged(g);
   g.room.privacy();g.store.flush();
   if(kind==='blocks')show(g,'crew');else g.refreshSheet();
 }
@@ -156,6 +162,7 @@ export async function routeAction(g,action){
       }
       g.lineup.set(!g.lineup.enabled);cameraUI(g);break;
     case 'pin':
+      if(i>=0)g.follow='';
       if(room.active){if(room.host)room.send('pin',{index:i})}
       else{g.localPin=i;g.refreshSheet()}
       break;
@@ -238,9 +245,19 @@ export async function routeAction(g,action){
     case 'reveal':if(room.host){g.reveal=!g.reveal;g.refreshSheet()}break;
     case 'copy-link':case 'copy-code':await copyInvite(g,act==='copy-link');break;
     case 'member':case 'report':if(member)show(g,act,a);break;
+    case 'follow':
+      if(g.follow===a){g.follow='';hide(g);g.toast('Convoy marker cleared.');break}
+      if(!room.active||!member?.online||member.zone!=='road'){g.toast('That driver is off the road.');break}
+      if(g.run&&!g.run.finish){g.toast('Finish the route before choosing a convoy marker.');break}
+      await g.changeMode('drive');
+      if(room.room?.crew.some(o=>o.id===a&&o.online&&o.zone==='road')){
+        g.follow=a;
+        g.toast('Following '+crewName(g,member)+'. Tap the compass to stop.');
+      }
+      break;
     case 'inspect':
       if(!member)return;
-      await g.changeMode('garage');preview(g,p.hideNames?'Crew preview':aliasName(member.alias),member.build);
+      await g.changeMode('garage');preview(g,crewName(g,member),member.build,member.online?member.id:null);
       break;
     case 'mute':driverPreference(g,'mutes',member);break;
     case 'block':if(member)confirmAction(g,'Block this driver?',room.host?'They will also be removed from this meet.':'Your trucks and signals will be hidden from one another.','Block',()=>driverPreference(g,'blocks',member));break;

@@ -1,5 +1,6 @@
 import {SIGNALS,TIMES,WEATHER,REPORTS,aliasName,specOf,options,MAX_CREW} from '../shared/catalog.mjs';
 import {routes,pointsOfInterest} from '../shared/roads.mjs';
+import {recentSignals} from './crew.mjs';
 import {cleanCode,showCode,inviteLink} from '../shared/wire.mjs';
 import {icon,esc,button,round} from './icons.mjs';
 import {byId,active,slider,fleetSheet} from './garage.mjs';
@@ -139,7 +140,8 @@ function member(g,id){
     <strong>${g.prefs.hideNames?'Driver':aliasName(o.alias)} · ${o.slot+1}</strong><small>${s.brand} ${s.model}</small>
     <small>${options.finish[b.finish]} · ${options.wheel[b.wheel]} · ${options.tire[b.tire]}</small></div></div>`+
     button('inspect:'+id,'eye','Preview in my garage','full primary')+
-    note('Preview their current setup privately. Choose Use build to apply it, or close the preview to keep your own.')+
+    note(o.online?'See live edits privately. Choose Use build to apply their setup. Close the preview to keep your own.':'Preview the last setup this driver shared.')+
+    (o.online&&o.zone==='road'?button('follow:'+id,'arrow',g.follow===id?'Stop following':g.mode==='garage'?'Cruise and follow':'Follow on compass','full line')+note('A private marker points to this truck. You steer and choose your own pace.'):'')+
     row('Privacy',pair(button('mute:'+id,muted?'sound':'muted',muted?'Unmute':'Mute'),button('report:'+id,'flag','Report'))+
     button('block:'+id,'shield','Block driver','full danger')+
     note('Mute hides their signals. Blocking hides both trucks and signals from one another. Hosts also remove a blocked driver from this meet.'))+
@@ -168,7 +170,7 @@ export function markup(g,key,arg){
     case 'crew':return [g.room.active?'Private meet':'Crew',crew(g)];
     case 'member':return ['Driver',member(g,arg)];
     case 'signals':return ['Quick signals',note(g.room.active?'Only drivers in this meet can see your signal.':'You’re driving solo. Try an emote here, or invite a friend to see it.')+
-      `<div class="options two signals">${SIGNALS.map((s,i)=>button('signal:'+i,['signal','star','drive','pin','arrow','shutter','garage','flag','truck','time','check','horn'][i],s)).join('')}</div>`];
+      `<div class="options two signals">${SIGNALS.map((s,i)=>button('signal:'+i,['signal','star','drive','pin','arrow','shutter','garage','flag','truck','time','check','horn'][i],s)).join('')}</div>`+recentSignals(g)];
     case 'report':return ['Report a driver',note('Choose a reason. A receipt is returned by the room server. The server holds the room IDs and reason in memory for up to one hour. No third party receives this report.')+
       REPORTS.map((v,i)=>button('report-send:'+arg+':'+i,'flag',v,'full line')).join('')];
     case 'confirm':return [g.confirm.title,note(esc(g.confirm.detail)),pair(button('dismiss','','Cancel'),button('confirm','check',g.confirm.label,'danger'))];
@@ -194,6 +196,8 @@ export function show(g,key,arg='',refresh=false){
   if(!wasOpen){
     g.input.clear();g.stopForMenu();dlg.showModal();g.pausedAt=performance.now();
   }
+  clearTimeout(g.radioTimer);
+  if(key==='signals'&&g.signals.some(q=>performance.now()-q.at<=30000))g.radioTimer=setTimeout(()=>{if(g.modal==='signals')g.refreshSheet()},3100);
   if(key==='map')paintMap(byId('mapOverview'),g,true);
   if(!refresh){
     body.scrollTop=0;
@@ -204,6 +208,6 @@ export function show(g,key,arg='',refresh=false){
 export function hide(g){
   if(!g.modal)return;
   if(g.mode==='drive'&&!g.photo&&g.run&&!g.room.active&&!g.run.finish)g.run.start+=performance.now()-g.pausedAt;
-  g.modal='';g.modalArg='';byId('sheet').close();byId('sheetToast').classList.remove('visible');g.input.clear();
+  clearTimeout(g.radioTimer);g.modal='';g.modalArg='';byId('sheet').close();byId('sheetToast').classList.remove('visible');g.input.clear();
   if(g.mode==='drive')byId('view').focus({preventScroll:true});
 }

@@ -1,3 +1,4 @@
+import {harborLights} from './lamps.mjs';
 import * as T from 'three';
 import {PI,TAU,Kit,std,basic,group,xyz,signMat,canvasTexture,gradientTexture,AX,RX,FLOOR,AZ} from './kit.mjs';
 import {land,terrain,ground,shore,objects,structures,random,mix,clamp} from '../../shared/roads.mjs';
@@ -94,7 +95,13 @@ function build(k,m,p,rng,index){
     const nameMat=signMat(name==='Mill'?'MILL   04':name==='Cannery'?'CANNERY':name==='Fish market'?'COLD STORAGE':'FREIGHT',{fg:'#e6d1a5',tracking:7,ratio:5.1});
     k.plane(nameMat,x-w-.183,y+h*.755,z,Math.min(13,d*1.43),2.143,[0,-PI/2,0]);
   }
-  if(!small)for(let j=-1;j<=1;j++)k.cyl(m.iron,x+w*j*.636,y+h+gable+.591,z-.311,.43,1.751,8);
+  if(!small)for(let j=-1;j<=1;j++){
+    const x0=x+w*j*.636;
+    k.cyl(m.iron,x0,y+h+gable+.292,z-.311,.424,2.37,10);
+    k.cyl(m.house,x0,y+h+gable+.066,z-.311,.581,.342,10,undefined,0x777f7f);
+    k.cyl(m.house,x0,y+h+gable+1.536,z-.311,.576,.178,10,undefined,0x787d74);
+    k.cyl(m.iron,x0,y+h+gable+1.322,z-.311,.479,.103,10);
+  }
 }
 function port(k,m){
   const rng=random(7611);
@@ -131,13 +138,28 @@ function port(k,m){
     k.cyl(m.iron,x+18.4,14.373,z,.274,9,6);
   }
   // Subdued silhouette across the water gives the night drive a horizon.
+  const windows=new Kit('Across the bay');
+  const night=basic(0xffe69e,{fog:false});
+  const stamp=random(651);
   for(let i=0;i<46;i++){
     const z=-128+rng()*409,x=-212-rng()*57;
     const height=6+rng()**2*38;
     k.box(m.house,x,height*.5-1,z,13.113,height+1,12.224,0,undefined,0x4f6271);
-    if(i%2)for(let v=4;v<height;v+=4.3)k.box(m.window,x+6.649,v,z,.2,.94,9.444,0,undefined,v%3?0x7c92ac:0xfbc380);
+    if(i%3){
+      k.box(m.house,x,height-.113,z,9.73,3.48,8.64,0,undefined,0x607681);
+      if(i%2)k.box(m.house,x+.91,height+.684,z-1.743,4.044,4.167,3.772,0,undefined,0x82898b);
+      if(i%7===0)k.cyl(m.iron,x,height+4.39,z,.118,9.3,5);
+    }
+    for(let v=2.4;v<height-1;v+=3.128){
+      for(let j=-2;j<=2;j++){
+        const hue=stamp(),lit=hue<.48;
+        const view=lit?windows:k,mat=lit?night:m.house;
+        view.plane(mat,x+6.573,v,z+j*2.173,1.414,1.565,[0,Math.PI/2,0],hue<.167?0xffc272:lit?0xc0def0:0x1a3747);
+      }
+    }
   }
   k.box(m.concrete,-240,-1.982,75,81,4.1,440);
+  return {lights:windows,mat:night};
 }
 function roadside(k,m,glows){
   const lamps=new Kit('Street lamp pools');
@@ -176,7 +198,7 @@ function roadside(k,m,glows){
   for(const d of [-1,1]){
     // Overhead string lamps along the meet apron, never across the lane.
     let last=[d*17,5.946,-18];
-    for(let j=0;j<26;j++){
+    for(let j=0;j<=26;j++){
       const point=[d*17,5.861-.949*Math.abs(Math.sin(PI*j/13)),j*1.971-18];
       k.rod(m.iron,last,point,.019,4);
       if(j%13===0)k.cyl(m.iron,d*17,2.967,point[2],.101,6.003,6);
@@ -190,14 +212,11 @@ export function harbor(scene,m){
   const k=new Kit('Breakwater • landmarks and yard'),rng=random(344);
   const glows=[];
   for(const [i,structure] of structures.entries())build(k,m,structure,rng,i);
-  port(k,m);plazaDetails(k,m);
+  const city=port(k,m);plazaDetails(k,m);
+  const windows=city.lights.finish(scene,{receive:false,cast:false});
   const lamps=roadside(k,m,glows);
   const lightGround=lamps.finish(scene,{receive:false,cast:false});
-  const haloGroup=group('Halos',scene);
-  const haloMaterial=new T.SpriteMaterial({map:gradientTexture(.77),color:0xffc07a,transparent:true,blending:T.AdditiveBlending,depthWrite:false});
-  for(const point of glows){
-    const glow=new T.Sprite(haloMaterial);glow.scale.set(3.786,3.786,1);glow.position.set(...point);haloGroup.add(glow);
-  }
+  const glow=harborLights(scene,glows);
   k.finish(scene,{cast:false,receive:true});
   const bob=[];
   for(let j=0;j<13;j++){
@@ -222,8 +241,9 @@ export function harbor(scene,m){
     const b=bird.finish(scene,{cast:false,receive:false});birds.push(b);
   }
   function update(clock,hour,tier,x,z){
-    haloGroup.visible=hour>1&&tier>0;lightGround.visible=hour>1;rotor.visible=hour>0;
-    for(const halo of haloGroup.children)halo.visible=halo.position.distanceToSquared(xyz(x,0,z))<11600;
+    windows.visible=hour>1&&x<92&&tier>0;
+    city.mat.color.set(hour===3?0xffd289:0x80716c).multiplyScalar(hour===3?.68:.39);
+    glow(hour,tier);lightGround.visible=hour>1;rotor.visible=hour>0;
     rotor.rotation.y=clock*.52;
     bob.forEach((h,i)=>{h.position.y=-1.412+.136*Math.sin(clock*1.15+i);h.rotation.z=.076*Math.sin(i+clock)});
     birds.forEach((b,i)=>{

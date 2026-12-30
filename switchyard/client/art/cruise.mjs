@@ -1,3 +1,4 @@
+import {roadLights} from './lamps.mjs';
 import * as T from 'three';
 import {PI,TAU,Kit,std,basic,group,xyz,signMat,gradientTexture,FLOOR,AX,AZ} from './kit.mjs';
 import {random,mix,clamp,wrap,ground,terrain,roads,routes,nearRoad,closeObjects,structures,inPlaza} from '../../shared/roads.mjs';
@@ -115,7 +116,7 @@ export class Cruise{
     const s=this.scene,m=this.m;
     switch(this.phase++){
       case 0:this.heightAt=landscape(s);break;
-      case 1:this.road=paving(s,m);span(s,m);break;
+      case 1:this.road=paving(s,m);this.illuminate=roadLights(this.road);span(s,m);break;
       case 2:this.forest=woodland(s,m,this.heightAt);break;
       case 3:this.village=harbor(s,m);break;
       case 4:this.tiles=coastTiles(s);this.ready=true;break;
@@ -125,7 +126,7 @@ export class Cruise{
   setTier(tier){this.tier=tier;this.rig.preset(tier);this.hour=-1}
   environment(h,w){
     if(h===this.hour&&w===this.weather)return;
-    this.hour=h;this.weather=w;
+    this.hour=h;this.weather=w;this.scene.userData.hour=h;
     const f=times[h],cloud=[1,.783,.435][w];
     this.sky.change(h,w);
     this.rig.sun.color.set(f.sun);this.rig.sun.intensity=f.strength*cloud;
@@ -209,6 +210,7 @@ export class Cruise{
       this.beam.target.position.set(x,y+.156,z).addScaledVector(fwd,16.41);
       this.beam.intensity=time===3?473:285;this.beam.color.set(lightColors[truck.build.light]);
     }
+    this.illuminate(truck,s,time,weather,lightColors[truck.build.light]);
     this.tiles(camera,this.tier);
     this.sky.update(camera,this.playTime);
     this.fx.animate(dt,this.playTime,camera,s,weather===2,this.tier);
