@@ -49,6 +49,9 @@ jobs:
 
       # Protocol, moderation, reconnect, input reconciliation, fixtures and
       # the original 34 regressions. Rooms run on loopback or a virtual clock.
+      # The rendered checks (test/net-browser.mjs, scripts/verify.mjs) are not
+      # run here: a hosted runner has no GPU and draws about one frame every
+      # two seconds, too slow to drive a truck. Run those on a real machine.
       - name: Core tests
         run: npm test
 
@@ -63,41 +66,3 @@ jobs:
             echo "The Switchyard build mentions the original game's backend."
             exit 1
           fi
-
-  rendered:
-    name: Two rendered players (software WebGL)
-    # Drives the real bundle in a browser. Hosted runners have no GPU, so the
-    # game renders slowly; treat a failure here as a prompt to rerun on a real
-    # machine rather than as a blocker.
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    continue-on-error: true
-    defaults:
-      run:
-        working-directory: switchyard
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: switchyard/package-lock.json
-
-      - name: Install locked packages
-        run: npm ci --ignore-scripts --no-audit --no-fund
-
-      - name: Build
-        run: npm run build
-
-      - name: Two players over the input stream, a drop and an offline spell
-        env:
-          SY_OUTPUT: ${{ runner.temp }}/switchyard-qa
-          SY_READY_MS: 120000
-        run: |
-          set -euo pipefail
-          browser="$(command -v google-chrome || command -v chromium-browser || command -v chromium || true)"
-          test -n "$browser"
-          SY_BROWSER="$browser" node test/net-browser.mjs

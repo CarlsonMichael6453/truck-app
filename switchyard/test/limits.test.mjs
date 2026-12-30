@@ -38,7 +38,8 @@ test('the visitor header counts only when the operator named it and the peer is 
   assert.equal(visitorOf(req(undefined,{})),'unknown');
 });
 test('one visitor filling their own allowance leaves every other visitor untouched',async t=>{
-  const s=await start({visitorHeader:'x-real-ip'});t.after(()=>s.close());
+  // A slow refill, so the outcome cannot depend on how fast this machine is.
+  const s=await start({visitorHeader:'x-real-ip',limits:{visitorUpgrades:[.02,LIMITS.visitorUpgrades[1]]}});t.after(()=>s.close());
   const greedy='198.51.100.7',held=[];
   let refused=0;
   for(let i=0;i<40;i++){
@@ -59,10 +60,10 @@ test('one visitor filling their own allowance leaves every other visitor untouch
   assert.equal(typeof await open(s,'203.0.113.11'),'object');
 });
 test('file requests are budgeted per visitor',async t=>{
-  const s=await start({visitorHeader:'x-real-ip',limits:{visitorRequests:[5,12]}});t.after(()=>s.close());
+  const s=await start({visitorHeader:'x-real-ip',limits:{visitorRequests:[.02,12]}});t.after(()=>s.close());
   const codes=[];
   for(let i=0;i<20;i++)codes.push(await get(s,'198.51.100.7'));
-  assert.ok(codes.filter(c=>c===429).length>=6,'the flood is refused: '+codes.join());
+  assert.deepEqual(codes.map(c=>c===429),Array.from({length:20},(_,i)=>i>=12),'twelve served, then refused: '+codes.join());
   assert.notEqual(await get(s,'203.0.113.9'),429);
 });
 test('rooms are budgeted per visitor and handed back when a room ends',async t=>{

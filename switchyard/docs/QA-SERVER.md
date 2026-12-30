@@ -22,6 +22,8 @@ npm run fixtures      # what the recorded fixtures produce with the current code
 SY_BROWSER=/path/to/chromium npm run net    # two rendered players; omit SY_BROWSER to use Edge
 ```
 
+`test/old-client.mjs` runs an earlier release's client against this server; its header says how.
+
 `npm test` is what CI runs on every push that touches `switchyard/`. Everything except `npm run net` is deterministic: the same code prints the same numbers on any machine.
 
 ## The virtual clock
@@ -142,7 +144,11 @@ The same tapes check the property prediction rests on: taking the pose the autho
 
 At these frame rates each frame carries six or seven steps, which exercises batching and the cushion at its limit; it says nothing about feel.
 
-**On GitHub's runner** the core job passes in about 20 seconds. The rendered job is included as a non-blocking job; on its first run the second player took longer than a fixed 15-second page-load wait under software rendering. That wait is now configurable. Treat a failure of that job as a prompt to run it on a real machine.
+**On GitHub's hosted runner** the core job passes in about 20 seconds. The rendered check was tried there twice and is not part of CI: with two software-rendered players the runner draws about one frame every two seconds, and at that rate the authority correctly treats a moving truck as stalled and stops it, so the trucks never get going. It needs a machine that manages at least a few frames a second.
+
+### The 0.9 client, unmodified
+
+`test/old-client.mjs` serves an earlier release's web bundle from this authority and drives two rendered players with it. Built from `main` at `98b0a35` (the build reproduced the 0.9 web shell fingerprint `a61c9dd728336e90` and the 2,330,813-byte offline file), the 0.9 client hosted, joined by link, drove on one control per packet, resumed by itself after a forced drop, and removed a guest, with no page error and nothing refused by the authority. The header of that file has the three commands to repeat it against any release.
 
 ## What this does not show
 
