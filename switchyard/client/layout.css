@@ -145,6 +145,8 @@ kbd{display:inline-block;background:#101c24ca;border:1px solid #fff5;min-width:2
 .guides::after{inset:-105% 0;border-inline:1px solid #fff5}
 #monitor{position:absolute;top:calc(var(--safe-t) + 94px);right:calc(var(--safe-r) + 16px);z-index:4;font:650 .729rem ui-monospace,Consolas,monospace;color:var(--teal);padding:8px 10px;background:#10212afb;border-radius:9px;pointer-events:none}
 .drive #monitor{right:auto;left:50%;transform:translateX(-50%)}
+.garage #monitor{top:auto;bottom:calc(var(--edge) + var(--safe-b) + 58px);right:auto;left:calc(var(--edge) + var(--safe-l))}
+#radio:not(:empty)~#monitor{visibility:hidden}
 .photo #monitor{display:none}
 /* Small tablets and split-screen */
 @media(max-width:1023px){
@@ -207,7 +209,6 @@ kbd{display:inline-block;background:#101c24ca;border:1px solid #fff5;min-width:2
   .swatches{grid-template-columns:repeat(auto-fit,minmax(44px,1fr));grid-template-columns:repeat(5,minmax(0,1fr))}
   .swatch{min-height:45px}
   #go{display:none}
-  #monitor{top:auto;bottom:calc(var(--bar) + var(--safe-b) + 15px)}
   .drive #monitor{top:auto;bottom:calc(var(--safe-b) + 217px)}
   #sheet{width:100%;max-width:100%;margin:auto 0 0;max-height:calc(100% - var(--safe-t) - 23px);border-bottom:none;border-radius:21px 21px 0 0;padding-bottom:var(--safe-b)}
   #sheetBody{padding:16px 17px 22px}
@@ -370,7 +371,13 @@ kbd{display:inline-block;background:#101c24ca;border:1px solid #fff5;min-width:2
 
 #radio{display:block;pointer-events:none;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--safe-b) + 83px);background:#122128eb;border:1px solid #a6dfd275;z-index:3;max-width:90%;width:max-content;font-weight:700;color:#dcf7ec;font-size:.875rem;text-align:center;padding:9px 13px;border-radius:12px;box-shadow:0 4px 16px #0004}
 #radio:empty,.photo #radio{display:none}
+.garage #radio{bottom:calc(var(--safe-b) + var(--edge) + 58px)}
+.drive #radio{bottom:calc(var(--safe-b) + 148px)}
 .drive.touch #radio{bottom:calc(var(--safe-b) + 214px)}
+.drive:not(.touch):has(#radio:not(:empty)) #toast{bottom:calc(var(--safe-b) + 212px)}
+@media (orientation:portrait) and (min-width:600px){
+  .drive.touch #radio,.drive.touch #monitor{bottom:calc(var(--safe-b) + 272px)}
+}
 .radio-log{list-style:none;padding:9px 12px;background:#0e161b;border-radius:12px;margin:14px 0 4px}
 .radio-log li{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;font-size:.86rem;padding:5px;color:#e5ecf1}
 .radio-log li span{color:#96e4cf;font-weight:700}
@@ -390,5 +397,7 @@ kbd{display:inline-block;background:#101c24ca;border:1px solid #fff5;min-width:2
 }
 @media(max-height:560px){
   .drive.touch #radio{bottom:calc(var(--safe-b) + 96px);max-width:54vw}
-  #radio{font-size:.77rem;bottom:64px}
+  #radio{font-size:.77rem}
+  .drive:not(.touch) #radio{bottom:calc(var(--safe-b) + 98px)}
+  .garage #radio{bottom:calc(var(--safe-b) + 68px)}
 }

@@ -1,3 +1,4 @@
+import {drawTags} from './tags.mjs';
 import * as T from 'three';
 import {receiveDesign,syncDesigns} from './design.mjs';
 import {openGarage} from './save.mjs';
@@ -149,7 +150,7 @@ export class Player{
       this.newTruck();this.replicas();
     }
     let monitor=byId('monitor');
-    if(p.stats&&!monitor){monitor=document.createElement('div');monitor.id='monitor';this.root.append(monitor)}
+    if(p.stats&&!monitor){monitor=document.createElement('div');monitor.id='monitor';byId('stage').append(monitor)}
     if(monitor)monitor.hidden=!p.stats;
     this.audio.volume();this.resize();
     if(!initial){this.store.queue();toolbar(this);if(this.mode==='drive')roadUI(this)}
@@ -483,21 +484,6 @@ export class Player{
       case 'receipt':hide(this);this.toast('Report held on this room server · '+m.receipt,5000);break;
     }
   }
-  positionTag(el,model,offset=0){
-    if(!model?.root.visible||this.photo){el.hidden=true;return}
-    const pt=model.root.position.clone();pt.y+=model.g.top+model.g.t.sprung+.61+offset;pt.project(this.camera);
-    if(Math.abs(pt.z)>1||Math.abs(pt.x)>1||Math.abs(pt.y)>1){el.hidden=true;return}
-    const w=this.canvas.clientWidth,h=this.canvas.clientHeight;
-    const side=offset?Math.min(w*.5,93):69;
-    const x=Math.round(clamp((pt.x+1)*w/2,side,w-side)),y=Math.round((1-pt.y)*h/2);
-    if(this.mode==='garage'){
-      const hero=byId('hero'),top=hero.offsetTop+hero.offsetHeight;
-      // Suppressed speech is still visible in the separate crew radio.
-      if(y<top+(offset?43:35)&&(w<744||x<426||x>w-246)||y>h-64){el.hidden=true;return}
-    }
-    el.hidden=false;
-    el.style.transform='translate(-50%, -100%) translate('+x+'px,'+clamp(y,47,h-18)+'px)';
-  }
   draw(dt,now){
     const driveMode=this.mode==='drive',motion=!this.prefs.motion;
     this.animation+=dt;
@@ -547,14 +533,7 @@ export class Player{
       this.prefs.camera===2&&!this.photo&&!this.input.lookBack);
     this.renderer.render(scene,this.camera);
     if(this.presentation)this.presentation.drawImage(this.renderer.domElement,0,0);
-    for(const [id,q] of this.others){
-      if(this.prefs.hideNames||this.bubbles.has(id))q.el.hidden=true;
-      else this.positionTag(q.el,q.model);
-    }
-    for(const [id,p] of this.bubbles){
-      if(p.until<now){p.el.remove();this.bubbles.delete(id);continue}
-      this.positionTag(p.el,id==='local'||id===this.room.self?this.local:this.others.get(id)?.model,.08);
-    }
+    drawTags(this,now);
     drawRadio(this,now);
     if(driveMode&&!this.photo)updateHUD(this,now);
     this.audio.tick(dt,this.v,this.driving,this.u.gas,this.local.rev,this.world.weather===2,this.build.engine);
