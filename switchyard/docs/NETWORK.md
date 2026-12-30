@@ -40,7 +40,7 @@ A random resume ticket is issued to one guest, held in session storage and index
 
 - If the host is away for more than **45 seconds** and another driver is connected, that driver becomes host and the code is replaced. The former host keeps a seat for the rest of the three minutes and returns as a guest. The successor is a connected driver: in a clubhouse the one with the highest standing, otherwise the one with the fewest blocks against others, then the lowest seat.
 - The server sends a separate roster and pose list to each viewer. Room-local ids and pairwise handles support mute and block. Muting suppresses a driver's signals and design offers. Blocking filters both directions, including poses, chords, convoy membership and activity results.
-- **The host can always see and manage every seat.** A guest who blocks the host leaves that host's meet; a host who blocks a guest removes them. When the host changes, the same rule is applied to the new host. In a clubhouse the driver with lower standing in the crew is the one who makes room, so a member hosting for the evening cannot keep its founder out.
+- **The host can always see and manage every seat.** A guest who blocks the host leaves that host's meet; a host who blocks a guest removes them. When the host changes, the same rule is applied to the new host. In a clubhouse a host's block cannot move someone of higher standing in the crew: the host steps out instead, so a member hosting for the evening cannot keep its founder out. A keeper or the founder can also take a seat when the meet is full; the newest arrival of the lowest standing makes room.
 - An operator's refusal of a device removes it from its meet and replaces that meet's invite as well.
 - A block cannot prevent somebody from using a different identity. An active shared relay can still affect the room's gate progress.
 
@@ -72,7 +72,7 @@ Everything added in this pass is optional. `entered` now carries `caps`, `grace`
 | Scope | Limit |
 | --- | --- |
 | Whole process | 256 HTTP connections, 96 WebSockets, 64 rooms including reconnect grace, 320 file requests/s (burst 640), 24 new sockets/s (burst 72), 120 reports then one every 20 s, 12 new clubhouses then one an hour |
-| Per visitor, when the proxy names them | 10 WebSockets, 1.5 new sockets/s (burst 14), 80 file requests/s (burst 220), 4 rooms, 6 reports then one every 10 minutes, 2 new clubhouses then one a day |
+| Per visitor, when the proxy names them | 10 WebSockets, 1.5 new sockets/s (burst 14), 80 file requests/s (burst 220), 4 rooms hosted, 6 reports then one every 10 minutes, 2 new clubhouses then one every two days |
 | Per IPv6 /48 | Three visitors' worth of each of the above in total; its first 16 /64s are counted separately and the rest share one visitor's allowance |
 | Per connection | 6,144 bytes per message, 50 messages/s with burst 80, no compression, 12 seconds to join, one enter attempt every 2 s after a burst of 5 |
 | Per driver | 40 drive messages/s, 5 setup commits/s, 3 management actions/s, 0.6 travel actions/s with bounded bursts |
@@ -81,7 +81,7 @@ Everything added in this pass is optional. `entered` now carries `caps`, `grace`
 | Backpressure | Client skips sends over 32 KiB queued, authority skips snapshots over 64 KiB and closes sockets over 128 KiB |
 | Stored, with a data folder | Reports 90 days in up to four 4 MiB files; 512 clubhouses of up to 24 members, one small file each, removed after 180 unused days, or 30 if nobody but the founder ever joined |
 
-A visitor is one IPv4 address or one IPv6 /64. An IPv6 /48 is what a single customer of a hosting company or tunnel broker holds, so everything inside one is also held to a few households' worth together. On a single PC there is no proxy and every browser profile is the same local peer; that peer is given the whole process allowance, as before.
+A visitor is one IPv4 address or one IPv6 /64. An IPv6 /48 is what a single customer of a hosting company or tunnel broker can hold, so everything inside one is also held to a few households' worth together. A meet counts against the visitor who is hosting it, not the one who opened it. On a single PC there is no proxy and every browser profile is the same local peer; that peer is given the whole process allowance, as before.
 
 The server has no privileged HTTP endpoint and no cross-room chat. It serves only the build allowlist, plus the worker. The browser app never requires a third-party CDN.
 

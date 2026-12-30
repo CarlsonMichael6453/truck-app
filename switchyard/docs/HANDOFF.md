@@ -19,14 +19,14 @@ For Michael and Kiko first, then a section for Astra. Written at the end of the 
 
 **Tests and CI**
 
-- 120 core tests (34 before), about 12 seconds, deterministic. A virtual-clock harness runs the real server and the real client transport through simulated latency, stalls, drops and restarts.
+- 131 core tests (34 before), about 13 seconds, deterministic. A virtual-clock harness runs the real server and the real client transport through simulated latency, stalls, drops and restarts.
 - Recorded physics and network fixtures that must be changed on purpose.
 - A message fuzz: fourteen simulated players send the real server a long seeded stream of plausible, misplaced and malformed messages while they are removed, drop and return, and after every stretch the server's books have to balance.
 - A separate GitHub workflow runs them on every push under `switchyard/`. It cannot deploy.
 
-**A second look before hand-over**
+**Two more looks before hand-over**
 
-- The branch was reviewed independently and then fuzzed. That found eleven more problems, all in code this pass had added, most of them in the clubhouse and report rules. They are fixed, each with a regression test, and listed in [SECURITY.md](SECURITY.md#what-a-second-review-of-this-branch-found).
+- The branch was reviewed twice by a reviewer who had not seen it built, and fuzzed in between. The first review and the fuzz found eleven problems, the second review seventeen more, most of them small. All were in code this pass had added, mainly the clubhouse and report rules, and none in the driving or reconnect work. They are fixed with regression tests, except two that are deliberate and written down as risks. The list is in [SECURITY.md](SECURITY.md#what-two-further-reviews-of-this-branch-found).
 
 **Documents**
 
@@ -44,7 +44,7 @@ In the order I would clear them.
 3. **Nobody is assigned to read reports,** and the audience (in particular whether children are in it) is undecided. These gate any meet between people who do not already know each other. See [SECURITY.md](SECURITY.md#decisions-for-michael).
 4. **The public repository** still holds the original game's database address and keys and has no license file. Michael's call.
 5. **The new features have no screens.** Clubhouses can be used today through an operator-made code typed into the existing Join box; the rest waits on Astra.
-6. **One clubhouse question is open.** A clubhouse is managed from inside its meet, and a full meet is full for its founder too. Whether someone who looks after a clubhouse should be able to claim a seat, or manage it from outside, is a design decision for Michael and Kiko. Until then the operator's command line is the way in.
+6. **Three clubhouse choices want confirming.** A keeper or the founder arriving at a full clubhouse meet takes the newest guest's seat, because otherwise filling a meet was a way to shut a founder out of their own clubhouse. Removing someone "for the evening" really is only for the evening. And only members see who else is on the roster. Each was the safe choice rather than an agreed one; the alternatives are in [PLAN.md](PLAN.md#decisions-on-what-is-already-built).
 7. **Not done from the review:** building collision is still a grid of circles; a meet still ends on a server restart; a relay gate still counts for the fastest driver alone; garages are still saved only in the browser; there is still no error reporting. Each is described in [PLAN.md](PLAN.md#also-found-not-yet-done) or [SECURITY.md](SECURITY.md#remaining-risks).
 
 ## For Astra
@@ -55,7 +55,7 @@ Yours: art, interface, world visuals and vehicle polish. Mine was server, shared
 
 | File | Change |
 | --- | --- |
-| `client/room.mjs` | Rewritten transport. Same public surface as before (`active`, `host`, `me`, `now`, `send`, `publish`, `commit`, `privacy`, `start`, `leave`, `slots`, `room`, `saved`) plus `input`, `tick`, `pump`, `correct`, `nudge`, `reportDays`, `grace`, and the latest `club`, `activity` and `convoy`. Browser globals are gathered in one `browser()` object so the same class runs in tests. |
+| `client/room.mjs` | Rewritten transport. Same public surface as before (`active`, `host`, `me`, `now`, `send`, `publish`, `commit`, `privacy`, `start`, `leave`, `slots`, `room`, `saved`) plus `input`, `tick`, `pump`, `correct`, `nudge`, `reportDays`, `grace`, and the latest `club`, `activity` and `convoy`. Browser globals are gathered in one `browser()` object so the same class runs in tests. Its message list gained `limit`, `suspended`, `activity`, `fault` and `bumped`. |
 | `client/main.mjs` | Four small edits. `soloTick` calls `room.input`, `room.tick` and `room.pump` when online instead of driving and sending itself. The `snap` handler calls `room.correct` and cuts the camera only when it returns `snapped`. `stopForMenu` flushes pending steps before `stop`. The receipt toast says "kept for this server's operator" when it was. `lastReset`, `lastSend`, `lastParked` moved into the room. |
 | `client/sheets.mjs` | The report and privacy notes now say what this server really does with a report (`reportKeeping`). One sentence added about blocking the host. |
 | `client/actions.mjs` | Two confirmation texts: blocking the host takes you out of the meet; removing a driver replaces the invite code. |
@@ -92,11 +92,11 @@ The rules, the messages and the tests exist. [CLUB.md](CLUB.md) has every messag
 | Convoy chord | `room.room.chord`, and `chord` events | Each honking truck sounds its own voice (`voice(slot, root)`, `hertz`) instead of the shared horn; a moment for a full chord |
 | Convoy formation | `convoy` events | A formation mark on the HUD; the radio track with a layer per truck in `layers` |
 | Convoy formation, state | `room.convoy` | As above; `null` when there is none |
-| Clubhouse | `room.club`, and `club` events when it changes | A crew wall in the garage (members' trucks, present or not), founder and keeper controls, a "found a clubhouse" action. Save `club.door` on the device for "Back to the clubhouse": it never changes and only works for that device. Show `club.code` (the invite, founder and keepers only) as the link to hand out, and say when `club.sealed` is pausing new members |
+| Clubhouse | `room.club`, and `club` events when it changes | A crew wall in the garage, founder and keeper controls, a "found a clubhouse" action. Members who are away come with the truck they left with; for members who are here `alias` and `build` are `null` and you draw them from `room.room.crew` by `id`. Save `club.door` on the device for "Back to the clubhouse": it never changes and only works for that device. Show `club.code` (the invite, founder and keepers only) as the link to hand out, and say when `club.sealed` is pausing new members. "Join this crew" (`club join`) is only for drivers who were in the meet when it was founded |
 | Build-Off | `room.activity`, and `activity` events | Theme and timer, opt-in, the lineup reveal (the indoor lineup already exists), choosing a ribbon, the ribbon reveal. `you.target` can be empty: the driver you were handed stepped out or can no longer be seen |
 | Secret Santa | `room.activity`, then ordinary design offers | Who you are designing for, the timer, a reveal gallery from `results`. A workshop gift (`elf`) has no sender and arrives only in `results`, so the gallery needs its own "use this" |
 
-`main.mjs` drops message types it does not know, so each of these is a new `case` in `Player.network` and whatever it drives. None needs a change to the room or the server. Two new answers need wording wherever errors are shown: `limit` ("this server has taken as many of those as it allows for now", for a report or a new clubhouse) is already in the room's message list, and a driver removed because someone who looks after the clubhouse arrived is told `removed` or `left` like anyone else.
+`main.mjs` drops message types it does not know, so each of these is a new `case` in `Player.network` and whatever it drives. None needs a change to the room or the server. Three things need care in the wording. `limit` ("this server has taken as many of those as it allows for now", for a report or a new clubhouse) and `bumped` (a keeper or the founder needed a seat in a full clubhouse meet) are already in the room's message list; say them kindly. And the block confirmation in `client/actions.mjs` tells a host that blocking a driver removes them. In a clubhouse, when that driver is a keeper or the founder and the host is not, it is the host who leaves; the dialog should say so once clubhouses have a screen.
 
 ### World and vehicle items from the review
 
