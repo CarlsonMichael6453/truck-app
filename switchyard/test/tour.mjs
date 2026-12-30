@@ -30,6 +30,7 @@ await run(async({open,server})=>{
   await click(a,'map','#roadUI');
   if(process.argv.includes('--rain')){await click(a,'time:2');await click(a,'weather:2')}
   await click(a,'start-route:'+routeId);
+  await click(b,'map','#roadUI');await click(b,'relay-join');
   for(const p of pages)await p.locator('#roadUI .route-summary').waitFor();
   const players=pages.map(p=>wheelman(p,route)),collected=[0,0],log=[];
   console.log('Start',route.name,route.gates.length,'gates','weather',room.weather);
@@ -62,7 +63,9 @@ await run(async({open,server})=>{
   const states=[];
   for(const [i,p] of pages.entries()){
     await p.locator('#roadUI .finished').waitFor();await click(p,'route-result');
-    await p.locator('#sheetBody').getByText('The whole crew collected the route together.').waitFor();
+    await p.locator('#sheetBody').getByText('Relay complete. Every gate counted toward a shared time.').waitFor();
+    const credits=await p.locator('[aria-label="Relay contributions"] li').allTextContents();
+    assert.deepEqual(credits.map(s=>Number(s.match(/(\d+) gates?$/)[1])),collected);
     const time=await p.locator('#sheetBody .result strong').innerText();states.push(time);
     await screen(p,'tour-'+routeId+'-finish-'+i,100);
     await click(p,'dismiss','#sheet');

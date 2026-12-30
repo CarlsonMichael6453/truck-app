@@ -1,4 +1,4 @@
-import {clamp,wrap,mix,nearRoad,surface,terrain,outOfBounds,closeObjects,spawns,pads,pointsOfInterest,bridge,routes,gateDistance} from './roads.mjs';
+import {clamp,wrap,mix,nearRoad,surface,terrain,outOfBounds,closeObjects,spawns,pads,pointsOfInterest,bridge,routes,gateDistance,mapRoute} from './roads.mjs';
 import {tune} from './catalog.mjs';
 export const DT=1/60, NET_HZ=20;
 export const idle=()=>({gas:0,brake:0,steer:0,hand:false});
@@ -62,6 +62,15 @@ export function drive(s,u,t,wet=false,dt=DT){
   return s;
 }
 export function newRun(route,now,mode=0){return {route,mode,start:now,gate:0,finish:0,by:''}}
+// Late arrivals start at the previous gate, behind those already cruising.
+// The client cannot choose arbitrary coordinates or advance a gate by joining.
+export function enterRelay(s,slot,run){
+  resetVehicle(s,slot,'start');
+  if(run.gate===0)return s;
+  const route=routes[run.route],d=route.gates[run.gate-1].d-7*Math.floor(slot/2);
+  const p=mapRoute(run.route,d/route.distance),side=slot%2?1.697:-1.697;
+  return Object.assign(s,{x:p.x+side*Math.cos(p.yaw),z:p.z-side*Math.sin(p.yaw),yaw:p.yaw});
+}
 export function stepRun(run,v,now,by=''){
   if(!run||run.finish||now<run.start||gateDistance(run.route,run.gate,v.x,v.z)>11.6)return false;
   run.gate++;run.by=by;

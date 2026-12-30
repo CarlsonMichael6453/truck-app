@@ -1,7 +1,7 @@
 import {randomBytes,randomInt,createHash,createHmac,webcrypto} from 'node:crypto';
 import {MAX_CREW,PROTOCOL,REPORTS,SIGNALS,int,validBuild,cleanBuild,plain} from '../shared/catalog.mjs';
 import {alphabet,challengeText,exact,tag,tags,scene,joinedMessage,validAlias} from '../shared/wire.mjs';
-import {DT,NET_HZ,idle,validInput,vehicle,drive,resetVehicle,newRun,stepRun,tune} from '../shared/drive.mjs';
+import {DT,NET_HZ,idle,validInput,vehicle,drive,resetVehicle,newRun,stepRun,enterRelay,tune} from '../shared/drive.mjs';
 import {routes,pointsOfInterest} from '../shared/roads.mjs';
 const secret=n=>randomBytes(n).toString('base64url');
 const makeCode=()=>Array.from({length:12},()=>alphabet[randomInt(alphabet.length)]).join('');
@@ -9,6 +9,15 @@ const digest=s=>createHash('sha256').update(s).digest('base64url');
 const viewerTag=(viewer,other)=>createHmac('sha256',viewer.key).update(other.key).digest('base64url').slice(0,16);
 const blocks=(a,b)=>a.blocks.has(viewerTag(a,b));
 const visible=(a,b)=>a===b||(!blocks(a,b)&&!blocks(b,a));
+function withdraw(p){
+  p.riding=false;
+  const r=p.room;
+  if(r.run&&![...r.members.values()].some(o=>o.riding))r.run=null;
+}
+function ride(p){
+  p.riding=true;
+  enterRelay(p.v,p.slot,p.room.run);p.u=idle();p.reset++;
+}
 const rounded=a=>Math.round(a*1000)/1000;
 function summary(p){
   const v=p.v;
@@ -65,7 +74,7 @@ export class Club{
       for(const other of r.members.values()){
         if(!visible(p,other))continue;
         crew.push({id:other.id,alias:other.alias,slot:other.slot,host:other.id===r.host,zone:other.zone,build:other.build,
-          online:!!other.ws,tag:other===p?'':viewerTag(p,other),lights:other.lights});
+          online:!!other.ws,riding:other.riding&&!!r.run&&!r.run.finish,tag:other===p?'':viewerTag(p,other),lights:other.lights});
       }
       send(p.ws,{type:'room',crew,host,locked:r.locked,code:host?r.code:'',inviteUntil:host?r.inviteUntil:0,
         until:r.until,time:r.time,weather:r.weather,pin:r.pin});
@@ -77,10 +86,14 @@ export class Club{
     for(const p of live){
       if(p.ws.bufferedAmount>65536)continue;
       const poses=data.filter((s,i)=>visible(p,live[i])&&(live[i].zone==='road'||p===live[i]));
-      const run=r.run?{...r.run}:null;
+      // Nonparticipants keep their current world position, clock and travel
+      // controls. An offer has no driver ids, credits or event authority.
+      const run=p.riding&&r.run?{...r.run}:null;
+      const offer=!run&&r.run&&!r.run.finish?{start:r.run.start,route:r.run.route,gate:r.run.gate}:null;
+      if(run?.finish)run.credits=[...r.members.values()].filter(o=>o.riding&&visible(p,o)).map(o=>({id:o.id,gates:o.gates}));
       if(run?.by&&!r.members.has(run.by))run.by='';
       if(run?.by&&!visible(p,r.members.get(run.by)))run.by='';
-      send(p.ws,{type:'snap',seq:this.seq,now,poses,run});
+      send(p.ws,{type:'snap',seq:this.seq,now,poses,run,offer});
     }
   }
   connect(ws,origin){
@@ -150,7 +163,7 @@ export class Club{
       }
       const slot=Array.from({length:MAX_CREW},(_,i)=>i).find(i=>![...r.members.values()].some(member=>member.slot===i));
       p={id:secret(12),key,alias:m.alias,room:r,slot,zone:'garage',build:cleanBuild(m.build),tune:tune(m.build),u:idle(),v:vehicle(slot),ack:0,reset:0,
-         last:0,blocks:new Set(m.blocks),mutes:new Set(m.mutes),lights:true,limit:{
+         last:0,riding:false,gates:0,blocks:new Set(m.blocks),mutes:new Set(m.mutes),lights:true,limit:{
            drive:budget(32,48),social:budget(.65,3),custom:budget(5,8),manage:budget(3,10),jump:budget(.6,3),report:budget(.05,2)}};
       const owner=r.members.get(r.host);
       if(owner&&!visible(owner,p))return fail(ws,'unavailable');
@@ -213,12 +226,18 @@ export class Club{
           }
           case 'zone':
             if(!ok('zone')||!['garage','road'].includes(m.zone))return false;
+            if(m.zone==='garage')withdraw(p);
             p.zone=m.zone;p.v.speed=0;p.v.turn=0;p.v.lat=0;p.v.acc=0;p.u=idle();p.reset++;break;
           case 'lights':
             if(!ok('on')||typeof m.on!=='boolean')return false;p.lights=m.on;break;
+          case 'ride':
+            if(!ok('start','join')||typeof m.join!=='boolean'||!Number.isSafeInteger(m.start)||p.zone!=='road')return false;
+            if(!r.run||m.start!==r.run.start||p.riding===m.join||m.join&&r.run.finish){invalid('event');return true}
+            if(m.join){if(!rate('jump'))return true;ride(p)}else withdraw(p);
+            this.snapshots(r,now);break;
           case 'jump':
             if(!ok('to')||p.zone!=='road'||!(['road','pad','start'].includes(m.to)||int(m.to,0,pointsOfInterest.length-1)))return false;
-            if(r.run&&!r.run.finish&&m.to!=='road'){invalid('route');return true}
+            if(p.riding&&r.run&&!r.run.finish&&m.to!=='road'){invalid('route');return true}
             if(!rate('jump'))return true;
             resetVehicle(p.v,p.slot,m.to);p.u=idle();p.reset++;this.snapshots(r,now);return true;
           default:{
@@ -244,10 +263,10 @@ export class Club{
               }
               case 'route':
                 if(!ok('index')||!int(m.index,-1,routes.length-1))return false;
-                r.run=m.index<0?null:newRun(m.index,now+3000,1);
-                if(r.run)for(const o of r.members.values())if(o.zone==='road'){
-                  resetVehicle(o.v,o.slot,'start');o.u=idle();o.reset++;
-                }
+                if(m.index>=0&&(p.zone!=='road'||(r.run&&!r.run.finish))){invalid('event');return true}
+                r.run=m.index<0?null:newRun(m.index,Math.max(now+3000,(r.lastStart??0)+1),1);
+                for(const o of r.members.values()){o.riding=false;o.gates=0}
+                if(r.run){r.lastStart=r.run.start;ride(p)}
                 this.snapshots(r,now);break;
               case 'close':if(!ok())return false;this.end(r,'closed');return true;
               default:return false;
@@ -260,6 +279,7 @@ export class Club{
     return true;
   }
   forget(p,reason){
+    if(p.riding)withdraw(p);
     this.accounts.delete(p.key);this.tickets.delete(p.ticket);p.room.members.delete(p.id);
     const ws=p.ws;p.ws=null;done(ws,reason);
   }
@@ -285,11 +305,14 @@ export class Club{
       if(now>=r.until){this.end(r,'expired');continue}
       for(const p of r.members.values()){
         if(!p.ws){if(now>=p.expires)this.remove(p,'expired');continue}
-        if(p.zone!=='road'||r.run&&now<r.run.start)continue;
+        if(p.zone!=='road'||p.riding&&r.run&&now<r.run.start)continue;
         if(now-p.last>450)p.u=idle();
         if(now-p.last>1500){p.v.speed=0;p.v.turn=0}
         drive(p.v,p.u,p.tune,r.weather===2);
-        stepRun(r.run,p.v,now,p.id);
+        if(p.riding&&stepRun(r.run,p.v,now,p.id)){
+          p.gates++;
+          if(r.run.finish)this.roster(r);
+        }
       }
       if(broadcast)this.snapshots(r,now);
     }

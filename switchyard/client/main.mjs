@@ -10,7 +10,7 @@ import {Cruise} from './art/cruise.mjs';
 import {Truck} from './art/truck.mjs';
 import {Lineup} from './art/lineup.mjs';
 import {Room} from './room.mjs';
-import {crewChanged,radioSignal,drawRadio} from './crew.mjs';
+import {crewChanged,crewName,radioSignal,drawRadio} from './crew.mjs';
 import {Sound} from './audio.mjs';
 import {Input} from './input.mjs';
 import {byId,toolbar,hero,tools,panel,guide,categories} from './garage.mjs';
@@ -33,7 +33,7 @@ export class Player{
     this.store=openGarage();this.data=this.store.data;this.prefs=this.data.prefs;
     this.mode='garage';this.modal='';this.photo=false;this.tab=0;this.filter=0;this.grid=false;
     this.preview=null;this.inspect=null;this.compare=false;this.lights=true;this.settingsTab=0;
-    this.v=vehicle();this.u=idle();this.run=null;this.road=null;this.offscreen=false;
+    this.v=vehicle();this.u=idle();this.run=null;this.offer=null;this.passStart=0;this.road=null;this.offscreen=false;
     this.room=new Room(this.data,m=>this.network(m));
     this.lineup=new Lineup(this);this.localPin=-1;this.lastSpot=-1;
     this.invite='';this.reveal=false;this.others=new Map();this.bubbles=new Map();this.signals=[];this.follow='';
@@ -387,6 +387,8 @@ export class Player{
         this.root.dataset.connection=m.state;
         if(m.state==='solo'){
           if(this.run?.mode)this.run=null;
+          this.offer=null;this.passStart=0;
+          if(this.modal==='route-result'&&!this.run)hide(this);
           this.enteredDrive=false;this.lastReset=undefined;this.reveal=false;this.replicas();
           this.invite=this.room.active?'':this.invite;
           if(['member','report'].includes(this.modal))hide(this);
@@ -434,10 +436,21 @@ export class Player{
             this.v.impact=Math.max(this.v.impact,me.impact);
           }
         }
-        const prev=this.run;this.run=m.run;
-        if(this.run&&this.run.gate>(prev?.gate??0))this.gateAward();
-        if(this.run?.start!==prev?.start&&this.modal==='map')this.refreshSheet();
+        const prev=this.run,prior=this.offer;
+        this.run=m.run;this.offer=m.offer;
+        if(this.run?.start===prev?.start&&this.run&&this.run.gate>prev.gate){
+          this.gateAward();
+          const who=this.room.room?.crew.find(o=>o.id===this.run.by);
+          if(who&&!this.run.finish&&!this.prefs.muted&&!this.photo&&!this.modal){
+            this.toast((who.id===this.room.self?'You':crewName(this,who))+' cleared gate '+this.run.gate+'.',1150);
+          }
+        }
+        if(this.offer&&this.offer.start!==prior?.start&&this.offer.start!==this.passStart&&!this.prefs.muted&&!this.modal&&!this.photo){
+          this.toast(routes[this.offer.route].name+' relay open. Join from Map or Crew.');
+        }
         if(!this.run&&this.modal==='route-result')hide(this);
+        if(['map','crew'].includes(this.modal)&&(this.run?.start!==prev?.start||this.run?.finish!==prev?.finish||
+          this.offer?.start!==prior?.start||this.offer?.gate!==prior?.gate||this.run?.gate!==prev?.gate))this.refreshSheet();
         this.lastSnap=performance.now();break;
       }
       case 'signal':

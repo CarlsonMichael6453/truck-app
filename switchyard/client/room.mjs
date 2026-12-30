@@ -39,6 +39,7 @@ export const messages={
   busy:'This server is full.',already:'This guest is already connected in another window.',shutdown:'The local server shut down.',
   unavailable:'Invite unavailable. Ask the host for a current code.',route:'End the crew route to travel instantly.',
   removed:'The host removed you from this room.',secure:'Private rooms need localhost or a secure connection.',
+  event:'That relay changed. Check the map for the current route.',
   slow:'Give it a moment and try again.',offline:'No room server here. Solo play is still available.',
   lost:'Connection lost. You can keep driving solo.',replaced:'You connected elsewhere.',access:'Join a room first.'
 };

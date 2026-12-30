@@ -107,12 +107,20 @@ await run(async({open,server})=>{
   await expect(()=>other.ws&&other.ws!==socket&&other.ticket!==ticket,'reconnect with new socket and ticket');
   await mark(b,'[data-connection=live][data-crew="2"][data-replicas="1"]');
   await mark(a,'[data-crew="2"]');assert.equal(other.build.wheel,7);assert.equal(other.zone,'road');
+  const parked={x:other.v.x,z:other.v.z};
   await click(a,'map','#roadUI');await click(a,'start-route:0');
+  await click(b,'map','#roadUI');await button(b,'relay-join').waitFor();
+  assert.equal(other.riding,false);assert.deepEqual({x:other.v.x,z:other.v.z},parked);
+  assert.ok(await button(b,'travel:2').isEnabled());
+  await click(b,'relay-pass');await click(b,'map','#roadUI');await click(b,'relay-join');
+  await expect(()=>other.riding,'explicit relay join');
   for(const page of [a,b])await page.locator('.route-summary').waitFor();
   await wait(a,3140);await a.keyboard.down('w');
   try{await expect(()=>room.run?.gate>=1,'relay first gate',8200)}
   finally{await a.keyboard.up('w')}
   await b.locator('.route-summary b').filter({hasText:'1/'}).waitFor();
+  await click(b,'map','#roadUI');await click(b,'relay-leave');
+  await expect(()=>!other.riding&&room.run?.gate>=1,'guest leaves without ending relay');
   await click(a,'map','#roadUI');await click(a,'cancel-route');
   await expect(()=>!room.run,'relay canceled');
   console.log('PASS · forced loss and auto-rejoin with restored truck, cooperative gate and route end');

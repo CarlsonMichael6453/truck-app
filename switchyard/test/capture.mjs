@@ -126,6 +126,7 @@ async function relay({open,server}){
   await click(a,'map','#roadUI');await click(a,'time:1');await wait(a,580);
   const capture=await record(a,'relay',async()=>{
     await wait(a,635);await click(a,'start-route:0');await a.locator('#roadUI .route-summary').waitFor();
+    await click(b,'map','#roadUI');await click(b,'relay-join');
     let changed=0;const limit=performance.now()+41000;
     while(room.run.gate<6&&performance.now()<limit){
       await Promise.all(bots.map((bot,i)=>bot.sample(drivers[i].v,i===1&&room.run.gate<4?2.173:i===0&&room.run.gate>=4?1.8:-.73)));

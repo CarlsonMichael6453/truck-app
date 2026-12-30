@@ -220,6 +220,24 @@ export async function routeAction(g,action){
       if(garage){g.shop.view(0);break}
       await g.jump('road');g.toast('Back on the road.');break;
     case 'start-route':await g.startRoute(i);break;
+    case 'relay-join':{
+      const offer=g.offer;
+      if(!room.active||!offer)break;
+      await g.changeMode('drive');
+      if(g.offer?.start===offer.start&&room.send('ride',{start:offer.start,join:true})){
+        g.road.reset();g.follow='';g.passStart=0;
+      }else g.toast('That relay has ended.');
+      break;
+    }
+    case 'relay-pass':
+      g.passStart=g.offer?.start||0;hide(g);g.toast('Keep cruising. Join later from Map.');break;
+    case 'relay-leave':
+      if(room.active&&g.run){
+        g.passStart=g.run.start;
+        room.send('ride',{start:g.run.start,join:false});
+        hide(g);
+      }
+      break;
     case 'cancel-route':
       if(room.active)room.send('route',{index:-1});else g.run=null;
       hide(g);break;

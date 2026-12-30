@@ -1,6 +1,6 @@
 import {SIGNALS,TIMES,WEATHER,REPORTS,aliasName,specOf,options,MAX_CREW} from '../shared/catalog.mjs';
 import {routes,pointsOfInterest} from '../shared/roads.mjs';
-import {recentSignals} from './crew.mjs';
+import {recentSignals,crewName} from './crew.mjs';
 import {cleanCode,showCode,inviteLink} from '../shared/wire.mjs';
 import {icon,esc,button,round} from './icons.mjs';
 import {byId,active,slider,fleetSheet} from './garage.mjs';
@@ -63,19 +63,38 @@ function stamps(g){
   return row('Coastal album · '+total+' / 6',note(total===6?'You framed every landmark. Keep cruising and experiment with the weather and light.':'Open photo mode near each stop and take a shot. This device saves your stamps. Download the photos you want to keep.')+
     '<div class="stamps">'+stops+'</div>');
 }
+function relayOffer(g){
+  const offer=g.offer;if(!g.room.active||!offer)return '';
+  const r=routes[offer.route];
+  const count=offer.gate?offer.gate+' of '+r.gates.length+' gates cleared. ':'';
+  return row('Open relay · '+r.name,note(count+(offer.gate?'Join at the last cleared gate, or keep exploring.':'Join at Pier 06, or keep exploring.'))+
+    pair(button('relay-join','flag','Join relay','primary'),button('relay-pass','','Maybe later','line'))+
+    (g.room.host?button('cancel-route','close','End for everyone','line full'):''));
+}
+function relayResults(g){
+  if(!g.run?.mode)return note('All gates collected. Your best solo times are kept on this device.');
+  const list=g.run.credits?.map(q=>{
+    const who=g.room.room?.crew.find(o=>o.id===q.id);
+    if(!who||g.data.blocks.includes(who.tag))return '';
+    const name=q.id===g.room.self?'You':crewName(g,who);
+    return '<li><span>'+esc(name)+'</span>'+q.gates+(q.gates===1?' gate':' gates')+'</li>';
+  }).join('');
+  return note('Relay complete. Every gate counted toward a shared time.')+
+    (list?'<ul class="radio-log" aria-label="Relay contributions">'+list+'</ul>':'');
+}
 function roadMap(g){
   const locked=g.room.active&&!g.room.host;
   const active=g.run&&!g.run.finish;
   const banner=`<canvas id="mapOverview" aria-label="Harbor route map" width="1024" height="544"></canvas>`;
   const routeCards=routes.map((r,i)=>{
     const best=g.data.records.best[i];
-    return `<button class="routeCard" data-act="start-route:${i}" ${locked||active?'disabled':''}>
+    return `<button class="routeCard" data-act="start-route:${i}" ${locked||active||g.offer?'disabled':''}>
       <i style="--color:${r.color}">${icon('flag')}</i>
       <span class="grow"><strong>${r.name}</strong><small>${miles(r.distance,g.prefs.units)} · ${r.gates.length} gates${best?' · Best '+fmt(best,true):''}</small><small>${r.description}</small></span>${icon('next',18)}</button>`;
   }).join('');
-  const current=g.run?`<div class="row item"><span class="grow">${routes[g.run.route].name} · ${g.run.finish?fmt(g.run.finish,true):g.run.gate+'/'+routes[g.run.route].gates.length}</span>${locked?'':button('cancel-route','close',active?'End route':'Clear')}</div>`:'';
-  return banner+current+
-    row(g.room.active?'Crew relay':'Optional routes',note(g.room.active?(locked?'The host can start a relay. Drive through the next gate together.':'Starting a relay returns every cruising truck to the pier. Anyone on the road can collect the next gate.'):'Start at Pier 06 and find the marked gates at your own pace. Parts are already unlocked.')+routeCards)+
+  const current=g.run?`<div class="row item"><span class="grow">${routes[g.run.route].name} · ${g.run.finish?fmt(g.run.finish,true):g.run.gate+'/'+routes[g.run.route].gates.length}</span>${locked?button('relay-leave','exit',active?'Leave relay':'Clear'):button('cancel-route','close',active?'End route':'Clear')}</div>`:'';
+  return relayOffer(g)+banner+current+
+    row(g.room.active?'Crew relay':'Optional routes',note(g.room.active?(locked?'Join when you feel like it. Any relay driver can collect the next gate. The garage takes you out of the relay.':'Start from Pier 06 and invite the crew. Each driver chooses whether to join. Collect the gates together.'):'Start at Pier 06 and find the marked gates at your own pace. Parts are already unlocked.')+routeCards)+
     row('Meet spots',`<div class="options two">${pointsOfInterest.map((p,i)=>button('travel:'+i,'pin',p.name,'line',active?'disabled':'')).join('')}</div>`+
     note(active?'Finish or end the route to travel instantly.':'Travel to a landmark, or explore the unmarked dirt road in the hills.'))+
     row(g.room.active?'Crew destination':'Set a destination',note(locked?'The host can mark where to meet. The compass shows the direction and distance while you cruise.':g.room.active?'Mark a spot for the whole crew. Each driver chooses how to get there.':'Mark a spot for a compass and distance while you cruise.')+
@@ -123,12 +142,12 @@ function crew(g){
     const name=(g.prefs.hideNames?'Driver':aliasName(o.alias))+' · '+(o.slot+1);
     const muted=g.data.mutes.includes(o.tag);
     return `<div class="item member"><span class="paintChip" style="--color:${o.build.paint}">${icon('truck')}</span><span class="grow"><strong>${name}${me?' · You':''}</strong>
-      <small>${o.host?'Host · ':''}${o.online?(o.zone==='road'?'Cruising':'In garage'):'Disconnected'}${muted?' · Muted':''}</small>
+      <small>${o.host?'Host · ':''}${o.online?(o.riding?'In relay':o.zone==='road'?'Cruising':'In garage'):'Disconnected'}${muted?' · Muted':''}</small>
       <small>${s.brand} ${s.model}</small></span>${me?'':round('member:'+o.id,'next','Manage '+name,'line')}</div>`;
   }).join('');
   const foot=host?pair(button('leave','exit','Leave meet','line'),button('end-meet','close','End meet','danger')):button('leave','exit','Leave meet','line full');
   const shot=button('lineup','shutter','Group photo','full line')+note('Gather in the garage or park near each other on the road. A group photo includes nearby connected trucks.');
-  return info+invite+row('Drivers · '+r.crew.filter(o=>o.online).length+' / '+MAX_CREW,members)+
+  return relayOffer(g)+info+invite+row('Drivers · '+r.crew.filter(o=>o.online).length+' / '+MAX_CREW,members)+
     pair(button('park','pin','Park at pier'),button('signals','signal','Signals'))+shot+button('privacy','shield','Privacy controls','full line')+
     button('map','map',host?'Crew relay & weather':'Map & meet spots','full line')+foot;
 }
@@ -175,8 +194,8 @@ export function markup(g,key,arg){
       REPORTS.map((v,i)=>button('report-send:'+arg+':'+i,'flag',v,'full line')).join('')];
     case 'confirm':return [g.confirm.title,note(esc(g.confirm.detail)),pair(button('dismiss','','Cancel'),button('confirm','check',g.confirm.label,'danger'))];
     case 'route-result':return ['Route complete',`<div class="result">${icon('trophy',46)}<h3>${routes[g.run.route].name}</h3><strong>${fmt(g.run.finish,true)}</strong></div>`+
-      note(g.run.mode?'The whole crew collected the route together.':'All gates collected. Your best solo times are kept on this device.')+button('map','map','Choose another route','line full'),
-      button(g.room.active&&!g.room.host?'dismiss':'cancel-route','drive','Keep cruising','full primary')];
+      relayResults(g)+button('map','map','Choose another route','line full'),
+      button(g.room.active&&!g.room.host?'relay-leave':'cancel-route','drive','Keep cruising','full primary')];
     case 'photo-result':return ['Photo ready',`<img class="shot" alt="Your truck photo" src="${esc(g.photoURL)}">`+note((g.photoSpot>=0?pointsOfInterest[g.photoSpot].name+' stamp recorded. ':'')+'Saved only when you download it. On a phone, you can also press and hold the image.'),button('download-photo','download','Download PNG','primary full')];
     case 'credits':return ['About the club',row('Switchyard · 0.9',note('KoiFlame Studios LLC. Original fictional trucks, procedural scenery and graphics. The vehicle sounds were synthesized for the original game and released under CC0.'))+
       row('Technology',note('Three.js and ws · MIT. Anton and Figtree · SIL Open Font License. Full notices accompany the game.'))+

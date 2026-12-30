@@ -40,7 +40,11 @@ test('two signed guests, separate rooms, synchronized garage, controls and co-op
   assert.ok(truck.z>-5&&truck.yaw<0);assert.equal(seen.poses.length,2);
   assert.equal((await c.next('snap')).poses.length,1);
   assert.ok(c.backlog.every(m=>!JSON.stringify(m).includes(guest.id)));
-  a.send({type:'route',index:1});const route=await b.next('snap',m=>m.run?.route===1);
+  a.send({type:'route',index:1});
+  const offered=await b.next('snap',m=>m.offer?.route===1);
+  assert.equal(offered.run,null);assert.ok(offered.poses.find(p=>p.id===guest.id).speed>1);
+  b.send({type:'ride',start:offered.offer.start,join:true});
+  const route=await b.next('snap',m=>m.run?.route===1);
   assert.equal(route.run.gate,0);
   b.send({type:'jump',to:2});assert.equal((await b.next('error')).reason,'route');
   b.send({type:'signal',index:1});assert.equal((await a.next('signal')).id,guest.id);

@@ -126,6 +126,8 @@ export function updateHUD(g,now){
     const arrow=distance<36?icon('check',20):'<i style="transform:rotate('+(Math.round(angle*57.296)-90)+'deg)">'+icon('arrow',19)+'</i>';
     msg='<button class="glass route-summary meetup" data-act="map">'+arrow+'<span><b>'+point.name+'</b><small>'+(distance<36?'Arrived':miles(distance,g.prefs.units))+'</small></span></button>';
   }
+  else if(g.offer&&g.passStart!==g.offer.start&&!g.prefs.muted)
+    msg='<button class="glass" data-act="map">'+icon('flag',17)+' Relay open</button>';
   else if(g.room.active)msg=`<button class="glass" data-act="crew">${icon('crew')}${g.room.room?.crew.filter(x=>x.online).length??1} in meet</button>`;
   if(msg!==g.lastText){
     const bar=byId('runInfo'),pending=bar.contains(document.activeElement);
