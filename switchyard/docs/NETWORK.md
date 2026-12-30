@@ -81,7 +81,7 @@ Everything added in this pass is optional. `entered` now carries `caps`, `grace`
 | Backpressure | Client skips sends over 32 KiB queued, authority skips snapshots over 64 KiB and closes sockets over 128 KiB |
 | Stored, with a data folder | Reports 90 days in up to four 4 MiB files; 512 clubhouses of up to 24 members, one small file each, removed after 180 unused days, or 30 if nobody but the founder ever joined |
 
-A visitor is one IPv4 address or one IPv6 /64. An IPv6 /48 is what a single customer of a hosting company or tunnel broker can hold, so everything inside one is also held to a few households' worth together. A meet counts against the visitor who is hosting it, not the one who opened it. On a single PC there is no proxy and every browser profile is the same local peer; that peer is given the whole process allowance, as before.
+A visitor is one IPv4 address or one IPv6 /64. An IPv6 /48 is what a single customer of a hosting company or tunnel broker can hold, so everything inside one is also held to a few households' worth together. A meet counts against the visitor who is hosting it, not the one who opened it, and never against a visitor who already hosts four: if a host leaves and nobody remaining has room for the meet, it ends. On a single PC there is no proxy and every browser profile is the same local peer; that peer is given the whole process allowance, as before.
 
 The server has no privileged HTTP endpoint and no cross-room chat. It serves only the build allowlist, plus the worker. The browser app never requires a third-party CDN.
 

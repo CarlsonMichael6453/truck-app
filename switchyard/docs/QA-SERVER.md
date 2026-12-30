@@ -16,7 +16,7 @@ One Linux x64 cloud container, Node 24.24.0, and GitHub's hosted Linux runner fo
 cd switchyard
 npm ci --ignore-scripts --no-audit --no-fund
 npm run build
-npm test              # 131 core tests, about 13 seconds
+npm test              # 133 core tests, about 13 seconds
 SY_FUZZ=200 node --test test/fuzz.test.mjs    # the message fuzz over 200 more seeds, about 2 minutes
 npm run netcheck      # the before and after figures below, about a second
 npm run fixtures      # what the recorded fixtures produce with the current code
@@ -159,9 +159,9 @@ The fixes for that table (commit `b93227a`) were then given to a second reviewer
 | After a kick or an operator's refusal, a new identity with the same invite enrolled at the next meet | An operator's refusal replaces the clubhouse invites that device knew. A kick is for the evening by design: see the remaining risks |
 | A device removed from a clubhouse for good entered its meet as a guest with tonight's invite | Refused |
 | Tonight's host, a plain member, enrolled anyone they let in, by tonight's invite and `club join` | `club join` is only for drivers present at the founding |
-| Four meets stayed charged to a visitor with no seat in any of them, who could not host again | A meet counts against the visitor hosting it |
+| Four meets stayed charged to a visitor with no seat in any of them, who could not host again | A meet counts against the visitor hosting it, up to that visitor's allowance |
 | Six refused attempts a second from one /56 kept the connection rate of its whole /48 empty: a neighbour got 1 of 20 attempts | A refused attempt spends only the visitor's own rate. Someone holding the /48's sockets still shuts out that /48: see the remaining risks |
-| A driver alone in a dropped meet, starting a new one from an address at its limit, lost the old seat and was refused the new one | The new meet takes the old one's place |
+| A driver alone in a dropped meet, starting a new one from an address at its limit, lost the old seat and was refused the new one | Refused, and the seat is kept. Where the old meet counts against the same address, the new one takes its place |
 | `club drop`, `keeper` and `hand` answered `host` for a device on the roster and `invalid` for one that was not, to anyone | Rights are checked first: without them the answer is always `host` |
 | One garage edit sent 12.6 KB of crew wall to each of 24 members, five times a second if wanted | The wall carries a truck only for members who are away, and is not sent for a garage edit |
 | A clubhouse written by `715809a` was not read by `b93227a` | Read once, moved to the new files, and the old file removed |
@@ -175,13 +175,15 @@ The fixes for that table (commit `b93227a`) were then given to a second reviewer
 
 Each row has a regression test except the pause count, which the existing pacing tests bound.
 
+**The re-check.** The reviewer re-ran every probe and both of its fuzzers on the fixed code (`1d32846`) and wrote a third fuzzer for seats taken in a full meet: 7,969 arrivals at a full meet with random roles, blocks, held seats and codes, with no exception and no inconsistency. Fourteen findings were gone. It found three more. The first was a regression of mine: with meets counted against whoever hosts them and no limit on that, two addresses took all 64 meets by leaving them to each other (`rooms 64 of process cap 64, counted against B: 64`). Now a meet never counts against a visitor who already hosts four, and one that nobody left has room for ends with its host: twelve tries leave four meets, and a third visitor can still host. The other two were in the seat a keeper takes: it could be in a meet that had just stopped being the clubhouse's, and a connected guest could be asked to go while a seat was only being held. Both have tests.
+
 ### Message fuzz
 
 `test/fuzz.test.mjs` runs fourteen real clients on the virtual clock against the real authority, with a store that keeps clubhouses. Each run sends about five thousand messages chosen by a seeded generator: every message type the game has, with real ids and handles taken from what that client was shown, one in twelve damaged (a missing or extra field, a wrong type, another message's field, a broken build, malformed JSON). A third of the messages follow whatever garage activity is running, so runs reach the lineup and the reveal. Meanwhile connections are cut, drivers who end up outside a meet host a new one or try a code they could know, including clubhouse invites and doors and codes that have gone stale, sometimes arriving with blocks already set, and half way through the server is replaced. Seats are held for twenty seconds here instead of three minutes, so seats running out and hosts being replaced happen many times a run. One run in three is crowded: nearly everyone heads for the same clubhouse, so its meet fills and those who look after it arrive to find no seat.
 
-After every four hundred messages and at the end, the books have to balance: no server fault; one invite per meet; a host who is in the meet, can see every seat and has not blocked anyone there who is above them; one seat per device; every seat with its ticket and no ticket without a seat; no removed device seated; finite poses; bounded input queues; each clubhouse with exactly its invite and its door, one founder, no more than four keepers, nobody dropped still on the roster; each clubhouse meet with someone from its clubhouse in it; activities only among drivers who are present. When the network has gone quiet, each driver's own roster must be exactly the seats they may see, and they must be showing the crew wall and the activity that exist and none that do not. When everyone has left, the server must hold nothing and every room allowance must have been handed back.
+After every four hundred messages and at the end, the books have to balance: no server fault; one invite per meet; each meet counted against exactly one visitor and no visitor beyond their allowance; a host who is in the meet, can see every seat and has not blocked anyone there who is above them; one seat per device; every seat with its ticket and no ticket without a seat; no removed device seated; finite poses; bounded input queues; each clubhouse with exactly its invite and its door, one founder, no more than four keepers, nobody dropped still on the roster; each clubhouse meet with someone from its clubhouse in it; activities only among drivers who are present. When the network has gone quiet, each driver's own roster must be exactly the seats they may see, and they must be showing the crew wall and the activity that exist and none that do not. When everyone has left, the server must hold nothing and every room allowance must have been handed back.
 
-CI runs three seeds, about fifteen thousand messages. Beyond that, 600 seeds (3,536,362 messages) ran here on the final code without a fault or an imbalance. Earlier in the pass, batches of 500 and 400 seeds (5.4 million messages) had run clean on the code as it then was. Every phase of both activities, relays, convoys, removals, seats running out, seats taken in a full meet, clubhouse founding, retiring, roster removals and restarts were reached.
+CI runs three seeds, about fifteen thousand messages: one crowded, one where each address may host a single meet, one plain. Beyond that, 400 seeds (2,357,562 messages) ran here on the final code without a fault or an imbalance. Earlier in the pass, batches adding up to more than ten million messages had run clean on the code as it then was. Every phase of both activities, relays, convoys, removals, seats running out, seats taken in a full meet, clubhouse founding, retiring, roster removals and restarts were reached.
 
 The fuzz found one thing the first review had not: a driver who was away while an activity ended or a clubhouse was retired came back still showing it, because the message saying so had gone to a dead connection, or to nobody. The room object now starts empty at every entry and the authority says again whatever exists. Later its checks caught a slip in the second round of fixes before it was committed. The second reviewer's own fuzz found what this one had missed, a fifth keeper, because this one rarely names four.
 
@@ -195,16 +197,16 @@ The same tapes check the property prediction rests on: taking the pose the autho
 
 ### Rendered check in a real browser
 
-`test/net-browser.mjs` drives two rendered players on the production bundle with real key presses and watches the frames on the wire. In this container, six complete passes: four before the independent reviews and one after each, the last on the final code:
+`test/net-browser.mjs` drives two rendered players on the production bundle with real key presses and watches the frames on the wire. In this container, seven complete passes: four before the independent reviews, then one after each review and one after the re-check, the last on the final code:
 
 - Both players join, reach the road and drive on the input stream.
 - Every batch sent is well formed, step numbers increase, and after both trucks park the last step each player reported is exactly the last step the authority accounted for (for example 231 of 231 and 224 of 224). No step was dropped and the server recorded no fault.
-- In four of the six passes no truck was stopped for stalling. In two, single frames took longer than a second and a half at this frame rate and the authority stopped a truck twice, which is the rule working. The check asserts no such stop only when the frame rate is playable.
+- In five of the seven passes no truck was stopped for stalling. In two, single frames took longer than a second and a half at this frame rate and the authority stopped a truck twice, which is the rule working. The check asserts no such stop only when the frame rate is playable.
 - The speedometer agrees with the authority.
 - A pause is one clean stop.
 - A forced socket loss resumes by itself with a new ticket, and the player drives again.
 - Nine seconds offline with the socket left dangling: the seat is kept and the player is back in the same meet.
-- No page errors other than the browser's own "disconnected" lines during the offline spell, and no request to any other origin. Whether the browser logs such a line depends on how soon it notices the dead socket; the last two passes had none, and the check no longer insists on one.
+- No page errors other than the browser's own "disconnected" lines during the offline spell, and no request to any other origin. Whether the browser logs such a line depends on how soon it notices the dead socket; the last three passes had none, and the check no longer insists on one.
 
 At these frame rates each frame carries six or seven steps, which exercises batching and the cushion at its limit; it says nothing about feel.
 
@@ -212,7 +214,7 @@ At these frame rates each frame carries six or seven steps, which exercises batc
 
 ### The 0.9 client, unmodified
 
-`test/old-client.mjs` serves an earlier release's web bundle from this authority and drives two rendered players with it. Built from `main` at `98b0a35` (the build reproduced the 0.9 web shell fingerprint `a61c9dd728336e90` and the 2,330,813-byte offline file), the 0.9 client hosted, joined by link, drove on one control per packet, resumed by itself after a forced drop, and removed a guest, with no page error and nothing refused by the authority. It was repeated after each independent review, the last time on the final code, with the same result. The header of that file has the three commands to repeat it against any release.
+`test/old-client.mjs` serves an earlier release's web bundle from this authority and drives two rendered players with it. Built from `main` at `98b0a35` (the build reproduced the 0.9 web shell fingerprint `a61c9dd728336e90` and the 2,330,813-byte offline file), the 0.9 client hosted, joined by link, drove on one control per packet, resumed by itself after a forced drop, and removed a guest, with no page error and nothing refused by the authority. It was repeated after each independent review and after the re-check, the last time on the final code, with the same result. The header of that file has the three commands to repeat it against any release.
 
 ## What this does not show
 
