@@ -57,7 +57,9 @@ function summary(b){
 function presets(g){
   return `<section><div class="row"><input id="presetName" placeholder="Name your build" aria-label="Name your build" maxlength="24" autocomplete="off">${button('save','save','Save','primary')}</div>
   <div class="options two">${button('export','download','Export')+button('import','upload','Import')}</div>
-  <p class="note">Keep a local JSON copy or import a Switchyard build. A classic truck_bay.json brings over supported parts.</p>
+  <p class="note">Import a build card or JSON. A classic truck_bay.json brings over supported parts.</p>
+  ${button('build-card','shutter','Make a build card','full')}
+  <p class="note">Trade a truck photo that friends can load in Builds. Works offline, too.</p>
   ${button('export-model','download','Export 3D model','line full')}
   <p class="note">Download this truck as an editable GLB with its wheels, materials and cabin. Save JSON to load it back into the game.</p></section>
   <section>${title('Saved builds','<small>'+g.data.presets.length+' / 16</small>')}

@@ -207,6 +207,12 @@ export function markup(g,key,arg){
     case 'route-result':return ['Route complete',`<div class="result">${icon('trophy',46)}<h3>${routes[g.run.route].name}</h3><strong>${fmt(g.run.finish,true)}</strong></div>`+
       relayResults(g)+button('map','map','Choose another route','line full'),
       button(g.room.active&&!g.room.host?'relay-leave':'cancel-route','drive','Keep cruising','full primary')];
+    case 'build-card':{
+      const card=g.card,download=button('download-card','download','Download PNG',card.share?'primary':'primary full');
+      return ['Build card',`<img class="shot" src="${esc(card.url)}" alt="${esc(card.name)} build card">`+
+        note('Only this truck and its settings are on the card. A friend can choose Builds → Import and preview the full image. Keep the strip at the bottom intact.'),
+        card.share?pair(download,button('share-card','share','Share image','line')):download];
+    }
     case 'photo-result':return ['Photo ready',`<img class="shot" alt="Your truck photo" src="${esc(g.photoURL)}">`+note((g.photoSpot>=0?pointsOfInterest[g.photoSpot].name+' stamp recorded. ':'')+'Saved only when you download it. On a phone, you can also press and hold the image.'),button('download-photo','download','Download PNG','primary full')];
     case 'credits':return ['About the club',row('Switchyard · 0.9',note('KoiFlame Studios LLC. Original fictional trucks, procedural scenery and graphics. The vehicle sounds were synthesized for the original game and released under CC0.'))+
       row('Technology',note('Three.js and ws · MIT. Anton and Figtree · SIL Open Font License. Full notices accompany the game.'))+
@@ -237,6 +243,10 @@ export function show(g,key,arg='',refresh=false){
 }
 export function hide(g){
   if(!g.modal)return;
+  if(g.card){
+    const url=g.card.url;g.card=null;
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
   if(g.mode==='drive'&&!g.photo&&g.run&&!g.room.active&&!g.run.finish)g.run.start+=performance.now()-g.pausedAt;
   clearTimeout(g.radioTimer);g.modal='';g.modalArg='';byId('sheet').close();byId('sheetToast').classList.remove('visible');g.input.clear();
   if(g.mode==='drive')byId('view').focus({preventScroll:true});

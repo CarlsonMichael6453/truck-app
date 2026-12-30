@@ -6,6 +6,7 @@ import {cameraUI,cameras,roadUI} from './hud.mjs';
 import {show,hide} from './sheets.mjs';
 import {crewChanged,crewName} from './crew.mjs';
 import {exportTruck} from './export.mjs';
+import {makeCard,readCard} from './card.mjs';
 
 function download(url,name){
   const a=document.createElement('a');a.href=url;a.download=name;
@@ -90,7 +91,7 @@ export async function routeAction(g,action){
   const [act,a,b]=action.split(':'),i=Number(a),room=g.room,p=g.prefs;
   const garage=g.mode==='garage';
   const member=room.room?.crew.find(o=>o.id===a);
-  if(g.draft&&(['drive','crew','map','signals','fleet','next','prev','select','quick-save','save','import','export','export-model','factory','load','delete','lineup','privacy','inspect','remix','review','take','horn'].includes(act)||act==='tab'&&i===7)){
+  if(g.draft&&(['drive','crew','map','signals','fleet','next','prev','select','quick-save','save','import','export','export-model','build-card','factory','load','delete','lineup','privacy','inspect','remix','review','take','horn'].includes(act)||act==='tab'&&i===7)){
     g.toast('Finish or close this private design first.');return;
   }
   if(g.photo&&!g.modal&&!['escape','photo','home-view','zoom-in','zoom-out','capture','filter','grid','lineup','fullscreen','sound'].includes(act))return;
@@ -204,6 +205,24 @@ export async function routeAction(g,action){
       });
       break;
     }
+    case 'build-card':{
+      if(g.exporting||!garage||g.inspect||g.compare||g.modal)break;
+      g.exporting=true;
+      try{
+        const card=await makeCard(g);
+        if(g.mode!=='garage'||g.modal||g.photo||g.draft||g.inspect){URL.revokeObjectURL(card.url);break}
+        g.card=card;show(g,'build-card');
+      }catch{g.toast('Could not make this card. Try Export for a JSON copy.')}
+      finally{g.exporting=false}
+      break;
+    }
+    case 'download-card':
+      if(g.card)download(g.card.url,g.card.file.name);
+      break;
+    case 'share-card':
+      if(g.card?.share)try{await navigator.share({files:[g.card.file]})}
+      catch(error){if(error?.name!=='AbortError')g.toast('Sharing is unavailable. Download the PNG instead.')}
+      break;
     case 'export-model':{
       if(g.exporting||!garage||g.inspect||g.compare)break;
       g.exporting=true;
@@ -379,12 +398,15 @@ export function attachUI(g){
   dialog.addEventListener('cancel',e=>{e.preventDefault();g.action('escape')});
   byId('import').addEventListener('change',async e=>{
     const el=e.target,file=el.files?.[0];el.value='';
-    if(!file||g.draft)return;
-    if(file.size>256000){g.toast('Choose a build smaller than 256 KB.');return}
+    if(!file||g.draft||g.mode!=='garage'||g.inspect||g.photo)return;
+    const image=/\.(png|jpe?g)$/i.test(file.name)||/^image\//i.test(file.type);
+    if(file.size>(image?8388608:256000)){
+      g.toast(image?'Choose a build card under 8 MB.':'Choose a build smaller than 256 KB.');return;
+    }
     try{
-      const build=g.store.inspect(await file.text());
+      const build=image?await readCard(file):g.store.inspect(await file.text());
       if(!build)throw Error('invalid');
-      if(g.mode==='garage')preview(g,'Imported setup',build);
-    }catch{g.toast('Could not read this file as a truck build.')}
+      if(g.mode==='garage'&&!g.modal&&!g.inspect&&!g.photo&&!g.draft)preview(g,image?'Build card':'Imported setup',build);
+    }catch{g.toast(image?'Could not read this card. Use the full, uncropped image.':'Could not read this file as a truck build.')}
   });
 }

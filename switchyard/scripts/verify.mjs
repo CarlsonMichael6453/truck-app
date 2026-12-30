@@ -14,6 +14,7 @@ const groups={
   player:[['test/player.mjs'],['test/player.mjs','--webkit'],['test/cache.mjs'],['test/transitions.mjs','--tag=candidate']],
   layouts:[['test/layout.mjs','desktop','phone','short','landscape','tiny','tablet','wide']],
   social:[['test/meet.mjs'],['test/design.mjs'],['test/lineup.mjs'],['test/secure.mjs']],
+  cards:[['test/card.mjs'],['test/card.mjs','--webkit']],
   models:[['test/assets.mjs'],['test/assets.mjs','--webkit']],
   performance:[['test/perf.mjs','--tag=candidate']],
   mill:[['test/tour.mjs','--route=0']],
@@ -22,7 +23,7 @@ const groups={
   recordings:[['test/capture.mjs','workshop','phone','crew','relay'],['test/design-clip.mjs']]
 };
 const desired=process.argv.slice(2);
-if(!desired.length)desired.push('core','player','layouts','social','models');
+if(!desired.length)desired.push('core','player','layouts','social','cards','models');
 if(!desired.every(k=>Object.hasOwn(groups,k)))throw Error('Choose groups from '+Object.keys(groups).join(', '));
 const hash=()=>createHash('sha256').update(fs.readFileSync('dist/Switchyard-offline.html')).digest('hex');
 const report={groups:desired,version:process.version,platform:process.platform,arch:process.arch,offlineSha256:hash(),tests:[]};
