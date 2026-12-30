@@ -61,15 +61,3 @@ export function button(act,symbol,label,css='',attr='',hidden=false){
   return `<button type="button" data-act="${esc(act)}" class="${css}" aria-label="${esc(label)}" title="${esc(label)}" ${attr}>${symbol?icon(symbol):''}${hidden?'':'<span>'+esc(label)+'</span>'}</button>`;
 }
 export const round=(act,symbol,label,css='',attr='')=>button(act,symbol,label,'round '+css,attr,true);
-export function wheelPreview(id,color='#b5c2c7'){
-  const n=[5,5,10,8,9,12,6,5,7,12,6,8][id];
-  const stroke=id===5?1.25:id===1?2:4;
-  const fan=[4,9,11].includes(id);
-  let paths='';
-  for(let i=0;i<n;i++){
-    const spoke=id===2?'<circle cx="24" cy="12" r="2.6" fill="#1e252e"/>':
-      `<path d="M24 23L${[5,1].includes(id)?20:fan?29:24} 8${[5,1].includes(id)?' M24 23L28 8':''}" stroke="${color}" stroke-width="${stroke}"/>`;
-    paths+=`<g transform="rotate(${i*360/n} 24 24)">${spoke}${id===3?'<circle fill="#fff0cc" cx="17.2" cy="8" r="1.6"/>':''}</g>`;
-  }
-  return `<svg class="rim" aria-hidden="true" width="50" height="50" viewBox="0 0 48 48"><circle cx="24" cy="24" r="23" fill="#0c1216"/><circle cx="24" cy="24" r="17" fill="${id===2?color:'#23323c'}" stroke="${color}" stroke-width="2.4"/>${paths}<circle cx="24" cy="24" r="5" fill="${color}"/><circle cx="24" cy="24" r="2.2" fill="#17232e"/></svg>`;
-}

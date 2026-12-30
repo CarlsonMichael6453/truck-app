@@ -22,7 +22,7 @@ const notices=texts.join('\n\n------------------------------------------\n\n');
 add('NOTICE.txt',notices);
 const {outputFiles}=await build({
   entryPoints:['client/main.mjs'],bundle:true,minify:true,write:false,target:['chrome100','safari16.4','firefox112'],
-  format:'iife',platform:'browser',legalComments:'inline',charset:'utf8',logLevel:'warning'
+  loader:{'.webp':'dataurl'},format:'iife',platform:'browser',legalComments:'inline',charset:'utf8',logLevel:'warning'
 });
 const js=outputFiles[0].text;
 const css=(await transform(load('client/game.css')+'\n'+load('client/layout.css'),{loader:'css',minify:true,target:['chrome100','safari16.4','firefox112'],charset:'utf8'})).code;

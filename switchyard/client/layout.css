@@ -23,11 +23,19 @@ dialog[data-type=fleet],dialog[data-type=map],dialog[data-type=photo-result]{wid
 .item:last-child{border-bottom:0}
 .item .small{padding:0 11px}
 .item .grow strong{font-size:.956rem}
-.item .paintChip,.truck-tile .paintChip,.avatar{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:linear-gradient(140deg,#ffffff1c 0 44%,#0b152496 45% 92%),var(--color);color:white}
-.item .paintChip svg,.truck-tile .paintChip svg{filter:drop-shadow(0 1px 2px #000a)}
+.item .paintChip,.avatar{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:linear-gradient(140deg,#ffffff1c 0 44%,#0b152496 45% 92%),var(--color);color:white}
+.item .paintChip svg{filter:drop-shadow(0 1px 2px #000a)}
 .avatar{background:#24403e;color:var(--teal)}
 .fleetList{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(245px,100%),1fr));gap:9px}
-.truck-tile{display:flex;align-items:center;gap:12px;padding:14px;text-align:left}
+.fleet-intro{margin-bottom:14px}
+.truck-tile{display:flex;align-items:center;gap:10px;padding:13px 12px 13px 7px;text-align:left}
+.truck-card{display:block;position:relative;flex:0 1 121px;min-width:72px}
+.truck-card img{display:block;width:100%;height:auto;filter:drop-shadow(1px 5px 4px #0006)}
+.truck-card i{display:block;position:absolute;bottom:-3px;left:1px;width:16px;height:16px;border-radius:50%;border:2px solid #bacbd6;background:var(--color);box-shadow:0 2px 4px #0005}
+.wheel-card{filter:drop-shadow(0 2px 1px #0009)}
+.decal .choice{justify-content:flex-start;padding:8px 10px;gap:8px;text-align:left}
+.decal .choice img{filter:drop-shadow(0 1px 1px #0006)}
+@media(max-width:350px){.truck-card{flex-basis:89px}.truck-tile{gap:6px}.decal .choice img{width:25px;height:25px}}
 .truck-tile strong{font-size:1.136rem;line-height:1.14}
 .truck-tile small:first-child{text-transform:uppercase;letter-spacing:.075em;font-size:.69rem}
 .truck-tile .grow small:last-child{margin-top:3px}

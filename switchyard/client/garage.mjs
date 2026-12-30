@@ -1,4 +1,6 @@
-import {icon,esc,button,round,wheelPreview} from './icons.mjs';
+import {fleetCards,wheelCards} from './cards.mjs';
+import {decalCard} from './art/graphics.mjs';
+import {icon,esc,button,round} from './icons.mjs';
 import {palette,options,ranges,specOf,fleet,factory,tune} from '../shared/catalog.mjs';
 export const byId=id=>document.getElementById(id);
 export const categories=[
@@ -22,10 +24,11 @@ export function swatches(b,k,n=20){
   </section>`;
 }
 export function picks(b,k,cols=3){
-  const items=options[k],special=['finish','wheel','stripe','cabin','light','rim'].includes(k);
+  const items=options[k],special=['finish','wheel','stripe','cabin','light','rim','decal'].includes(k);
   const color={cabin:['#a76136','#49484b','#812c2d','#e7d4ab','#387694'],light:['#ffefd1','#b3e6ff','#ffb044','#85ffce','#e0aaff'],rim:['#dce1e6','#393e45','#ad7945','#ffefd2','#cb703c',b.paint]};
   const body=items.map((label,i)=>{
-    const face=k==='wheel'?wheelPreview(i):k==='finish'?`<i class="ball f${i}" style="--color:${b.paint}"></i>`:
+    const face=k==='wheel'?`<img class="wheel-card" alt="" width="53" height="53" src="${wheelCards[i]}">`:
+      k==='decal'?i?`<img width="31" height="31" alt="" src="${decalCard(b,i)}">`:icon('close',21):k==='finish'?`<i class="ball f${i}" style="--color:${b.paint}"></i>`:
       k==='stripe'?`<i class="band s${i}" style="--color:${b.accent}"></i>`:
       color[k]?`<i class="sample" style="--color:${color[k][i]}"></i>`:'';
     return `<button type="button" data-act="part:${k}:${i}" ${active(b[k]===i,'choice')}>${face}<span>${esc(label)}</span></button>`;
@@ -149,10 +152,10 @@ export function panel(g,reset=false){
   if(reset)list.querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 export function fleetSheet(g){
-  return `<div class="fleetList">${fleet.map((s,i)=>{
+  return `<p class="note fleet-intro">Factory models · The color dot shows your current paint.</p><div class="fleetList">${fleet.map((s,i)=>{
     const b=g.data.fleet[s.id]??factory(s.id);
     return `<button type="button" data-act="select:${i}" ${active(g.build.id===s.id,'truck-tile')}>
-    <span class="paintChip" style="--color:${b.paint}">${icon('truck',26)}</span>
+    <span class="truck-card"><img src="${fleetCards[i]}" width="276" height="140" alt=""><i style="--color:${b.paint}"></i></span>
     <span class="grow"><small>${s.brand}</small><strong>${s.model}</strong><small>${s.role} · ${s.power} hp</small></span>
     ${icon(g.build.id===s.id?'check':'next',17)}</button>`;
   }).join('')}</div>`;

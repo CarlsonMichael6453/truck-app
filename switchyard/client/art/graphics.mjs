@@ -42,10 +42,21 @@ function stripeMap(b){
     }
   });
 }
-function badgeMap(b){
-  return canvasTexture(384,384,(c,w,h)=>{
+const cards=new Map();
+export function decalCard(b,decal){
+  const id=[decal,b.accent,decal===1?b.number:0].join('/');
+  if(!cards.has(id)){
+    const tile=badgeMap({...b,decal},96);
+    const url=tile.image.toDataURL('image/png');tile.dispose();
+    if(cards.size>=18)cards.delete(cards.keys().next().value);
+    cards.set(id,url);
+  }
+  return cards.get(id);
+}
+function badgeMap(b,size=384){
+  return canvasTexture(size,size,(c,w,h)=>{
     const ink='#142431',a=b.accent;
-    c.translate(w*.5,h*.5);
+    c.translate(w*.5,h*.5);c.scale(w/384,h/384);
     const circle=(r,fill,line=0)=>{c.beginPath();c.arc(0,0,r,0,TAU);if(line){c.lineWidth=line;c.strokeStyle=fill;c.stroke()}else{c.fillStyle=fill;c.fill()}};
     const txt=(text,y,size,col,max=291)=>{
       c.font=size+'px Anton,sans-serif';c.fillStyle=col;c.textAlign='center';c.textBaseline='middle';c.fillText(text,0,y,max)
