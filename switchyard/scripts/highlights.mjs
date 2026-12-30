@@ -16,10 +16,10 @@ const chapters=[
   ['touch',.1,6.15,'PHONE LAYOUT',['PICK YOUR','TRUCK.'],'Try any of the 15 models.|Drag to orbit. Tap to paint.'],
   ['workshop',5.45,8.9,'WORKSHOP',['BUILT TO YOUR TASTE.'],'Swap rims, try the suspension and fit a roof bar.'],
   ['design',9.9,9.6,'DESIGN TOGETHER',['A PRIVATE OFFER.'],'Left  /  Designer                            Right  /  Owner'],
-  ['crew',10.3,6.5,'PHOTO MODE',['MEET AT PIER 06.'],'Six connected test drivers line up on the waterfront.'],
-  ['cruise',14.16,7.35,'FREE DRIVE',['ROLL WITH THE CREW.'],'Six drivers cruise the coast at their own pace.'],
+  ['crew',11.48,6.5,'PHOTO MODE',['MEET AT PIER 06.'],'Six connected test drivers line up on the waterfront.'],
+  ['cruise',18.20,7.35,'FREE DRIVE',['ROLL WITH THE CREW.'],'Six drivers cruise the coast at their own pace.'],
   ['relay',6.16,8.6,'CREW RELAY',['TAKE THE NEXT GATE.'],'Both drivers can score toward one shared finish.'],
-  ['touch',12.18,7.3,'NIGHT DRIVE',['AFTER','DARK.'],'Cross Redspan in the rain.|Switch to the driver’s seat.']
+  ['touch',12.42,7.3,'NIGHT DRIVE',['AFTER','DARK.'],'Cross Redspan in the rain.|Switch to the driver’s seat.']
 ].map(([id,start,length,label,heading,copy],index)=>({
   id,index,start,seconds:Math.round(length*30)/30,label,heading,copy,
   png:path.join(root,'frame-'+index+'.png'),movie:path.join(clips,'Switchyard-'+id+'.mp4'),
