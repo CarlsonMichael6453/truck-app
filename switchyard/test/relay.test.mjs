@@ -2,9 +2,34 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {peer} from './peer.mjs';
 import {start} from '../server/start.mjs';
-import {vehicle,newRun,enterRelay,stepRun} from '../shared/drive.mjs';
-import {routes,outOfBounds,closeObjects,gateDistance,nearRoad,length} from '../shared/roads.mjs';
+import {vehicle,newRun,enterRelay,stepRun,resetVehicle,landing} from '../shared/drive.mjs';
+import {routes,outOfBounds,closeObjects,gateDistance,nearRoad,length,pointsOfInterest} from '../shared/roads.mjs';
 import {MAX_CREW} from '../shared/catalog.mjs';
+
+test('six separate arrivals at each landmark with space for the 6x6 and no fixed obstacles',()=>{
+  for(const [i,place] of pointsOfInterest.entries()){
+    const spots=[];
+    const solo=resetVehicle(vehicle(),0,i);
+    assert.equal(length(solo,place),0);
+    for(let n=0;n<6;n++){
+      const p=resetVehicle(vehicle(),n,i,true);
+      const text=place.name+' '+n;
+      assert.ok(length(p,place)<28,text);
+      assert.ok(!outOfBounds(p.x,p.z),text);
+      assert.ok(Math.cos(p.yaw-place.heading)>.52,text);
+      for(const d of [-3.04,0,3.04]){
+        const v={x:p.x+d*Math.sin(p.yaw),z:p.z+d*Math.cos(p.yaw)};
+        assert.ok(!outOfBounds(v.x,v.z),text);
+        for(const o of closeObjects(v.x,v.z))assert.ok(length(o,v)>o.r+1.16,text+' near '+o.type);
+      }
+      for(const q of spots){
+        const side=Math.abs((q.x-p.x)*Math.cos(p.yaw)-(q.z-p.z)*Math.sin(p.yaw));
+        assert.ok(side>2.75||length(q,p)>6.92,text+' separated '+length(q,p));
+      }
+      spots.push(p);
+    }
+  }
+});
 
 test('relay starts and late arrivals clear buildings, water, other slots and the active gate',()=>{
   let cases=0;
@@ -54,7 +79,7 @@ test('invitation requires explicit consent, validates event identity and leaves 
   await b.next('room',m=>m.crew.find(p=>p.id===guest.id).riding===true);
   await b.next('room',m=>m.crew.every(p=>p.id===guest.id?!p.riding:p.riding));
   b.send({type:'jump',to:2});
-  await b.next('snap',m=>!m.run&&m.offer?.start===req.start&&mine(m).x===272);
+  await b.next('snap',m=>!m.run&&m.offer?.start===req.start&&length(mine(m),landing(2,guest.slot))<.001);
   a.send({type:'zone',zone:'garage'});
   await b.next('room',m=>m.crew[0].zone==='garage'&&m.crew[1].zone==='road'&&!m.crew[0].riding);
   assert.equal([...s.club.rooms][0].run,null);

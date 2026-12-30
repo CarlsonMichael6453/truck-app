@@ -96,6 +96,22 @@ await run(async({open,server})=>{
   assert.equal(await button(b,'time:2').getAttribute('aria-pressed'),'true');
   assert.equal(await button(b,'weather:2').getAttribute('aria-pressed'),'true');
   assert.ok(await button(b,'start-route:0').isDisabled());await close(b);
+  // Recover onto the centerline behind the leader, then pass through its
+  // parked position. The ghost visual is local. No contact force is sent.
+  const stop={x:host.v.x,z:host.v.z};
+  await b.keyboard.press('r');await expect(()=>Math.abs(other.v.x)<.6,'centerline recovery');
+  await b.keyboard.down('w');
+  try{
+    await mark(b,'[data-passing=true]');
+    await expect(()=>Math.abs(other.v.z-host.v.z)<.55,'both trucks at crossing');
+    await screen(b,'meet-passing',0);
+    await expect(()=>other.v.z>host.v.z+10,'cleared driver');
+    await mark(b,'[data-passing=false]');await mark(a,'[data-passing=false]');
+  }finally{await b.keyboard.up('w')}
+  assert.equal(host.v.x,stop.x);assert.equal(host.v.z,stop.z);
+  assert.equal(host.v.impact+other.v.impact,0);
+  await screen(a,'meet-passed',60);
+  console.log('PASS — overlap fades and clears without moving the stationary driver');
   await openCrew(a);await click(a,'park');await openCrew(b);await click(b,'park');
   await expect(()=>host.v.x===-12&&other.v.x===-12&&host.v.z!==other.v.z,'distinct meeting spaces');
   await screen(a,'meet-rain');

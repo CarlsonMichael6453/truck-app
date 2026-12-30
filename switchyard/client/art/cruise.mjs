@@ -22,8 +22,36 @@ function markers(scene){
   }
   k.box(edge,0,.153,0,10.48,.045,.264);
   const gate=k.finish(scene,{cast:false,receive:false});
-  const ring=new T.Mesh(new T.TorusGeometry(.775,.099,5,4),edge);ring.position.y=5.636;ring.rotation.z=PI/4;gate.add(ring);
-  const pointer=new T.Mesh(new T.ConeGeometry(.292,.611,4),edge);pointer.position.y=4.424;pointer.rotation.z=PI;gate.add(pointer);
+  // Always face the viewer. A numbered badge stays legible when the driver
+  // approaches from a bend or turns back for a missed gate.
+  const board=document.createElement('canvas');board.width=144;board.height=166;
+  const ctx=board.getContext('2d'),texture=new T.CanvasTexture(board);
+  texture.colorSpace=T.SRGBColorSpace;
+  const tag=new T.Sprite(new T.SpriteMaterial({map:texture,depthWrite:false,toneMapped:false}));
+  tag.scale.set(2.271,2.619,1);tag.name='Next gate';tag.renderOrder=4;gate.add(tag);
+  let painted='';
+  function badge(index,route){
+    if(painted===route.name+' '+index)return;
+    painted=route.name+' '+index;
+    ctx.clearRect(0,0,144,166);
+    ctx.fillStyle=route.color;
+    ctx.beginPath();ctx.moveTo(48,108);ctx.lineTo(96,108);ctx.lineTo(72,164);ctx.fill();
+    ctx.beginPath();ctx.arc(72,66,64,0,TAU);ctx.fill();
+    ctx.fillStyle='#11212b';ctx.beginPath();ctx.arc(72,66,55,0,TAU);ctx.fill();
+    ctx.fillStyle=route.color;
+    const final=index===route.gates.length;
+    if(final){
+      for(let j=0;j<3;j++)for(let i=0;i<6;i++){
+        ctx.fillStyle=(i+j)%2?'#fff4dd':'#354858';
+        ctx.fillRect(33+13*i,38+13*j,13,13);
+      }
+      ctx.fillStyle=route.color;ctx.font='23px Anton, sans-serif';
+      ctx.textAlign='center';ctx.fillText('FINISH',72,106);
+    }else{
+      ctx.font='69px Anton, sans-serif';ctx.textAlign='center';ctx.fillText(String(index).padStart(2,'0'),72,95);
+    }
+    texture.needsUpdate=true;
+  }
   gate.visible=false;
   return (run,clock,show)=>{
     const p=run&&routes[run.route]?.gates[run.gate];
@@ -31,7 +59,7 @@ function markers(scene){
     if(!gate.visible)return;
     edge.color.set(routes[run.route].color);
     gate.position.set(p.x,p.h+.041,p.z);gate.rotation.y=p.yaw;
-    ring.position.y=5.64+Math.sin(clock*2.5)*.126;ring.rotation.y=clock*1.3;
+    badge(run.gate+1,routes[run.route]);tag.position.y=5.248+Math.sin(clock*2.5)*.111;
   };
 }
 class Spray{

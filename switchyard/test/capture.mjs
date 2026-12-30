@@ -1,7 +1,7 @@
 import {run,click,screen,mobile,offline,wait,tap,button} from './browser.mjs';
 import {record,encode,recover,tapGameAudio} from './recorder.mjs';
 import {routes} from '../shared/roads.mjs';
-import {virtualPad,wheelman} from './convoy.mjs';
+import {virtualPad,wheelman,convoyControl} from './convoy.mjs';
 import {fleet,factory} from '../shared/catalog.mjs';
 import {peer} from './peer.mjs';
 const big={viewport:{width:1600,height:900}};
@@ -129,7 +129,7 @@ async function relay({open,server}){
     await click(b,'map','#roadUI');await click(b,'relay-join');
     let changed=0;const limit=performance.now()+41000;
     while(room.run.gate<6&&performance.now()<limit){
-      await Promise.all(bots.map((bot,i)=>bot.sample(drivers[i].v,i===1&&room.run.gate<4?2.173:i===0&&room.run.gate>=4?1.8:-.73)));
+      await Promise.all(convoyControl(bots,drivers,room.run.gate));
       if(room.run.gate===2&&changed===0){changed++;await a.keyboard.press('c')}
       if(room.run.gate===3&&changed===1){changed++;await a.keyboard.press('c')}
       if(room.run.gate===4&&changed===2){changed++;await shot(a,'relay-cockpit')}

@@ -90,7 +90,7 @@ export async function encode(root){
   const fps=30,total=Math.floor((end-start)/1000*fps);
   const args=['-loglevel','warning','-nostats','-y','-f','image2pipe','-framerate',String(fps),'-vcodec','mjpeg','-i','pipe:0',
     '-i',audio,'-map','0:v','-map','1:a','-af','volume='+gain.toFixed(3)+'dB,apad','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2:in_range=full:out_range=tv,format=yuv420p',
-    '-c:v','libx264','-crf','18','-threads','3','-preset','fast','-t',(total/fps).toFixed(5),'-c:a','aac','-b:a','160k',
+    '-c:v','libx264','-crf',name==='relay'?'22':'18','-threads','3','-preset','fast','-t',(total/fps).toFixed(5),'-c:a','aac','-b:a','160k',
     '-movflags','+faststart','-metadata','title=Switchyard Truck Club · '+name,'-metadata','comment=Local candidate gameplay. Game audio only.',file];
   const task=spawn(encoder,args,{stdio:['pipe','ignore','pipe'],windowsHide:true});
   let warnings='';
@@ -123,4 +123,59 @@ export async function encode(root){
 export function recover(name){
   if(!/^[a-zA-Z0-9_-]+$/.test(name))throw Error('Invalid recording');
   return encode(path.join(work,name));
+}
+
+export async function pairedTake(roots){
+  assert.equal(roots.length,2);
+  const sources=roots.map(root=>{
+    assert.equal(path.dirname(path.resolve(root)),path.resolve(work));
+    const {frames,start,end,name}=JSON.parse(fs.readFileSync(path.join(root,'frames.json'),'utf8'));
+    assert.ok(frames.length>100&&frames[0].t<start+420&&frames.at(-1).t>=end-1470);
+    const track=path.join(root,'master.webm');
+    const levels=probe([track],['-af','volumedetect']);
+    const peak=db(levels,'max'),avg=db(levels,'mean');
+    assert.ok(peak>-80&&avg>-88,'Missing game audio');
+    const gain=Math.min(18,-1.75-peak,-19.5-avg);
+    return {name,root,start,end,track,gain,frames,distinct:0,frame:0,last:-1};
+  });
+  assert.deepEqual(sources.map(q=>q.name),['stylist','driver']);
+  const start=Math.max(...sources.map(q=>q.start)),end=Math.min(...sources.map(q=>q.end));
+  const fps=30,total=Math.floor((end-start)/1000*fps);
+  assert.ok(total>270&&total<1800);
+  const file=path.join(out,'Switchyard-design.mp4');
+  // A single FIFO carries an alternating frame pair. Both use the same
+  // capture time. Tile pairs, preserve real elapsed time and mix both games.
+  const mix=sources.map((s,i)=>`[${i+1}:a]atrim=start=${(start-s.start)/1000},asetpts=PTS-STARTPTS,volume=${s.gain.toFixed(3)}dB,apad[a${i}]`).join(';');
+  const args=['-loglevel','warning','-nostats','-y','-f','image2pipe','-framerate',String(fps*2),'-vcodec','mjpeg','-i','pipe:0',
+    ...sources.flatMap(s=>['-i',s.track]),'-filter_complex',mix+';[a0][a1]amix=inputs=2:normalize=1[a]','-map','0:v','-map','[a]',
+    '-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2:in_range=full:out_range=tv,format=yuv420p,tile=2x1:padding=8:color=0x0c151c',
+    '-c:v','libx264','-crf','17','-threads','3','-preset','fast','-t',(total/fps).toFixed(5),'-c:a','aac','-b:a','160k','-movflags','+faststart',
+    '-metadata','title=Switchyard Truck Club · Design for a friend','-metadata','comment=Two synchronized local game clients. Stylist on the left and owner on the right.',file];
+  const task=spawn(encoder,args,{stdio:['pipe','ignore','pipe'],windowsHide:true});
+  let warnings='';
+  task.stderr.on('data',s=>warnings=(warnings+s).slice(-1440));task.stdin.on('error',e=>{warnings+=e.message});
+  const closed=once(task,'close');
+  try{
+    for(let i=0;i<total;i++){
+      const time=start+i*1000/fps;
+      for(const item of sources){
+        while(item.frame+1<item.frames.length&&item.frames[item.frame+1].t<=time)item.frame++;
+        if(item.frame!==item.last){
+          const fn=item.frames[item.frame].file;assert.match(fn,/^\d+\.jpg$/);
+          item.pic=fs.readFileSync(path.join(item.root,fn));item.last=item.frame;item.distinct++;
+        }
+        if(!task.stdin.write(item.pic))await once(task.stdin,'drain');
+      }
+    }
+  }finally{task.stdin.end()}
+  const [status]=await closed;if(status)throw Error(warnings);
+  const decoded=probe([file],['-af','volumedetect']);
+  const dim=decoded.match(/Video: h264[^\n]*?, (\d+x\d+)[, ]/)?.[1];
+  assert.ok(dim&&decoded.includes('Audio: aac')&&db(decoded,'max')>-58);
+  const receipt={clip:'design',size:fs.statSync(file).size,dimensions:dim,seconds:+(total/fps).toFixed(2),frames:total,
+    encodedPeakDb:db(decoded,'max'),encodedMeanDb:db(decoded,'mean'),panels:sources.map(s=>({
+      role:s.name,captured:s.frames.length,distinct:s.distinct,trimMs:start-s.start
+    }))};
+  fs.writeFileSync(path.join(reports,'capture-design.json'),JSON.stringify(receipt,null,2));
+  console.log('PASS · paired game clients, H.264 and game audio',JSON.stringify(receipt));
 }

@@ -1,13 +1,28 @@
-import {clamp,wrap,mix,nearRoad,surface,terrain,outOfBounds,closeObjects,spawns,pads,pointsOfInterest,bridge,routes,gateDistance,mapRoute} from './roads.mjs';
+import {clamp,wrap,mix,nearRoad,surface,terrain,outOfBounds,closeObjects,spawns,pads,pointsOfInterest,bridge,roads,routes,gateDistance,mapRoute} from './roads.mjs';
 import {tune} from './catalog.mjs';
 export const DT=1/60, NET_HZ=20;
 export const idle=()=>({gas:0,brake:0,steer:0,hand:false});
 export const validInput=v=>v!==null&&typeof v==='object'&&Object.keys(v).length===4&&typeof v.hand==='boolean'&&
   ['gas','brake','steer'].every(k=>Number.isFinite(v[k])&&v[k]>=(k==='steer'?-1:0)&&v[k]<=1);
 export function vehicle(slot=0){return {...spawns[slot],speed:0,angle:0,slip:0,turn:0,travel:0,impact:0,lat:0,acc:0,surface:0,gear:1,reverse:0}}
-export function resetVehicle(s,slot=0,target='road'){
+// Shared travel places each member on a separate side of a three-row
+// formation. Resolve the station against actual road samples, including
+// landmarks whose photo pin lies a few metres off the center line.
+export function landing(index,slot){
+  if(index===0)return spawns[slot];
+  const pin=pointsOfInterest[index],p=nearRoad(pin.x,pin.z,true).p;
+  const road=roads.find(r=>r.line.includes(p)),direction=Math.cos(p.yaw-pin.heading)>=0?1:-1;
+  const target=p.d-direction*8.5*Math.floor(slot/2);
+  const next=road.line.findIndex(q=>q.d>=target);
+  const end=next<0?road.line.at(-1):road.line[next],start=road.line[Math.max(0,next-1)];
+  const f=clamp((target-start.d)/Math.max(.01,end.d-start.d));
+  const q={x:mix(start.x,end.x,f),z:mix(start.z,end.z,f),yaw:start.yaw+wrap(end.yaw-start.yaw)*f};
+  const yaw=wrap(q.yaw+(direction<0?Math.PI:0)),side=slot%2?1.87:-1.87;
+  return {x:q.x+side*Math.cos(yaw),z:q.z-side*Math.sin(yaw),yaw};
+}
+export function resetVehicle(s,slot=0,target='road',group=false){
   const road=nearRoad(s.x,s.z,true).p;
-  const p=target==='pad'?pads[slot]:target==='start'?spawns[slot]:typeof target==='number'?pointsOfInterest[target]:road;
+  const p=target==='pad'?pads[slot]:target==='start'?spawns[slot]:typeof target==='number'?(group?landing(target,slot):pointsOfInterest[target]):road;
   Object.assign(s,vehicle(slot),{x:p.x,z:p.z,yaw:p.yaw??p.heading??0,travel:s.travel});
   return s;
 }

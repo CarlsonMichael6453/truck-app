@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {run,click,button,wait,screen} from './browser.mjs';
-import {virtualPad,wheelman} from './convoy.mjs';
+import {virtualPad,wheelman,convoyControl} from './convoy.mjs';
 import {routes} from '../shared/roads.mjs';
 import {openGarage,KEY} from '../client/save.mjs';
 const routeId=Number(process.argv.find(q=>q.startsWith('--route='))?.slice(8)??0);
@@ -39,13 +39,13 @@ await run(async({open,server})=>{
   while(!room.run.finish){
     const run=room.run;
     assert.ok(performance.now()<limit,'route timeout at gate '+last);
-    const lead=run.gate<2?0:run.gate<6?1:run.gate<9?0:run.gate<12?1:0;
-    await Promise.all(players.map((bot,i)=>bot.sample(drivers[i].v,lead===i?1.53:-1.837)));
+    await Promise.all(convoyControl(players,drivers,run.gate));
     if(run.gate!==last){
       const who=drivers.findIndex(d=>d.id===run.by);
       assert.ok(who>=0&&run.gate===last+1);collected[who]++;last=run.gate;
       log.push([last,who+1,Math.round((Date.now()-run.start)*.001)]);
-      if(last===3||last===7||last===12){
+      if(last%6===0)console.log('Gate',last,'driver odometers',drivers.map(o=>Math.floor(o.v.travel)));
+      if(last===3||last===7||last===12||last===25||last===36||last===route.gates.length-1){
         const p=pages[last===7?1:0];await screen(p,'tour-'+routeId+'-gate-'+last,0);
         console.log('At gate',last,'credits',collected.join('/'),'max deviation',players.map(q=>q.stats.peak));
       }
@@ -56,6 +56,8 @@ await run(async({open,server})=>{
     const who=drivers.findIndex(d=>d.id===room.run.by);collected[who]++;
     log.push([room.run.gate,who+1,Math.round(room.run.finish*.001)]);
   }
+  const odometers=drivers.map(p=>p.v.travel);
+  console.log('Finish odometers',odometers.map(Math.floor));
   await Promise.all(players.map(q=>q.stop()));
   assert.equal(room.run.gate,route.gates.length);
   assert.equal(collected[0]+collected[1],route.gates.length);
@@ -71,6 +73,8 @@ await run(async({open,server})=>{
     await click(p,'dismiss','#sheet');
     const entries=await p.evaluate(key=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith(key))),KEY);
     const store=openGarage({getItem:key=>entries[key]??null});
+    const discrepancy=Math.abs(store.data.records.meters-odometers[i]);
+    assert.ok(discrepancy<12,'saved vs finish server distance, metres '+discrepancy);
     assert.equal(store.data.records.trips,1);assert.ok(store.data.records.meters>route.distance*.825);
     assert.equal(store.data.records.best[routeId],0,'crew does not replace solo best');
     console.log('Player',1+i,'time',time,'saved meters',store.data.records.meters,'stats',players[i].stats);

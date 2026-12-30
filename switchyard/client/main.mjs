@@ -9,6 +9,7 @@ import {rendererFor} from './art/light.mjs';
 import {Workshop,workshopPads} from './art/workshop.mjs';
 import {Cruise} from './art/cruise.mjs';
 import {Truck} from './art/truck.mjs';
+import {passing} from './art/passing.mjs';
 import {Lineup} from './art/lineup.mjs';
 import {Room} from './room.mjs';
 import {crewChanged,crewName,radioSignal,drawRadio} from './crew.mjs';
@@ -318,7 +319,7 @@ export class Player{
     while(this.tickCarry>=DT){
       const before=s.travel;
       drive(s,this.u,t,this.world.weather===2);
-      this.data.records.meters+=Math.max(0,s.travel-before);
+      if(!this.room.active)this.data.records.meters+=Math.max(0,s.travel-before);
       if(!this.room.active&&this.run&&!this.run.finish){
         if(stepRun(this.run,s,this.now))this.gateAward();
       }
@@ -398,6 +399,7 @@ export class Player{
       case 'status':
         this.root.dataset.connection=m.state;
         if(m.state==='solo'){
+          this.roomTravel=null;
           if(this.run?.mode)this.run=null;
           this.offer=null;this.passStart=0;
           if(this.modal==='route-result'&&!this.run)hide(this);
@@ -410,6 +412,7 @@ export class Player{
         if(m.message)this.toast(m.message,3450);
         break;
       case 'entered':
+        if(!m.resumed)this.roomTravel=0;
         if(!m.resumed&&!this.lights)this.room.send('lights',{on:false});
         this.invite='';this.lastReset=undefined;this.root.dataset.connection='live';
         this.resuming=m.resumed;this.enteredDrive=m.zone==='road';
@@ -436,6 +439,12 @@ export class Player{
         break;
       case 'snap':{
         const me=m.poses.find(o=>o.id===this.room.self);
+        if(me){
+          // Odometer credit comes from accepted movement. Prediction,
+          // corrections, travel jumps and a repeated snapshot earn nothing.
+          if(this.roomTravel!=null)this.data.records.meters+=Math.max(0,me.travel-this.roomTravel);
+          this.roomTravel=me.travel;
+        }
         if(me&&this.room.me?.zone==='road'){
           const delta=Math.hypot(this.v.x-me.x,this.v.z-me.z);
           if(this.lastReset!==me.reset||delta>3.2){
@@ -478,8 +487,16 @@ export class Player{
     if(!model?.root.visible||this.photo){el.hidden=true;return}
     const pt=model.root.position.clone();pt.y+=model.g.top+model.g.t.sprung+.61+offset;pt.project(this.camera);
     if(Math.abs(pt.z)>1||Math.abs(pt.x)>1||Math.abs(pt.y)>1){el.hidden=true;return}
-    el.hidden=false;const w=this.canvas.clientWidth,h=this.canvas.clientHeight;
-    el.style.transform='translate(-50%, -100%) translate('+Math.round(clamp((pt.x+1)*w/2,55,w-55))+'px,'+Math.round(clamp((1-pt.y)*h/2,47,h-18))+'px)';
+    const w=this.canvas.clientWidth,h=this.canvas.clientHeight;
+    const side=offset?Math.min(w*.5,93):69;
+    const x=Math.round(clamp((pt.x+1)*w/2,side,w-side)),y=Math.round((1-pt.y)*h/2);
+    if(this.mode==='garage'){
+      const hero=byId('hero'),top=hero.offsetTop+hero.offsetHeight;
+      // Suppressed speech is still visible in the separate crew radio.
+      if(y<top+(offset?43:35)&&(w<744||x<426||x>w-246)||y>h-64){el.hidden=true;return}
+    }
+    el.hidden=false;
+    el.style.transform='translate(-50%, -100%) translate('+x+'px,'+clamp(y,47,h-18)+'px)';
   }
   draw(dt,now){
     const driveMode=this.mode==='drive',motion=!this.prefs.motion;
@@ -494,15 +511,24 @@ export class Player{
       this.shop.update(this.camera,this.local,dt,motion?this.animation:0,motion);
       scene=this.shop.scene;
     }
+    let fading=false;
     for(const [id,q] of this.others){
       if(driveMode){
         const p=samplePoses(this.room.slots.get(id)??[],this.room.now-113);
         if(p)q.model.pose(dt,p,motion,this.animation);
         q.model.root.visible=!!p&&Math.hypot(p.x-this.v.x,p.z-this.v.z)<[72,150,242][this.tier];
+        if(q.model.root.visible){
+          q.passing??=passing(q.model);
+          if(q.passing(this.local,this.photo?null:this.camera.position)<.32)fading=true;
+        }
       }else{
+        if(q.passing)q.passing(null);
         if(q.model.nod>0||q.model.settling)q.model.pose(dt,null,motion,this.animation);
         q.model.root.visible=this.camera.position.distanceTo(q.model.root.position)>4.17;
       }
+    }
+    if(this.fading!==fading){
+      this.fading=fading;this.root.dataset.passing=String(fading);
     }
     if(this.lineup.enabled){
       if(!this.lineup.frame(this.camera,dt)){

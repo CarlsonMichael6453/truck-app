@@ -263,7 +263,7 @@ export class Club{
             if(!ok('to')||p.zone!=='road'||!(['road','pad','start'].includes(m.to)||int(m.to,0,pointsOfInterest.length-1)))return false;
             if(p.riding&&r.run&&!r.run.finish&&m.to!=='road'){invalid('route');return true}
             if(!rate('jump'))return true;
-            resetVehicle(p.v,p.slot,m.to);p.u=idle();p.reset++;this.snapshots(r,now);return true;
+            resetVehicle(p.v,p.slot,m.to,true);p.u=idle();p.reset++;this.snapshots(r,now);return true;
           default:{
             if(!['scene','pin','lock','rotate','kick','transfer','route','close'].includes(m.type))return false;
             if(!host())return true;
