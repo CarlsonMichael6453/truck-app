@@ -1,0 +1,11 @@
+dist/
+out/
+node_modules/
+qa-output/
+*.user
+*.pfx
+*.key
+*.pem
+*.local
+*.tmp
+*.log
