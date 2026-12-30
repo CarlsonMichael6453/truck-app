@@ -4,7 +4,7 @@ const states=['.A','.B'];
 const start=()=>({
   schema:1,build:factory(),fleet:{},presets:[],
   prefs:{tier:0,sound:true,master:55,engine:65,effects:65,ambient:50,units:0,alias:Math.floor(Math.random()*256),motion:false,big:false,assist:true,contrast:false,lefty:false,vibrate:false,hideNames:false,muted:false,touch:false,stats:false,steer:50,frame:0,tutorial:0,camera:0},
-  world:{time:1,weather:0},records:{meters:0,best:[0,0,0],trips:0,discoveries:0,photos:0},blocks:[],mutes:[]
+  world:{time:1,weather:0},records:{meters:0,best:[0,0,0],trips:0,discoveries:0,photoStops:0,photos:0},blocks:[],mutes:[]
 });
 function restore(input){
   if(!plain(input)||input.schema!==1||!validBuild(input.build))return null;
@@ -20,7 +20,8 @@ function restore(input){
     if(typeof v==='boolean'?typeof saved==='boolean':int(saved,0,limits[k]))data.prefs[k]=saved;
   }
   for(const [k,n] of [['time',3],['weather',2]])if(int(input.world?.[k],0,n))data.world[k]=input.world[k];
-  for(const k of ['meters','trips','discoveries','photos'])if(Number.isFinite(input.records?.[k]))data.records[k]=Math.max(0,Math.min(1e10,Math.floor(input.records[k])));
+  for(const k of ['meters','trips','photos'])if(Number.isFinite(input.records?.[k]))data.records[k]=Math.max(0,Math.min(1e10,Math.floor(input.records[k])));
+  for(const k of ['discoveries','photoStops'])if(int(input.records?.[k],0,63))data.records[k]=input.records[k];
   data.records.best=data.records.best.map((_,i)=>int(input.records?.best?.[i],0,86400000)?input.records.best[i]:0);
   for(const kind of ['blocks','mutes'])if(Array.isArray(input[kind]))data[kind]=input[kind].filter(x=>typeof x==='string'&&/^[\w-]{16}$/.test(x)).slice(-64);
   return data;

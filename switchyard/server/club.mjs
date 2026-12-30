@@ -68,7 +68,7 @@ export class Club{
           online:!!other.ws,tag:other===p?'':viewerTag(p,other),lights:other.lights});
       }
       send(p.ws,{type:'room',crew,host,locked:r.locked,code:host?r.code:'',inviteUntil:host?r.inviteUntil:0,
-        until:r.until,time:r.time,weather:r.weather});
+        until:r.until,time:r.time,weather:r.weather,pin:r.pin});
     }
   }
   snapshots(r,now){
@@ -142,7 +142,7 @@ export class Club{
       if(this.accounts.has(key))return fail(ws,'already');
       if(m.op==='host'){
         if(this.rooms.size>=64)return fail(ws,'busy');
-        r={id:secret(12),members:new Map(),banned:new Set(),host:'',until:now+this.roomMs,locked:false,time:m.time,weather:m.weather,run:null};
+        r={id:secret(12),members:new Map(),banned:new Set(),host:'',until:now+this.roomMs,locked:false,time:m.time,weather:m.weather,run:null,pin:-1};
         this.rotate(r);this.rooms.add(r);
       }else{
         r=this.codes.get(m.value);
@@ -222,9 +222,12 @@ export class Club{
             if(!rate('jump'))return true;
             resetVehicle(p.v,p.slot,m.to);p.u=idle();p.reset++;this.snapshots(r,now);return true;
           default:{
-            if(!['scene','lock','rotate','kick','transfer','route','close'].includes(m.type))return false;
+            if(!['scene','pin','lock','rotate','kick','transfer','route','close'].includes(m.type))return false;
             if(!host())return true;
             switch(m.type){
+              case 'pin':
+                if(!ok('index')||!int(m.index,-1,pointsOfInterest.length-1))return false;
+                r.pin=m.index;break;
               case 'scene':
                 if(!ok('time','weather')||!scene(m))return false;
                 r.time=m.time;r.weather=m.weather;break;

@@ -56,6 +56,23 @@ dialog[data-type=fleet],dialog[data-type=map],dialog[data-type=photo-result]{wid
 dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px}
 dt{font-size:.92rem;font-weight:780;color:var(--peach)}
 dd{margin:0;color:var(--muted);font-size:.92rem}
+.stamps{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:11px}
+.stamp{display:flex;align-items:center;gap:10px;border:1px dashed var(--line);padding:12px;border-radius:13px;color:var(--muted);line-height:1.12}
+.stamp small{display:block;margin-top:3px}
+.stamp.snapped{background:#223633;border:1px solid #448f79;color:#8ce7cd}
+.stamp.visited{color:var(--peach);border-style:solid}
+.stamp .icon{flex-shrink:0}
+#roadUI .meetup{color:#94ecd7}
+#roadUI .meetup small{color:#dde6e7}
+#sheetBody .options+.full{margin-top:8px}
+.shot{-webkit-touch-callout:default;user-select:auto;-webkit-user-select:auto}
+@media(max-width:420px){
+  .stamp{font-size:.838rem;gap:6px;padding:9px 7px}
+  .stamp small{font-size:.72rem}
+  .photo-head:has([data-act=lineup]) .chip{display:none}
+  .photo-head:has([data-act=lineup]) [data-act=photo]{margin-right:auto}
+  #roadUI #runInfo button.route-summary{max-width:44vw;padding-inline:9px;gap:5px}
+}
 /* Drive and camera controls */
 #roadUI,#cameraUI{display:none}
 .drive #stage,.photo #stage{inset:0}

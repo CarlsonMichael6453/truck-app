@@ -5,38 +5,9 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {WebSocket} from 'ws';
 import {start} from '../server/start.mjs';
 import {factory} from '../shared/catalog.mjs';
-import {generate,sign} from '../client/room.mjs';
+import {peer,url} from './peer.mjs';
 import {idle} from '../shared/drive.mjs';
 import {cleanCode,isCode,showCode} from '../shared/wire.mjs';
-const url=s=>s.origin.replace(/^http/,'ws')+'/club';
-async function peer(s,keys,proofOverride){
-  const ws=new WebSocket(url(s),{origin:s.origin});
-  const backlog=[],waiters=[];
-  ws.on('message',data=>{
-    const m=JSON.parse(data);
-    const i=waiters.findIndex(w=>w.pred(m));
-    if(i>=0){const w=waiters.splice(i,1)[0];clearTimeout(w.timer);w.resolve(m)}
-    else{backlog.push(m);if(backlog.length>200)backlog.shift()}
-  });
-  ws.on('error',()=>{});
-  const next=(type,filter=()=>true,ms=2800)=>new Promise((resolve,reject)=>{
-    const pred=m=>m.type===type&&filter(m);
-    const i=backlog.findIndex(pred);if(i>=0)return resolve(backlog.splice(i,1)[0]);
-    const w={pred,resolve};w.timer=setTimeout(()=>{waiters.splice(waiters.indexOf(w),1);reject(Error('Missing '+type+' (saw '+backlog.map(m=>m.type==='error'?m.reason:m.type).slice(-7).join(',')+')'))},ms);
-    waiters.push(w);
-  });
-  const send=m=>ws.send(JSON.stringify(m));
-  const m=await next('challenge');
-  keys??=await generate();
-  const proof=proofOverride??await sign(keys,m.nonce,s.origin);
-  send(proof);
-  const p={ws,keys,proof,next,send,backlog,clear(){backlog.length=0},enter(op='host',value='',extras={}){
-    send({type:'enter',op,value,alias:14,build:factory(),blocks:[],mutes:[],time:1,weather:0,...extras});
-  }};
-  if(proofOverride)return p;
-  await next('verified');
-  return p;
-}
 async function setup(t,opts={}){
   const s=await start(opts);t.after(()=>s.close());
   const a=await peer(s);a.enter();
@@ -155,4 +126,13 @@ test('bounded messages, capacity and room timeouts',async t=>{
   guests.at(-1).send({type:'leave'});await guests.at(-1).next('ended');
   await delay(1220);extra.enter('join',code);assert.equal((await extra.next('error')).reason,'unavailable');
   await a.next('ended');assert.equal(s.club.rooms.size,0);
+});
+
+test('crew destination is scoped, host-only, clearable and range validated',async t=>{
+  const {s,a,code}=await setup(t);
+  const b=await peer(s);b.enter('join',code);await b.next('entered');await b.next('room');
+  b.send({type:'pin',index:1});assert.equal((await b.next('error')).reason,'host');
+  a.send({type:'pin',index:42});assert.equal((await a.next('error')).reason,'invalid');
+  a.send({type:'pin',index:4});await b.next('room',r=>r.pin===4);
+  a.send({type:'pin',index:-1});await b.next('room',r=>r.pin===-1);
 });

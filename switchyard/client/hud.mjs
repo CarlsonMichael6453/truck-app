@@ -50,6 +50,11 @@ export function paintMap(canvas,g,large=false){
     }
   }
   if(route&&!run.finish&&route.gates[run.gate])dot(route.gates[run.gate],route.color,large?11:13);
+  if(g.pin>=0&&pointsOfInterest[g.pin]){
+    const p=pointsOfInterest[g.pin],[px,py]=xy(p.x,p.z);
+    c.beginPath();c.arc(px,py,large?17:21,0,Math.PI*2);c.strokeStyle='#6ff4ce';c.lineWidth=5;c.stroke();
+    dot(p,'#6ff4ce',large?8:10);
+  }
   if(g.room.active)for(const buf of g.room.slots.values())if(buf.length)dot(buf.at(-1),'#62ecdc',large?9:10);
   const [px,py]=xy(g.v.x,g.v.z);c.save();c.translate(px,py);c.rotate(-g.v.yaw);
   const sz=large?16:19;c.beginPath();c.moveTo(0,-sz);c.lineTo(.78*sz,sz*.88);c.lineTo(0,sz*.48);c.lineTo(-.78*sz,sz*.88);c.closePath();
@@ -104,6 +109,12 @@ export function updateHUD(g,now){
       <small>${fmt(elapsed)} &nbsp; ${miles(Math.hypot(p.x-v.x,p.z-v.z),g.prefs.units)}</small></span></button>`;
     }
   }else if(g.room.state==='retry')msg='<div class="chip">Reconnecting…</div>';
+  else if(g.pin>=0&&pointsOfInterest[g.pin]){
+    const point=pointsOfInterest[g.pin],distance=Math.hypot(point.x-v.x,point.z-v.z);
+    const angle=-wrap(Math.atan2(point.x-v.x,point.z-v.z)-v.yaw);
+    const arrow=distance<36?icon('check',20):'<i style="transform:rotate('+(Math.round(angle*57.296)-90)+'deg)">'+icon('arrow',19)+'</i>';
+    msg='<button class="glass route-summary meetup" data-act="map">'+arrow+'<span><b>'+point.name+'</b><small>'+(distance<36?'Arrived':miles(distance,g.prefs.units))+'</small></span></button>';
+  }
   else if(g.room.active)msg=`<button class="glass" data-act="crew">${icon('crew')}${g.room.room?.crew.filter(x=>x.online).length??1} in meet</button>`;
   if(msg!==g.lastText){byId('runInfo').innerHTML=msg;g.lastText=msg}
   if(byId('countdown').textContent!==counter)byId('countdown').textContent=counter;
@@ -113,6 +124,7 @@ export function cameraUI(g){
   byId('view').style.filter=g.photo?fxFilters[g.filter]:'none';
   if(!g.photo){root.innerHTML='';return}
   root.innerHTML=`<div class="photo-head row">${round('photo','close','Exit photo mode','glass')}<span class="chip">Photo mode</span>
+    ${g.room.active?round('lineup','crew',g.lineup.enabled?'Solo frame':'Group photo','glass'+(g.lineup.enabled?' active':'')):''}
     ${round('grid','grid','Toggle guides','glass'+(g.grid?' active':''))}${round('home-view','reset','Reset camera','glass')}</div>
     ${g.grid?'<div class="guides"></div>':''}
     <div class="photo-foot"><div class="looks row">${filters.map((name,i)=>button('filter:'+i,'',name,'glass'+(i===g.filter?' active':''))).join('')}</div>

@@ -81,7 +81,7 @@ export async function routeAction(g,action){
   const [act,a,b]=action.split(':'),i=Number(a),room=g.room,p=g.prefs;
   const garage=g.mode==='garage';
   const member=room.room?.crew.find(o=>o.id===a);
-  if(g.photo&&!g.modal&&!['escape','photo','home-view','zoom-in','zoom-out','capture','filter','grid','fullscreen','sound'].includes(act))return;
+  if(g.photo&&!g.modal&&!['escape','photo','home-view','zoom-in','zoom-out','capture','filter','grid','lineup','fullscreen','sound'].includes(act))return;
   if(!garage&&['fleet','select','next','prev','undo','redo','part','rev','gate','flex','factory','tab','compare','spin','quick-save','save'].includes(act))return;
   if(!['rev','horn','signal','part'].includes(act))g.audio.click();
   switch(act){
@@ -131,6 +131,7 @@ export async function routeAction(g,action){
     case 'view':hide(g);g.shop.view(i);g.refresh();break;
     case 'home-view':
       hide(g);
+      if(g.lineup.enabled){g.lineup.reset();break}
       if(garage){g.shop.view(0);if(!g.photo)g.refresh()}
       else{g.road.reset();if(g.photo){g.road.orbit=-2.224;g.road.tilt=.139}}
       break;
@@ -148,6 +149,16 @@ export async function routeAction(g,action){
       if(p.motion){g.toast('Turn off Reduce motion to use the turntable.');break}
       if(g.shop.focus!==0)g.shop.view(0);g.shop.auto=!g.shop.auto;tools(g);break;
     case 'photo':g.setPhoto(!g.photo);break;
+    case 'lineup':
+      if(!g.photo){
+        if(!g.lineup.available){g.toast('Meet in the garage or park within 33 m of each other.');break}
+        g.setPhoto(true);
+      }
+      g.lineup.set(!g.lineup.enabled);cameraUI(g);break;
+    case 'pin':
+      if(room.active){if(room.host)room.send('pin',{index:i})}
+      else{g.localPin=i;g.refreshSheet()}
+      break;
     case 'grid':g.grid=!g.grid;cameraUI(g);break;
     case 'filter':g.filter=i;cameraUI(g);break;
     case 'capture':await g.photoCapture();break;

@@ -52,6 +52,16 @@ function weather(g){
     row('Weather',choose('weather',WEATHER,g.world.weather,3,readOnly))+
     (g.room.active?note(readOnly?'The host chooses conditions for this meet.':'Changes apply to your whole crew.'):'');
 }
+function stamps(g){
+  const r=g.data.records;
+  const stops=pointsOfInterest.map((p,i)=>{
+    const visited=(r.discoveries>>i)&1,photo=(r.photoStops>>i)&1;
+    return '<div class="stamp '+(photo?'snapped':visited?'visited':'')+'">'+icon(photo?'shutter':visited?'check':'pin',19)+'<span><strong>'+p.name+'</strong><small>'+(photo?'Photographed':visited?'Visited':'To explore')+'</small></span></div>';
+  }).join('');
+  const total=pointsOfInterest.reduce((n,_,i)=>n+((r.photoStops>>i)&1),0);
+  return row('Coastal album · '+total+' / 6',note(total===6?'You framed every landmark. Keep cruising and experiment with the weather and light.':'Open photo mode near each stop and take a shot. This device saves your stamps. Download the photos you want to keep.')+
+    '<div class="stamps">'+stops+'</div>');
+}
 function roadMap(g){
   const locked=g.room.active&&!g.room.host;
   const active=g.run&&!g.run.finish;
@@ -66,7 +76,11 @@ function roadMap(g){
   return banner+current+
     row(g.room.active?'Crew relay':'Optional routes',note(g.room.active?(locked?'The host can start a relay. Drive through the next gate together.':'Starting a relay returns every cruising truck to the pier. Anyone on the road can collect the next gate.'):'Start at Pier 06 and find the marked gates at your own pace. Parts are already unlocked.')+routeCards)+
     row('Meet spots',`<div class="options two">${pointsOfInterest.map((p,i)=>button('travel:'+i,'pin',p.name,'line',active?'disabled':'')).join('')}</div>`+
-    note(active?'Finish or end the route to travel instantly.':'Travel to a landmark, or explore the unmarked dirt road in the hills.'))+weather(g);
+    note(active?'Finish or end the route to travel instantly.':'Travel to a landmark, or explore the unmarked dirt road in the hills.'))+
+    row(g.room.active?'Crew destination':'Set a destination',note(locked?'The host can mark where to meet. The compass shows the direction and distance while you cruise.':g.room.active?'Mark a spot for the whole crew. Each driver chooses how to get there.':'Mark a spot for a compass and distance while you cruise.')+
+      (locked?(g.pin>=0?'<strong>'+pointsOfInterest[g.pin].name+'</strong>':''):choose('pin',pointsOfInterest.map(p=>p.name),g.pin)+
+      (g.pin>=0?button('pin:-1','close','Clear destination','full line'):'')))+
+    weather(g)+stamps(g);
 }
 function help(g){
   return row('Make it yours',note('Choose the truck name to browse all 15 models. Drag the truck to orbit. Use two fingers, the mouse wheel or Z and X to zoom. Choose a part to fit it. Undo and redo are in the workshop. No purchases or unlocks.'))+
@@ -76,7 +90,7 @@ function help(g){
     ['WASD / arrows','Drive or orbit'],['Space / Shift','Handbrake'],['Enter / G','Drive / garage'],['C / V','Camera / photo'],['M / P','Map / pause'],['J / Q','Crew / signals'],['H / F','Horn / lights'],['E / T','Rev / tailgate'],['R / Home','Recover / reset camera'],['[ and ]','Previous / next truck'],['Esc','Back or pause']
   ].map(([a,b])=>'<dt>'+esc(a)+'</dt><dd>'+b+'</dd>').join('')}</dl>`)+
   row('Standard controller',note('Left stick steers. Triggers accelerate and brake. The right stick moves the camera. A drifts, B returns to the garage, X honks, Y changes view. Left bumper opens signals, right bumper toggles lights, View opens the map and Start pauses. In menus use the D-pad, A to select and B to go back. Start drives out from the garage.'))+
-  row('Photos',note('Choose the camera icon, frame your shot, and press the shutter. You can preview and download the image. Photos stay on your device unless you share them.'));
+  row('Photos',note('Choose the camera icon, frame your shot, and press the shutter. With a crew, tap the group icon for a lineup. Check Map to find the six coastal album stops. You can preview and download the image. Photos stay on your device unless you share them.'));
 }
 function crew(g){
   const room=g.room,r=room.room;
@@ -112,9 +126,10 @@ function crew(g){
       <small>${s.brand} ${s.model}</small></span>${me?'':round('member:'+o.id,'next','Manage '+name,'line')}</div>`;
   }).join('');
   const foot=host?pair(button('leave','exit','Leave meet','line'),button('end-meet','close','End meet','danger')):button('leave','exit','Leave meet','line full');
+  const shot=button('lineup','shutter','Group photo','full line')+note('Gather in the garage or park near each other on the road. A group photo includes nearby connected trucks.');
   return info+invite+row('Drivers · '+r.crew.filter(o=>o.online).length+' / '+MAX_CREW,members)+
-    pair(button('park','pin','Park at pier'),button('signals','signal','Signals'))+button('privacy','shield','Privacy controls','full line')+
-    (host?button('map','map','Crew relay & weather','full line'):'')+foot;
+    pair(button('park','pin','Park at pier'),button('signals','signal','Signals'))+shot+button('privacy','shield','Privacy controls','full line')+
+    button('map','map',host?'Crew relay & weather':'Map & meet spots','full line')+foot;
 }
 function member(g,id){
   const o=g.room.room?.crew.find(q=>q.id===id);
@@ -160,7 +175,7 @@ export function markup(g,key,arg){
     case 'route-result':return ['Route complete',`<div class="result">${icon('trophy',46)}<h3>${routes[g.run.route].name}</h3><strong>${fmt(g.run.finish,true)}</strong></div>`+
       note(g.run.mode?'The whole crew collected the route together.':'All gates collected. Your best solo times are kept on this device.')+button('map','map','Choose another route','line full'),
       button(g.room.active&&!g.room.host?'dismiss':'cancel-route','drive','Keep cruising','full primary')];
-    case 'photo-result':return ['Photo ready',`<img class="shot" alt="Your truck photo" src="${esc(g.photoURL)}">`+note('Saved only when you download it. On a phone, you can also press and hold the image.'),button('download-photo','download','Download PNG','primary full')];
+    case 'photo-result':return ['Photo ready',`<img class="shot" alt="Your truck photo" src="${esc(g.photoURL)}">`+note((g.photoSpot>=0?pointsOfInterest[g.photoSpot].name+' stamp recorded. ':'')+'Saved only when you download it. On a phone, you can also press and hold the image.'),button('download-photo','download','Download PNG','primary full')];
     case 'credits':return ['About the club',row('Switchyard · 0.9',note('KoiFlame Studios LLC. Original fictional trucks, procedural scenery and graphics. The vehicle sounds were synthesized for the original game and released under CC0.'))+
       row('Technology',note('Three.js and ws · MIT. Anton and Figtree · SIL Open Font License. Full notices accompany the game.'))+
       row('Privacy',note('No ads, analytics, account email, purchases or open chat. Builds save locally. Only choosing Host, Join, or Resume opens the guest connection. Device keys stay in browser storage. A reconnect ticket lasts only for this session.'))];

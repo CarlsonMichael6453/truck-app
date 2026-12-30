@@ -8,6 +8,7 @@ import {rendererFor} from './art/light.mjs';
 import {Workshop,workshopPads} from './art/workshop.mjs';
 import {Cruise} from './art/cruise.mjs';
 import {Truck} from './art/truck.mjs';
+import {Lineup} from './art/lineup.mjs';
 import {Room} from './room.mjs';
 import {Sound} from './audio.mjs';
 import {Input} from './input.mjs';
@@ -33,6 +34,7 @@ export class Player{
     this.preview=null;this.inspect=null;this.compare=false;this.lights=true;this.settingsTab=0;
     this.v=vehicle();this.u=idle();this.run=null;this.road=null;this.offscreen=false;
     this.room=new Room(this.data,m=>this.network(m));
+    this.lineup=new Lineup(this);this.localPin=-1;this.lastSpot=-1;
     this.invite='';this.reveal=false;this.others=new Map();this.bubbles=new Map();
     this.tickCarry=0;this.lastTick=0;this.lastSend=0;this.lastSnap=0;this.lastSaved=0;this.animation=0;
     this.lastDraw=0;this.schedule=0;this.average=0;this.fps=0;this.sampleStart=0;this.frameCount=0;
@@ -44,6 +46,8 @@ export class Player{
     this.readInvite();
   }
   get build(){return this.preview??this.inspect?.build??(this.compare?factory(this.data.build.id):this.data.build)}
+  get pin(){return this.room.active?this.room.room?.pin??-1:this.localPin}
+  get spot(){return this.mode==='drive'?pointsOfInterest.findIndex(p=>Math.hypot(p.x-this.v.x,p.z-this.v.z)<36):-1}
   get touch(){return this.prefs.touch||this.input.coarse}
   get now(){return this.room.active?this.room.now:Date.now()}
   get world(){return this.room.active&&this.room.room?this.room.room:this.data.world}
@@ -159,6 +163,7 @@ export class Player{
     if(resized){if(this.shop)this.shop.snap=true;if(this.road)this.road.snap=true}
   }
   orbit(x,y){
+    if(this.lineup.enabled){this.lineup.orbit(x,y);return}
     if(this.mode==='garage'){
       const wasAuto=this.shop.auto;
       this.shop.orbit(x,y);
@@ -167,6 +172,7 @@ export class Player{
     }else this.road?.rotate(x,y,this.photo);
   }
   zoom(factor){
+    if(this.lineup.enabled){this.lineup.zoom=clamp(this.lineup.zoom*factor,.807,1.829);return}
     const stage=this.mode==='garage'?this.shop:this.road;if(!stage)return;
     stage.zoom=clamp(stage.zoom*factor,.735,this.mode==='garage'?this.shop.focus===3?1.5:2.334:this.photo?1.819:1.32);
     if(this.mode==='drive')stage.since=2;
@@ -238,10 +244,11 @@ export class Player{
   setPhoto(value){
     hide(this);this.input.clear();this.stopForMenu();
     if(value){
-      this.photoAt=performance.now();this.filter=0;
+      this.photoSpot=-1;this.photoAt=performance.now();this.filter=0;
       if(this.mode==='drive'){this.road.orbit=-2.224;this.road.tilt=.139;this.road.zoom=1;this.road.snap=true}
       else{this.shop.auto=false;if(this.shop.focus===5)this.shop.view(0)}
     }else{
+      this.lineup.set(false);
       if(this.mode==='drive'&&this.run&&!this.room.active&&!this.run.finish)this.run.start+=performance.now()-this.photoAt;
       this.road?.reset();if(this.photoURL){URL.revokeObjectURL(this.photoURL);this.photoURL=''}
     }
@@ -255,7 +262,10 @@ export class Player{
     const blob=await new Promise(resolve=>copy.toBlob(resolve,'image/png'));
     if(!blob||!this.photo){this.toast('Could not capture this frame.');return}
     if(this.photoURL)URL.revokeObjectURL(this.photoURL);
-    this.photoURL=URL.createObjectURL(blob);this.data.records.photos++;this.store.queue();show(this,'photo-result');
+    this.photoURL=URL.createObjectURL(blob);this.data.records.photos++;
+    this.photoSpot=this.spot;
+    if(this.photoSpot>=0)this.data.records.photoStops|=1<<this.photoSpot;
+    this.store.queue();show(this,'photo-result');
   }
   async jump(to){
     await this.changeMode('drive');
@@ -272,6 +282,11 @@ export class Player{
   soloTick(dt){
     if(!this.driving)return;
     this.u=this.input.sample(this.prefs.steer);
+    const visit=this.spot;
+    if(visit!==this.lastSpot&&visit>=0){
+      this.data.records.discoveries|=1<<visit;this.store.queue();
+    }
+    this.lastSpot=visit;
     if(this.prefs.assist&&this.u.steer===0&&this.v.speed>2.4&&!this.u.hand){
       const {p,d}=nearRoad(this.v.x,this.v.z);
       if(p&&d<p.width&&(this.v.z>42||Math.abs(this.v.x)>20)){
@@ -331,11 +346,12 @@ export class Player{
       }
     }
     for(const [i,other] of live.entries()){
-      const signature=JSON.stringify(other.build);
+      const detail=zone==='garage'&&this.tier>0&&live.length<=2?1:0;
+      const signature=JSON.stringify(other.build)+'|'+detail;
       let q=this.others.get(other.id);
       if(!q||q.signature!==signature){
         if(q){q.model.destroy();q.el.remove()}
-        const model=new Truck(other.build,0);
+        const model=new Truck(other.build,detail);
         const el=document.createElement('span');el.className='name-tag';byId('labels').append(el);
         q={model,el,signature,other};this.others.set(other.id,q);
         (zone==='road'?this.road:this.shop).scene.add(model.root);
@@ -351,6 +367,7 @@ export class Player{
     }
     this.root.dataset.replicas=String(this.others.size);
     this.root.dataset.crew=String(list.filter(o=>o.online).length);
+    if(this.photo)cameraUI(this);
   }
   network(m){
     switch(m.type){
@@ -383,6 +400,11 @@ export class Player{
           this.room.privacy();
         }
         this.replicas();toolbar(this);
+        if(this.lastPin!==m.pin){
+          if(m.pin>=0)this.toast('Meet at '+pointsOfInterest[m.pin].name+'.');
+          this.lastPin=m.pin;
+        }
+        this.root.dataset.pin=String(m.pin??-1);
         if(['crew','member','map'].includes(this.modal))this.refreshSheet();
         if(this.mode==='drive'&&!this.photo)updateHUD(this,performance.now());
         break;
@@ -439,6 +461,12 @@ export class Player{
         if(p)q.model.pose(dt,p,motion,this.animation);
         q.model.root.visible=!!p&&Math.hypot(p.x-this.v.x,p.z-this.v.z)<[72,150,242][this.tier];
       }else q.model.root.visible=this.camera.position.distanceTo(q.model.root.position)>4.17;
+    }
+    if(this.lineup.enabled){
+      if(!this.lineup.frame(this.camera,dt)){
+        this.lineup.set(false);cameraUI(this);this.toast('Back to a solo photo. No nearby crew.');
+      }else if(driveMode)this.road.sky.update(this.camera,this.road.playTime);
+      else this.shop.sea.update(this.camera,this.prefs.motion?0:this.animation);
     }
     // Keep the subject above the bottom controls, especially on smaller phones.
     const w=this.canvas.clientWidth,h=this.canvas.clientHeight;
