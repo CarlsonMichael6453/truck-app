@@ -203,3 +203,25 @@ test('a restart never leaves a driver stuck reconnecting',async()=>{
     assert.equal(w.room.members.size,2);
   }
 });
+test('Resume after a reload survives a failed first attempt',async()=>{
+  const w=new World({graceMs:60000});
+  const [a,b]=await meetup(w,2,{up:30,down:30});
+  const id=b.room.self,ticket=b.room.ticket;
+  // The page reloads: a new Room that knows only the ticket in session
+  // storage, and the first attempt to use it finds no network.
+  b.link.sever();
+  await w.until(()=>!w.member(b)?.ws&&!!w.room.members.get(id));
+  b.room.finish=()=>{};b.room.env.cancel(b.room.timer);
+  const again=new Driver(w,{up:30,down:30});
+  again.keys=b.keys;again.storage.setItem('sy.resume.v1',ticket);
+  again.room.saved=ticket;
+  again.net.offline=true;
+  await again.room.start('resume',again.room.saved);
+  await w.run(2500);
+  assert.equal(again.room.state,'retry','still trying, ticket kept');
+  assert.equal(again.storage.getItem('sy.resume.v1'),ticket);
+  again.net.offline=false;
+  await w.until(()=>again.room.active,10000);
+  assert.equal(again.room.self,id);assert.equal(again.entered.resumed,true);
+  assert.equal(w.room.members.size,2);
+});

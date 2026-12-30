@@ -145,6 +145,10 @@ export class Room{
     if(env.offlineBuild()||!['https:','http:'].includes(env.protocol()))return this.setState('solo',messages.offline);
     if(!env.secure())return this.setState('solo',messages.secure);
     const gen=++this.generation;
+    // A resume chosen after a reload holds only the saved ticket. Adopt it,
+    // so one failed attempt is retried like any other drop instead of
+    // throwing the ticket away.
+    if(op==='resume'&&!this.ticket)this.ticket=value;
     this.setState(op==='resume'?'retry':'connecting');
     try{
       this.keys??=await env.keys();
@@ -235,7 +239,9 @@ export class Room{
     if(!this.lostAt)this.lostAt=env.mono();
     if(env.mono()-this.lostAt>this.grace-1500){this.finish('lost');return}
     this.setState('retry','Reconnecting to your crew…');
-    this.timer=env.after(()=>this.start('resume',this.ticket),Math.min(5000,300*1.7**this.attempt++));
+    // While the device says it has no network, wait without using up the
+    // quick early retries; `nudge` fires the moment it is back.
+    this.timer=env.after(()=>this.start('resume',this.ticket),env.online()?Math.min(5000,300*1.7**this.attempt++):5000);
   }
   nudge(){
     this.heard=this.env.mono();
