@@ -18,10 +18,12 @@ const groups={
   cards:[['test/card.mjs'],['test/card.mjs','--webkit']],
   models:[['test/assets.mjs'],['test/assets.mjs','--webkit']],
   performance:[['test/perf.mjs','--tag=candidate']],
+  fullgrid:[['test/full-grid.mjs']],
   mill:[['test/tour.mjs','--route=0']],
   beacon:[['test/tour.mjs','--route=1','--rain']],
   cedar:[['test/tour.mjs','--route=2']],
   highlights:[['scripts/highlights.mjs']],
+  cruise:[['test/cruise-clip.mjs']],
   recordings:[['test/capture.mjs','workshop','phone','crew','relay'],['test/design-clip.mjs']]
 };
 const desired=process.argv.slice(2);

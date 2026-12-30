@@ -90,7 +90,7 @@ export async function encode(root){
   const fps=30,total=Math.floor((end-start)/1000*fps);
   const args=['-loglevel','warning','-nostats','-y','-f','image2pipe','-framerate',String(fps),'-vcodec','mjpeg','-i','pipe:0',
     '-i',audio,'-map','0:v','-map','1:a','-af','volume='+gain.toFixed(3)+'dB,apad','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2:in_range=full:out_range=tv,format=yuv420p',
-    '-c:v','libx264','-crf',name==='relay'?'22':'18','-threads','3','-preset','fast','-t',(total/fps).toFixed(5),'-c:a','aac','-b:a','160k',
+    '-c:v','libx264','-crf',['relay','cruise'].includes(name)?'22':'18','-threads','3','-preset','fast','-t',(total/fps).toFixed(5),'-c:a','aac','-b:a','160k',
     '-movflags','+faststart','-metadata','title=Switchyard Truck Club · '+name,'-metadata','comment=Local candidate gameplay. Game audio only.',file];
   const task=spawn(encoder,args,{stdio:['pipe','ignore','pipe'],windowsHide:true});
   let warnings='';

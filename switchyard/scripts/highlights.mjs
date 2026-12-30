@@ -17,6 +17,7 @@ const chapters=[
   ['workshop',5.45,8.9,'WORKSHOP',['BUILT TO YOUR TASTE.'],'Swap rims, try the suspension and fit a roof bar.'],
   ['design',9.9,9.6,'DESIGN TOGETHER',['A PRIVATE OFFER.'],'Left  /  Designer                            Right  /  Owner'],
   ['crew',10.3,6.5,'PHOTO MODE',['MEET AT PIER 06.'],'Six connected test drivers line up on the waterfront.'],
+  ['cruise',14.16,7.35,'FREE DRIVE',['ROLL WITH THE CREW.'],'Six drivers cruise the coast at their own pace.'],
   ['relay',6.16,8.6,'CREW RELAY',['TAKE THE NEXT GATE.'],'Both drivers can score toward one shared finish.'],
   ['touch',12.18,7.3,'NIGHT DRIVE',['AFTER','DARK.'],'Cross Redspan in the rain.|Switch to the driver’s seat.']
 ].map(([id,start,length,label,heading,copy],index)=>({
@@ -84,7 +85,7 @@ try{
         label(data.id==='workshop'?'PC CAPTURE   /   ORIGINAL GAME SOUND':'LOCAL MULTIPLAYER   /   SYNTHETIC DRIVERS',54,990,24,orange,'Figtree',958);
       }
       fill(x-3,y-3,w+6,h+6,'#526571');fill(x,y,w,h,'#0f171b');
-      for(let i=0;i<6;i++)fill(i*181,1071,175,9,i<=n?orange:'#33414c');
+      for(let i=0;i<7;i++)fill(i*155,1071,150,9,i<=n?orange:'#33414c');
     },q);
     await p.screenshot({path:q.png});
   }

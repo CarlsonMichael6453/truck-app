@@ -1,5 +1,5 @@
 // End-to-end route test and recording driver. Test observers may read the
-// local authority's position. The sole inputs are two ordinary virtual pads.
+// local authority's position. All control goes through virtual pads or ordinary drive messages.
 import {clamp,wrap,nearRoad} from '../shared/roads.mjs';
 export async function virtualPad(p){
   await p.addInitScript(()=>{
@@ -12,8 +12,8 @@ export async function virtualPad(p){
   });
 }
 export const dispatch=(p,controls)=>p.evaluate(u=>window.driver(u),controls);
-export function wheelman(p,route){
-  let cursor=0,peak=0,hits=0,peakSpeed=0,ticks=0;
+export function wheelman(p,route,send=u=>dispatch(p,u),origin=0){
+  let cursor=origin,peak=0,hits=0,peakSpeed=0,ticks=0;
   const {line}=route;
   return {
     get station(){return line[cursor].d},
@@ -36,9 +36,9 @@ export function wheelman(p,route){
       peak=Math.max(peak,nearRoad(v.x,v.z).d);peakSpeed=Math.max(peakSpeed,v.speed);
       if(v.impact>.18)hits++;
       ticks++;
-      return dispatch(p,[axis,gas,brake]);
+      return send([axis,gas,brake]);
     },
-    stop(){return dispatch(p,[0,0,0,1])}
+    stop(){return send([0,0,0,1])}
   };
 }
 export function convoyControl(players,drivers,gate){
