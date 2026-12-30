@@ -14,10 +14,13 @@ function add(path,data){
   mkdir(out+path.slice(0,path.lastIndexOf('/')+1),{recursive:true});
   write(out+path,data);
 }
+// The imported font notices originally used CRLF. Use those exact bytes in
+// the HTML and worker version even after Git normalizes the text to LF.
+const fontNotice=name=>load('media/fonts/'+name).replace(/\r?\n/g,'\r\n');
 const texts=['Switchyard Truck Club · Local candidate 0.9',
   'Original fictional vehicles and sounds from the KoiFlame truck project. Audio samples are dedicated under CC0 1.0.\nhttps://creativecommons.org/publicdomain/zero/1.0/',
   'Three.js\n'+load('node_modules/three/LICENSE'),
-  'Fonts\n'+load('media/fonts/COPYRIGHT.txt')+'\n'+load('media/fonts/OFL.txt')];
+  'Fonts\n'+fontNotice('COPYRIGHT.txt')+'\n'+fontNotice('OFL.txt')];
 const notices=texts.join('\n\n------------------------------------------\n\n');
 add('NOTICE.txt',notices);
 const {outputFiles}=await build({

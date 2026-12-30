@@ -24,7 +24,8 @@ namespace Switchyard {
     private readonly Label message = new Label();
     private readonly string root = AppDomain.CurrentDomain.BaseDirectory;
     private readonly string profile, report;
-    private readonly bool smoke, reload, isolated;
+    private readonly bool smoke, reload, isolated, pair;
+    private WebView2 verifyTarget;
     private Process server;
     private string origin;
     private bool closing, started, full;
@@ -44,7 +45,8 @@ namespace Switchyard {
     }
     private Player(string[] args) {
       reload = Array.IndexOf(args, "--verify-reload") >= 0;
-      smoke = reload || Array.IndexOf(args, "--verify") >= 0;
+      pair = !reload && Array.IndexOf(args, "--verify-pair") >= 0;
+      smoke = pair || reload || Array.IndexOf(args, "--verify") >= 0;
       isolated = smoke && Array.IndexOf(args, "--isolated") >= 0;
       Text = "Switchyard   /   Truck Club";
       BackColor = Color.FromArgb(16,23,29);
@@ -66,7 +68,7 @@ namespace Switchyard {
         Location = new Point(SystemInformation.VirtualScreen.Left-4500,SystemInformation.VirtualScreen.Top-3600);
         ClientSize = new Size(1280,800);
         Environment.ExitCode = 2;
-        watchdog.Interval = 60000;
+        watchdog.Interval = pair ? 90000 : 60000;
         watchdog.Tick += delegate { Log("FAIL timeout"); Close(); };
         watchdog.Start();
       } else {
@@ -213,6 +215,29 @@ namespace Switchyard {
         finally { deferral.Complete(); }
       }));
     }
+    private void Guard(CoreWebView2 core) {
+      var settings=core.Settings;
+      settings.AreDevToolsEnabled=false;
+      settings.AreHostObjectsAllowed=false;
+      settings.AreDefaultContextMenusEnabled=false;
+      settings.IsStatusBarEnabled=false;
+      settings.IsWebMessageEnabled=false;
+      settings.IsGeneralAutofillEnabled=false;
+      settings.IsPasswordAutosaveEnabled=false;
+      settings.IsBuiltInErrorPageEnabled=false;
+      settings.IsSwipeNavigationEnabled=false;
+      core.NavigationStarting += delegate(object sender,CoreWebView2NavigationStartingEventArgs e) { e.Cancel=!SamePage(e.Uri); };
+      core.FrameNavigationStarting += delegate(object sender,CoreWebView2NavigationStartingEventArgs e) { e.Cancel=true; };
+      core.NewWindowRequested += delegate(object sender,CoreWebView2NewWindowRequestedEventArgs e) { e.Handled=true; };
+      core.PermissionRequested += delegate(object sender,CoreWebView2PermissionRequestedEventArgs e) { e.State=CoreWebView2PermissionState.Deny; };
+      core.DownloadStarting += FileDownload;
+      core.ContainsFullScreenElementChanged += delegate { WindowMode(core.ContainsFullScreenElement); };
+      core.ProcessFailed += delegate(object sender,CoreWebView2ProcessFailedEventArgs e) {
+        if (!closing && (e.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited ||
+                         e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited))
+           Failed("The graphics view closed. Restart Switchyard.",null);
+      };
+    }
     private async Task Launch() {
       Log("Starting packaged Switchyard " + (reload?"reload":"play")+" check.");
       try { await StartAuthority(); }
@@ -228,27 +253,7 @@ namespace Switchyard {
         if(closing)return;
         var core=view.CoreWebView2;
         Log("WebView2 " + core.Environment.BrowserVersionString);
-        var settings=core.Settings;
-        settings.AreDevToolsEnabled=false;
-        settings.AreHostObjectsAllowed=false;
-        settings.AreDefaultContextMenusEnabled=false;
-        settings.IsStatusBarEnabled=false;
-        settings.IsWebMessageEnabled=false;
-        settings.IsGeneralAutofillEnabled=false;
-        settings.IsPasswordAutosaveEnabled=false;
-        settings.IsBuiltInErrorPageEnabled=false;
-        settings.IsSwipeNavigationEnabled=false;
-        core.NavigationStarting += delegate(object sender,CoreWebView2NavigationStartingEventArgs e) { e.Cancel=!SamePage(e.Uri); };
-        core.FrameNavigationStarting += delegate(object sender,CoreWebView2NavigationStartingEventArgs e) { e.Cancel=true; };
-        core.NewWindowRequested += delegate(object sender,CoreWebView2NewWindowRequestedEventArgs e) { e.Handled=true; };
-        core.PermissionRequested += delegate(object sender,CoreWebView2PermissionRequestedEventArgs e) { e.State=CoreWebView2PermissionState.Deny; };
-        core.DownloadStarting += FileDownload;
-        core.ContainsFullScreenElementChanged += delegate { WindowMode(core.ContainsFullScreenElement); };
-        core.ProcessFailed += delegate(object sender,CoreWebView2ProcessFailedEventArgs e) {
-          if (!closing && (e.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited ||
-                           e.ProcessFailedKind==CoreWebView2ProcessFailedKind.RenderProcessExited))
-             Failed("The graphics view closed. Restart Switchyard.",null);
-        };
+        Guard(core);
         core.NavigationCompleted += async delegate(object sender,CoreWebView2NavigationCompletedEventArgs e) {
           if (closing)return;
           if (!e.IsSuccess) { Failed("The local game did not load. Extract the complete Windows folder and try again.",null);return; }
@@ -271,7 +276,7 @@ namespace Switchyard {
     }
     // This fixed smoke path invokes the shipped UI. No bridge, debug port, or
     // caller-supplied script is exposed to web pages or other processes.
-    private Task<string> Eval(string expression) { return view.CoreWebView2.ExecuteScriptAsync(expression); }
+    private Task<string> Eval(string expression) { return (verifyTarget ?? view).CoreWebView2.ExecuteScriptAsync(expression); }
     private async Task Must(string expr,string name) {
       for(int i=0;i<120;i++){
         if(closing)throw new InvalidOperationException("Interrupted");
@@ -289,10 +294,57 @@ namespace Switchyard {
     private async Task Snapshot(string name) {
       await Task.Delay(600);
       using(var output=File.Create(Path.Combine(report,name+".png"))) {
-        await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,output);
+        await (verifyTarget ?? view).CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,output);
         if(output.Length<24000)throw new InvalidOperationException("Blank capture");
       }
       Log("Captured "+name);
+    }
+    // Optional two-profile package test. Both views load the real bundled
+    // server and player. No ticket, link, code, or private key is logged.
+    private async Task CheckPair() {
+      await PressButton("#sheet [data-act='reveal']");
+      string code=(await Eval("document.querySelector('.invite-code code').innerText.replace(/-/g,'')")).Trim('"');
+      await PressButton("#sheet [data-act='reveal']");
+      if(!System.Text.RegularExpressions.Regex.IsMatch(code,"^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$"))
+        throw new InvalidOperationException("Unexpected local invite format.");
+      using(var guest=new WebView2()){
+        guest.SetBounds(0,0,393,Math.Min(800,ClientSize.Height));
+        guest.DefaultBackgroundColor=BackColor;Controls.Add(guest);
+        guest.BringToFront();
+        try {
+          var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(report,"guest-profile"));
+          await guest.EnsureCoreWebView2Async(env);
+          Guard(guest.CoreWebView2);
+          guest.CoreWebView2.Navigate(origin+"/#join="+code);
+          verifyTarget=guest;
+          await Must("document.querySelector('#game[data-ready=true]') && document.querySelector('#joinCode')?.value.length===14 && !location.hash","second profile received invite");
+          verifyTarget=null;
+          await Must("document.querySelector('#game')?.dataset.crew==='1'","invite alone did not admit a guest");
+          verifyTarget=guest;
+          await PressButton("#sheet [data-act='join']");
+          await Must("document.querySelector('#game[data-connection=live]')?.dataset.replicas==='1' && !document.querySelector('.invite-code')","guest joined, sees host, cannot manage invitations");
+          await PressButton("#sheet [data-act='dismiss']");
+          await PressButton("[data-act='fleet']");
+          await PressButton("#sheet [data-act='select:12']");
+          await PressButton("[data-act='part:paint:#337fab']");
+          await Snapshot("native-guest");
+          verifyTarget=null;
+          await Must("document.querySelector('#game')?.dataset.replicas==='1' && document.querySelector('#sheetBody').innerText.includes('Sundial') && Array.from(document.querySelectorAll('#sheetBody .member .paintChip')).some(el=>el.style.getPropertyValue('--color').trim()==='#337fab')","host sees guest truck and fresh paint");
+          await PressButton("#sheet [data-act='lineup']");
+          await Must("document.querySelector('#game[data-mode=photo]') && document.querySelector('#cameraUI [data-act=capture]')","shared lineup opened");
+          await Snapshot("native-pair");
+          await PressButton("#cameraUI [data-act='photo']");
+          verifyTarget=guest;
+          await PressButton("#nav [data-act='crew']");
+          await PressButton("#sheet [data-act='leave']");
+          await Must("document.querySelector('#game[data-connection=solo]')","guest exited");
+          verifyTarget=null;
+          await Must("document.querySelector('#game[data-connection=live]')?.dataset.crew==='1' && document.querySelector('#game')?.dataset.replicas==='0'","host session continued after guest left");
+          await PressButton("#nav [data-act='crew']");
+        } finally {
+          verifyTarget=null;Controls.Remove(guest);
+        }
+      }
     }
     private async Task Verify() {
       await Must("document.querySelector('#game[data-ready=true]') && document.querySelector('#view').width>300","ready garage");
@@ -301,6 +353,10 @@ namespace Switchyard {
         await PressButton("[data-act='tab:7']");
         await Must("document.querySelector('#choices').innerText.includes('Native Test')","named build restored");
         await Snapshot("native-restored");
+        await PressButton("#choices [data-act='build-card']");
+        await Must("document.querySelector('#sheet[open] .shot')?.naturalWidth===1080","importable build card preview");
+        await Snapshot("native-card");
+        await PressButton("#sheet [data-act='dismiss']");
       } else {
         await Snapshot("native-garage");
         await PressButton("[data-act='part:paint:#159f98']");
@@ -325,6 +381,7 @@ namespace Switchyard {
         await PressButton("#nav [data-act='crew']");
         await PressButton("#sheet [data-act='host']");
         await Must("document.querySelector('#game[data-connection=live]') && document.querySelector('.invite-code')","signed private meet");
+        if(pair) await CheckPair();
         await PressButton("#sheet [data-act='leave']");
         await Must("document.querySelector('#game[data-connection=solo]')","leave meet");
       }
