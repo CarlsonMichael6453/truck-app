@@ -9,14 +9,15 @@ export const group=(name,parent)=>{const o=new T.Group();o.name=name;parent?.add
 export const std=(color,roughness=.55,metalness=0,extra={})=>new T.MeshStandardMaterial({color,roughness,metalness,vertexColors:true,...extra});
 export const basic=(color,extra={})=>new T.MeshBasicMaterial({color,vertexColors:true,...extra});
 export const colorHex=(color,scale)=>'#'+new T.Color(color).multiplyScalar(scale).getHexString();
-export function paintMaterial(b){
+export function paintMaterial(b,mat=new T.MeshPhysicalMaterial({vertexColors:true,side:T.DoubleSide,iridescenceIOR:1.45,iridescenceThicknessRange:[145,480]})){
   const finishes=[[.22,.25,.88,.13],[.25,.62,.82,.16],[.45,.38,.24,.38],[.79,.04,0,.64],[.24,.45,.9,.11],[.13,.93,.68,.11]];
   const [roughness,metalness,clearcoat,clearcoatRoughness]=finishes[b.finish];
-  const color=new T.Color(b.paint);
-  if(b.finish===5)color.lerp(new T.Color('#eeeeee'),.35);
-  return new T.MeshPhysicalMaterial({color,roughness,metalness,clearcoat,clearcoatRoughness,vertexColors:true,side:T.DoubleSide,
-    iridescence:b.finish===4?.85:0,iridescenceIOR:1.45,iridescenceThicknessRange:[145,480],
-    envMapIntensity:b.finish===5?1.3:1.08});
+  mat.color.set(b.paint);
+  if(b.finish===5)mat.color.lerp(new T.Color('#eeeeee'),.35);
+  // PhysicalMaterial setters invalidate the program only when a shader
+  // feature changes. Ordinary color previews only touch uniform values.
+  return Object.assign(mat,{roughness,metalness,clearcoat,clearcoatRoughness,
+    iridescence:b.finish===4?.85:0,envMapIntensity:b.finish===5?1.3:1.08});
 }
 export function canvasTexture(w,h,draw,linear=false){
   const c=document.createElement('canvas');c.width=w;c.height=h;

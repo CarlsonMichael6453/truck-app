@@ -194,17 +194,17 @@ namespace Switchyard {
       var ext = Path.GetExtension(e.ResultFilePath).ToLowerInvariant();
       if(smoke || !SamePage(view.Source.AbsoluteUri) ||
          !e.DownloadOperation.Uri.StartsWith("blob:"+origin+"/",StringComparison.Ordinal) ||
-         (ext!=".json" && ext!=".png")) { e.Cancel=true;return; }
+         (ext!=".json" && ext!=".png" && ext!=".glb")) { e.Cancel=true;return; }
       var deferral=e.GetDeferral();
       e.Handled=true;
       BeginInvoke(new Action(delegate {
         try {
           using (var choose=new SaveFileDialog()) {
-            choose.Title=ext==".png"?"Save truck photo":"Export truck build";
+            choose.Title=ext==".png"?"Save truck photo":ext==".glb"?"Export editable 3D model":"Export truck build";
             choose.OverwritePrompt=true;
             choose.DefaultExt=ext.Substring(1);
             choose.FileName=Path.GetFileName(e.ResultFilePath);
-            choose.Filter=ext==".png"?"PNG image (*.png)|*.png":"Truck build (*.json)|*.json";
+            choose.Filter=ext==".png"?"PNG image (*.png)|*.png":ext==".glb"?"3D model (*.glb)|*.glb":"Truck build (*.json)|*.json";
             if (choose.ShowDialog(this)==DialogResult.OK && String.Equals(Path.GetExtension(choose.FileName),ext,StringComparison.OrdinalIgnoreCase))
               e.ResultFilePath=choose.FileName;
             else e.Cancel=true;

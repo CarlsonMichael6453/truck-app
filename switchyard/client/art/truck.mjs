@@ -2,7 +2,7 @@ import {vehicleLights} from './lamps.mjs';
 import * as T from 'three';
 import {Kit,PI,TAU,AX,RX,std,basic,group,signMat,paintMaterial,shadowBlob,dispose,metrics} from './kit.mjs';
 import {proportions,shell} from './shell.mjs';
-import {instruments} from './cabin.mjs';
+import {instruments,wipers} from './cabin.mjs';
 import {nose,tail} from './trim.mjs';
 import {rollingStock,brakeKit} from './wheels.mjs';
 import {clamp,mix,terrain,inPlaza,nearRoad} from '../../shared/roads.mjs';
@@ -61,7 +61,7 @@ export class Truck{
     shell(kit,b,g,m,detail);nose(kit,b,g,m,detail);
     const door=tail(kit,b,g,m,detail);
     kit.finish(body);
-    if(detail)this.dials=instruments(body,b,g,m,detail);
+    if(detail){this.dials=instruments(body,b,g,m,detail);this.wipe=wipers(body,g,m)}
     this.gate=door.finish(body);this.gate.position.fromArray(g.gatePos);
     this.hubs=[];
     const {wheel,width,rim,half}=rollingStock(b,g.t,m,detail,!!g.s.dual_gap);
@@ -89,6 +89,14 @@ export class Truck{
     this.travel=0;this.roll=0;this.pitch=0;this.bounce=0;this.velocity=0;this.height=0;this.initial=true;
     this.gateOpen=false;this.rev=0;this.flex=0;this.nod=0;this.settling=false;this.lights=true;
     this.pose(1/60);
+  }
+  repaint(b,detail){
+    if(detail!==this.detail)return false;
+    if(b.paint!==this.build.paint&&(b.trim===2||b.rim===5||b.wheelGrip===2))return false;
+    for(const k in this.build)if(k!=='paint'&&k!=='finish'&&b[k]!==this.build[k])return false;
+    paintMaterial(b,this.m.paint);
+    this.build={...b};
+    return true;
   }
   pose(dt,s=null,motion=true,hang=0,interior=false){
     const {g,body,root,m,hubs}=this,t=g.t;
@@ -131,6 +139,7 @@ export class Truck{
     this.wasMoving=moving;this.lastFlex=bodyFlex;
     this.gate.rotation.x=mix(this.gate.rotation.x,this.gateOpen?-PI*.5:0,motion?response:1);
     this.dials?.(s,rev,hang,interior);
+    this.wipe?.(hang,moving&&root.parent?.userData?.wet,motion);
     this.rev=Math.max(0,this.rev-dt*1.44);
     m.lamp.emissiveIntensity=this.lights?1.66:.02;
     m.brake.emissiveIntensity=moving&&(accel<-2.5||s.braking)?2.5:this.lights?.39:.093;
@@ -140,8 +149,12 @@ export class Truck{
   }
   lookFromCab(camera,angle=0,pitch=0){
     this.body.updateWorldMatrix(true,false);
-    camera.position.fromArray(this.g.eye);this.body.localToWorld(camera.position);
-    const point=new T.Vector3(...this.g.eye).add(new T.Vector3(Math.sin(angle),pitch-.079,Math.cos(angle)).multiplyScalar(15));
+    const eye=new T.Vector3(...this.g.eye);
+    const phone=clamp((.98-camera.aspect)/.56);
+    eye.z=mix(eye.z,Math.max(eye.z,Math.min(this.g.cabFront-.745,this.g.roofFront-.364)),phone);
+    eye.y-=phone*.017;
+    camera.position.copy(eye);this.body.localToWorld(camera.position);
+    const point=eye.add(new T.Vector3(Math.sin(angle),pitch-.079-phone*.044,Math.cos(angle)).multiplyScalar(15));
     this.body.localToWorld(point);camera.lookAt(point);
   }
   destroy(){dispose(this.root)}

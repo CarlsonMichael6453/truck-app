@@ -92,6 +92,7 @@ export class Player{
     attachUI(this);
     this.draw(1/60,performance.now());byId('loading').hidden=true;
     this.root.dataset.ready='true';
+    requestAnimationFrame(()=>this.shop.prepPaint(this.renderer,this.camera));
     if(location.protocol==='https:'&&!globalThis.SY_OFFLINE&&'serviceWorker' in navigator){
       navigator.serviceWorker.register('./worker.js').catch(()=>this.toast('Offline caching is unavailable in this viewer.'));
     }
@@ -104,7 +105,9 @@ export class Player{
     const id=JSON.stringify(b)+'|'+this.tier;
     if(this.modelKey===id)return;
     const old=this.local,previous=old?.build.id===b.id;
-    const next=new Truck(b,this.tier===2?2:1);
+    const detail=this.tier===2?2:1;
+    if(previous&&old.repaint(b,detail)){this.modelKey=id;return}
+    const next=new Truck(b,detail);
     next.lights=this.lights;
     if(previous){
       next.gateOpen=old.gateOpen&&b.bed!==1;next.flex=old.flex;next.travel=old.travel;
@@ -223,6 +226,13 @@ export class Player{
         if(network)this.room.commit();
         this.shop.auto=false;this.local.gateOpen=false;this.local.flex=0;this.road.reset();
         this.road.scene.add(this.local.root);
+        if(!this.road.warmed){
+          this.road.environment(this.world.time,this.world.weather);
+          bootMsg('Warming up the coast.');
+          await frame();
+          await this.renderer.compileAsync(this.road.scene,this.camera);
+          this.road.warmed=true;
+        }
         this.local.initial=true;
         if(this.room.active&&!this.enteredDrive){this.v=vehicle(this.room.slot);this.enteredDrive=true}
         this.v.speed=0;this.v.turn=0;this.v.acc=0;this.v.angle=0;
@@ -448,10 +458,10 @@ export class Player{
     const driveMode=this.mode==='drive',motion=!this.prefs.motion;
     this.animation+=dt;
     const s=driveMode?this.v:null;
-    this.local.pose(dt,s,motion,this.animation,driveMode?this.prefs.camera===2&&!this.photo&&!this.input.pad.back:this.shop.focus===5);
+    this.local.pose(dt,s,motion,this.animation,driveMode?this.prefs.camera===2&&!this.photo&&!this.input.lookBack:this.shop.focus===5);
     let scene;
     if(driveMode){
-      this.road.update(this.camera,this.local,this.v,dt,this.animation,{time:this.world.time,weather:this.world.weather,camera:this.prefs.camera,motion,photo:this.photo,run:this.run,hide:this.photo,back:this.input.pad.back});
+      this.road.update(this.camera,this.local,this.v,dt,this.animation,{time:this.world.time,weather:this.world.weather,camera:this.prefs.camera,motion,photo:this.photo,run:this.run,hide:this.photo,back:this.input.lookBack});
       scene=this.road.scene;
     }else{
       this.shop.update(this.camera,this.local,dt,motion?this.animation:0,motion);
@@ -480,6 +490,8 @@ export class Player{
       :this.shop.focus===5?0:h<420?h*.052:h*.019):0;
     if(offset)this.camera.setViewOffset(w,h,0,offset,w,h);
     else if(this.camera.view?.enabled)this.camera.clearViewOffset();
+    if(driveMode)this.road.mirrors.update(this.road,this.renderer,this.camera,this.local,now,
+      this.prefs.camera===2&&!this.photo&&!this.input.lookBack);
     this.renderer.render(scene,this.camera);
     if(this.presentation)this.presentation.drawImage(this.renderer.domElement,0,0);
     for(const [id,q] of this.others){

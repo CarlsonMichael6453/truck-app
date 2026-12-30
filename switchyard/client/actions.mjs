@@ -4,6 +4,7 @@ import {inviteLink,isCode,cleanCode} from '../shared/wire.mjs';
 import {cameraUI,cameras,roadUI} from './hud.mjs';
 import {show,hide} from './sheets.mjs';
 import {crewChanged,crewName} from './crew.mjs';
+import {exportTruck} from './export.mjs';
 
 function download(url,name){
   const a=document.createElement('a');a.href=url;a.download=name;
@@ -178,6 +179,18 @@ export async function routeAction(g,action){
       confirmAction(g,'Delete this build?',saved.name+' will be removed from this garage. Your current setup will stay as it is.','Delete',()=>{
         g.data.presets.splice(i,1);g.store.flush();panel(g);
       });
+      break;
+    }
+    case 'export-model':{
+      if(g.exporting||!garage||g.inspect||g.compare)break;
+      g.exporting=true;
+      const current={...g.data.build};
+      try{
+        const model=await exportTruck(current);
+        const url=URL.createObjectURL(new Blob([model],{type:'model/gltf-binary'}));
+        download(url,'Switchyard-'+current.id+'.glb');setTimeout(()=>URL.revokeObjectURL(url),45000);
+        g.toast('3D model ready. Check your downloads.');
+      }finally{g.exporting=false}
       break;
     }
     case 'export':{

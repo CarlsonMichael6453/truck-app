@@ -43,6 +43,8 @@ async function init(){
       truck.pose(1/60,pose);cam.far=1800;
       world.update(cam,truck,pose,.016,1,{time:Number(variant[0]),weather:Number(variant[1]||0),camera:Number(variant[2]||0)});
       renderer.render(world.scene,cam);
+      world.mirrors.update(world,renderer,cam,truck,performance.now(),variant[2]==='2');
+      renderer.render(world.scene,cam);
     }else if(view.startsWith('shop')){
       shop??=new Workshop(renderer,2);
       shop.setTier(Number(detail));
@@ -54,7 +56,9 @@ async function init(){
     }else renderer.render(scene,cam);
     await new Promise(requestAnimationFrame);
     const invalid=[];
-    scene.traverse(o=>{if(o.geometry&&(!o.geometry.attributes.position.array.every(Number.isFinite)||!o.geometry.attributes.normal.array.every(Number.isFinite)))invalid.push(o.name)});
+    truck.root.traverse(o=>{
+      for(const [name,attr] of Object.entries(o.geometry?.attributes??{}))if(!attr.array.every(Number.isFinite))invalid.push(o.name+' / '+name);
+    });
     if(invalid.length)throw Error(invalid.join(','));
     return {ms:Math.round(t1-t0),...metrics(truck.root),callsDrawn:renderer.info.render.calls,trisDrawn:renderer.info.render.triangles};
   };

@@ -62,15 +62,15 @@ export function rollingStock(b,t,m,detail=2,dual=false){
   }
   const finish=[0xdce1e6,0x393e45,0xad7945,0xffefd2,0xcb703c,b.paint][b.rim];
   const alloy=std(finish,b.rim===1?.31:.22,b.rim===3||b.rim===5?.45:.81,{side:T.DoubleSide});
-  kit.cyl(m.dark,0,0,0,rim*1.02,width*.8,n,AX,0x989ca1);
-  kit.cyl(m.steel,half*.863,0,0,rim*.8,.017,n,AX,0x8b8782);
+  kit.cyl(m.dark,-half*.32,0,0,rim*1.02,width*.514,n,AX,0x989ca1);
+  kit.cyl(m.steel,half*.315,0,0,rim*.8,.017,n,AX,0x8b8782);
   kit.ring(m.chrome,face-.004,0,0,rim*.99,.013,n,RX,0xd5d8d6,detail?7:4);
   kit.ring(alloy,face-.021,0,0,rim*.90,.014,n,RX,0xffffff,5);
   if(detail){
     kit.ring(m.dark,face-.03,0,0,rim*.83,.008,n,RX,0x999999,4);
     for(let i=0;i<(detail===1?10:20);i++){
       const a=i*TAU/(detail===1?10:20);
-      kit.cyl(m.dark,half*.863+.0095,Math.cos(a)*rim*.695,Math.sin(a)*rim*.695,.006,.003,5,AX);
+      kit.cyl(m.dark,half*.315+.0095,Math.cos(a)*rim*.695,Math.sin(a)*rim*.695,.006,.003,5,AX);
     }
   }
   const spokes=[5,5,10,8,9,12,6,5,7,12,6,8][b.wheel],deep=b.wheel===6,fan=[4,9,11].includes(b.wheel);
@@ -78,12 +78,25 @@ export function rollingStock(b,t,m,detail=2,dual=false){
   const thickness=[.17,.084,.1,.165,.145,.041,.15,.3,.16,.12,.21,.12][style]*rim;
   const point=(a,k,x)=>[x,Math.cos(a)*rim*k,Math.sin(a)*rim*k];
   if(style===2||style===7||style===9){
-    kit.cyl(alloy,face-depth,0,0,rim*.92,.022,n,AX);
+    // Form actual recessed apertures. The fixed caliper and rotor can
+    // be seen through the wheel as the face rotates around the hub.
+    const a0=style===2?.565:.514,a1=style===7?.807:style===2?.805:.832,plane=face-depth;
+    const slices=detail?12:6,bands=detail?6:3;
+    const disc=(u,v,r0,r1,d)=>point(u*TAU,mixRadius(r0,r1,v),d);
+    const mixRadius=(a,b,v)=>a+(b-a)*v;
+    kit.patch(alloy,spokes*bands,1,(u,v)=>disc(u,v,.279,a0,plane));
+    kit.patch(alloy,spokes*bands,1,(u,v)=>disc(u,v,a1,.926,plane));
     for(let i=0;i<spokes;i++){
-      const a=TAU*i/spokes;
-      const p=point(a,style===7?.68:.73,face-depth+.013);
-      if(style===2)kit.cyl(m.dark,...p,rim*.115,.005,9,AX,0x636363);
-      else kit.box(m.dark,...p,.005,rim*.28,rim*(style===7?.42:.095),0,[a,0,0],0x626262);
+      const step=TAU/spokes,a=i*step;
+      function cut(u,v,back=0){
+        const freq=v*PI;
+        const radius=mixRadius(a0,a1,.5-.5*Math.cos(freq));
+        const opening=style===2?.117*Math.sin(freq)/radius:style===7?.292*Math.pow(Math.sin(freq),.303):.077*Math.sin(freq);
+        const bias=style===9?.128*(v-.5)*Math.sin(freq):0;
+        return point(a+bias+mixRadius(opening,step-opening,u),radius,plane-back);
+      }
+      kit.patch(alloy,bands,slices,(u,v)=>cut(u,v));
+      for(const d of [0,1])kit.patch(alloy,1,slices,(u,v)=>[...cut(d,v,u*.017),1-u*.58],d>0);
     }
   }else{
     for(let i=0;i<spokes;i++){
@@ -119,7 +132,7 @@ export function rollingStock(b,t,m,detail=2,dual=false){
 }
 export function brakeKit(m,rim,half,detail){
   const k=new Kit('Brake caliper');
-  k.box(m.trim,half*.91,0,-rim*.67,.042,rim*.63,rim*.19,detail===2?.014:0,undefined,0xd13624);
-  if(detail>0)for(const y of [-1,0,1])k.box(m.trim,half*.91+.022,y*.035,-rim*.67,.004,.007,.028,0,undefined,0xfad8ae);
+  k.box(m.trim,half*.386,0,-rim*.67,.034,rim*.63,rim*.19,detail===2?.014:0,undefined,0xd13624);
+  if(detail>0)for(const y of [-1,0,1])k.box(m.trim,half*.386+.018,y*.035,-rim*.67,.004,.007,.028,0,undefined,0xfad8ae);
   return k.finish(null,{cast:false});
 }

@@ -50,6 +50,9 @@ await run(async({open})=>{
     }
     await setup(p,true,2);await click(p,'map','#roadUI');await click(p,'time:3');await click(p,'weather:2');await click(p,'travel:1');
     await measure(p,name,'night rain',2,()=>p.keyboard.down('w'));await p.keyboard.up('w');
+    await setup(p,true,3);await click(p,'map','#roadUI');await click(p,'weather:0');await click(p,'time:1');await click(p,'travel:1');
+    await click(p,'camera','#roadUI');await click(p,'camera','#roadUI');
+    await measure(p,name,'cockpit',3,()=>p.keyboard.down('w'));await p.keyboard.up('w');
     await p.context().close();
   }
 });

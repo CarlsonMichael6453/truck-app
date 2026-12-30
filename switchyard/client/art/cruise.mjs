@@ -1,3 +1,4 @@
+import {RearView} from './mirrors.mjs';
 import {roadLights} from './lamps.mjs';
 import * as T from 'three';
 import {PI,TAU,Kit,std,basic,group,xyz,signMat,gradientTexture,FLOOR,AX,AZ} from './kit.mjs';
@@ -110,6 +111,7 @@ export class Cruise{
       foliage:std(0xffffff,.88,.004,{side:T.DoubleSide})};
     this.beam=new T.SpotLight(0xfff0db,0,43,.481,.64,1.46);this.scene.add(this.beam,this.beam.target);
     this.gates=markers(this.scene);this.fx=new Spray(this.scene);
+    this.mirrors=new RearView();
     this.ready=false;this.phase=0;
   }
   prepare(){
@@ -126,7 +128,7 @@ export class Cruise{
   setTier(tier){this.tier=tier;this.rig.preset(tier);this.hour=-1}
   environment(h,w){
     if(h===this.hour&&w===this.weather)return;
-    this.hour=h;this.weather=w;this.scene.userData.hour=h;
+    this.hour=h;this.weather=w;this.scene.userData.hour=h;this.scene.userData.wet=w===2;
     const f=times[h],cloud=[1,.783,.435][w];
     this.sky.change(h,w);
     this.rig.sun.color.set(f.sun);this.rig.sun.intensity=f.strength*cloud;
@@ -167,12 +169,14 @@ export class Cruise{
     if(!photo&&this.since<0&&r>.8){
       this.orbit*=Math.exp(-dt*2.55);this.tilt=mix(this.tilt,.12,1-Math.exp(-dt*2.55));
     }
+    const ahead=s.speed<-.6||!!back;
+    if(this.ahead!==ahead||this.rearLook!==back)this.snap=true;
+    this.ahead=ahead;this.rearLook=back;
     const f=this.snap||!motion?1:1-Math.exp(-dt*9.5);
     this.heading+=wrap(s.yaw-this.heading)*(photo||!motion?1:f);
     this.heading=wrap(this.heading);
-    const ahead=s.speed<-.6||back;
     if(mode===2&&!photo&&!back){
-      camera.fov=clamp(72/Math.min(1,ratio*.89),69,103);
+      camera.fov=clamp(72/Math.min(1,ratio*.89),69,84);
       truck.lookFromCab(camera,clamp(this.orbit,-1.67,1.67),this.tilt-.11);
     }else if(mode===3&&!photo&&!back){
       camera.fov=clamp(68/Math.min(1,ratio),62,94);
@@ -204,8 +208,10 @@ export class Cruise{
       camera.fov=photo?photoFov:(portrait?69:mode===1?54:56)+(motion?Math.min(r*.179,7.113):0);
     }
     this.snap=false;camera.updateProjectionMatrix();
-    this.beam.visible=truck.lights&&(time>1||weather===2);
-    if(this.beam.visible){
+    // A stable light count keeps shader variants warm across weather,
+    // time-of-day and lamp toggles. Zero intensity turns the beam off.
+    this.beam.intensity=0;
+    if(truck.lights&&(time>1||weather===2)){
       this.beam.position.set(x,y+1.16+g.t.sprung,z).addScaledVector(fwd,g.front+.55);
       this.beam.target.position.set(x,y+.156,z).addScaledVector(fwd,16.41);
       this.beam.intensity=time===3?473:285;this.beam.color.set(lightColors[truck.build.light]);

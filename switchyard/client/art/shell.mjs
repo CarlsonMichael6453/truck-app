@@ -128,9 +128,13 @@ export function shell(k,b,g,m,detail){
     k.cyl(m.dark,0,.352,z,.06,W*1.68,12,AX);
     k.sphere(m.dark,0,.329,z,.185,.127,.154,10);
     for(const dir of [-1,1]){
-      k.cyl(m.dark,dir*(W-.24),.504,z,rad+.006,.074,detail?30:14,AX);
-      k.cyl(m.trim,dir*(W-.31),.48,z-.042,.042,.23,8,undefined,0xd65a2d);
-      if(fine)for(let i=0;i<5;i++)k.ring(m.steel,dir*(W-.31),.391+i*.04,z-.042,.055,.008,12,[PI/2,0,0]);
+      // Keep the arch backing behind the innermost sidewall, even on
+      // the widest dually cab with negative offsets and full steering lock.
+      const linerX=g.t.axle-.209-(z!==axles[0]?s.dual_gap*.5:0);
+      const linerY=g.t.radius-g.t.sprung+.086;
+      k.cyl(m.dark,dir*linerX,linerY,z,Math.min(rad,g.t.radius+.057),.047,detail?30:14,AX);
+      k.cyl(m.trim,dir*(linerX+.033),linerY,z-.042,.042,.23,8,undefined,0xd65a2d);
+      if(fine)for(let i=0;i<5;i++)k.ring(m.steel,dir*(linerX+.033),linerY-.089+i*.04,z-.042,.055,.008,12,[PI/2,0,0]);
     }
   }
   k.box(m.dark,0,deck+.154,(c0+c1)/2,W*1.89,.282,c1-c0+.08,bevel);
@@ -159,6 +163,17 @@ export function shell(k,b,g,m,detail){
   }
   const cowlZ=c1+.062;
   k.box(m.dark,0,hoodY(0,cowlZ)-.021,cowlZ,W*1.43,.048,.073,.014);
+  // A continuous curved bulkhead seals the back of the hood against the
+  // dashboard, including the high hood on the vintage body.
+  k.patch(m.dark,28,3,(u,v)=>{
+    const x=(u*2-1)*W*.94;
+    return [x,mix(sw+.009,hoodY(x,c1-.054)-.004,v),mix(c1-.124,c1-.052,v)];
+  },true);
+  k.box(m.dark,0,sw-.032,c1-.081,W*1.91,.096,.158,.009);
+  if(fine)for(let j=-7;j<=7;j++){
+    const x=j*W*.093;
+    k.box(m.trim,x,sw+.048,c1-.113,W*.064,.009,.019,.002,undefined,0x151d21);
+  }
   // Sail panels, sloped glass, roof gutters and weatherstripping.
   const y0=sw+.021,y1=top-.06;
   const frontZ=(u,v)=>mix(c1,r1,v)+.047*Math.sin(u*PI)+.014*Math.sin(v*PI);
@@ -196,7 +211,7 @@ export function shell(k,b,g,m,detail){
     k.rod(m.dark,[dir*(W-.085),sw+.08,mirrorZ+.04],[dir*mirrorX,mirrorY-.047,mirrorZ],.026,8);
     if(b.mirrors===1)k.rod(m.dark,[dir*(W-.04),sw+.19,mirrorZ+.018],[dir*mirrorX,mirrorY+.047,mirrorZ],.021,7);
     k.box(m.dark,dir*mirrorX,mirrorY,mirrorZ,.219,h,.092,.036,[0,dir*.109,0]);
-    k.box(m.steel,dir*mirrorX,mirrorY,mirrorZ-.051,.182,h*.77,.012,.005,[0,dir*.109,0]);
+    k.box(m.steel,dir*mirrorX,mirrorY,mirrorZ-.051,.182,h*.77,.012,.005,[0,dir*.109,0],0xa5b8c1);
     k.box(classic?chrome:body,dir*mirrorX,mirrorY+.014,mirrorZ+.023,.214,h*.79,.071,.033,[0,dir*.109,0]);
     if(detail)k.box(m.indicator,dir*(mirrorX+.046),mirrorY-.018,mirrorZ+.062,.109,.011,.01);
   }
@@ -206,10 +221,15 @@ export function shell(k,b,g,m,detail){
   k.patch(roof,18,10,(u,v)=>[(u*2-1)*(RW+.013),y1+.071+.047*Math.sin(u*PI)*Math.sin(v*PI),mix(r0-.041,r1+.045,v)],true);
   for(const dir of [-1,1])k.box(classic?chrome:m.dark,dir*(RW-.063),y1+.079,(r0+r1)/2,.031,.018,r1-r0+.01,.008);
   if(detail){
+    const visorTint=[0x674834,0x4c4d4e,0x623330,0x94876f,0x2e4959][b.cabin];
+    k.box(m.trim,0,y1-.053,(r0+r1)*.5,RW*1.914,.019,r1-r0-.02,.009,undefined,0x52524c);
     for(const dir of [-1,1]){
-      const z=frontZ(.5,.151);
-      k.rod(m.dark,[dir*W*.63,sw+.105,z-.024],[dir*W*.22,sw+.148,z+.009],.009,6);
-      k.rod(m.dark,[dir*W*.1,sw+.149,z+.038],[dir*W*.75,sw+.125,z-.015],.012,6);
+      const x=dir*RW*.51;
+      k.box(m.trim,x,y1-.071,r1-.151,RW*.647,.029,.158,.013,[.046,0,0],visorTint);
+      k.rod(m.steel,[x-dir*RW*.267,y1-.071,r1-.047],[x+dir*RW*.271,y1-.071,r1-.047],.009,7);
+      for(const p of [-1,1])k.box(m.dark,x+p*RW*.289,y1-.066,r1-.051,.04,.034,.031,.007);
+      k.box(m.trim,x-dir*RW*.146,y1-.085,r1-.167,RW*.203,.004,.073,0,[.046,0,0],0xd1c4ac);
+      for(let i=-1;i<=1;i++)k.box(m.dark,x-dir*RW*.146,y1-.089,r1-.167+i*.013,RW*(i===1?.097:.16),.003,.006);
     }
   }
   // Hollow bed. Rails and flutes stay inside the painted outer body.

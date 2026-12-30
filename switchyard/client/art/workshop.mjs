@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js';
-import {Kit,PI,TAU,RX,AX,AZ,FLOOR,canvasTexture,std,basic,signMat,gradientTexture,shadowBlob,dispose,group,xyz} from './kit.mjs';
+import {Kit,PI,TAU,paintMaterial,RX,AX,AZ,FLOOR,canvasTexture,std,basic,signMat,gradientTexture,shadowBlob,dispose,group,xyz} from './kit.mjs';
 import {mark} from './graphics.mjs';
 import {coast,grain,crane} from './coast.mjs';
 import {lightRig} from './light.mjs';
@@ -296,6 +296,21 @@ export class Workshop{
     this.auto=false;this.snap=true;
   }
   setTier(tier){this.tier=tier;this.light.preset(tier);this.mirror.visible=tier===2&&this.fancy}
+  prepPaint(renderer,camera){
+    if(!renderer.extensions.has('KHR_parallel_shader_compile'))return;
+    // Hold the three distinct workshop paint programs across truck swaps.
+    // Nothing is added to the scene or rendered during warmup.
+    const group=this.samples??=new T.Group();
+    if(!group.children.length){
+      const geo=new T.PlaneGeometry();
+      geo.setAttribute('color',new T.Float32BufferAttribute(Array(12).fill(1),3));
+      for(const finish of [0,3,4]){
+        const panel=new T.Mesh(geo,paintMaterial({paint:'#ffffff',finish}));
+        panel.receiveShadow=true;group.add(panel);
+      }
+    }
+    renderer.compileAsync(group,camera,this.scene).catch(()=>{});
+  }
   view(id=0){
     this.focus=id;this.dragSpeed=0;this.auto=false;
     const [a,p,z]=[[.848,.186,1],[1.572,.094,1.02],[2.357,.245,1],[.825,.179,1],[2.777,.641,1],[-.066,-.352,1],[.036,.18,1]][id];

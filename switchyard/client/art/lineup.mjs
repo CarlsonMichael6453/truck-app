@@ -73,7 +73,7 @@ export class Lineup {
       for(const x of [-width,width])for(const y of [0,q.top+q.t.sprung+.416])for(const z of [q.rear-.165,q.front+.21]){
         vertex.set(x,y,z).applyQuaternion(root.quaternion).add(root.position).sub(camera.position);
         const d=Math.max(.22,-vertex.dot(axis));
-        extent=Math.max(extent,Math.abs(vertex.dot(right))/(d*camera.aspect*.933),Math.abs(vertex.dot(up))/(d*(portrait?.661:.783)));
+        extent=Math.max(extent,Math.abs(vertex.dot(right))/(d*camera.aspect*(studio?.904:.858)),Math.abs(vertex.dot(up))/(d*(portrait?.661:.783)));
       }
     }
     this.span=mix(this.span,extent,f);camera.fov=clamp(Math.atan(this.span/this.zoom)*360/Math.PI,18,133);

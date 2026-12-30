@@ -89,11 +89,39 @@ export function cockpit(k,b,g,m,detail){
     for(const s of [-1,1])k.ring(m.chrome,s*.055,base+.235,seatZ+.263,.046,.005,14,FLOOR);
     k.rod(m.steel,[0,base+.224,seatZ+.439],[0,base+.366,seatZ+.387],.019);
     k.sphere(m.trim,0,base+.372,seatZ+.381,.04,.038,.04,10,grip);
-    k.box(m.dark,0,top-.123,c1-.419,.258,.084,.035,.012);
-    k.box(m.steel,0,top-.123,c1-.439,.231,.069,.006);
-    k.rod(m.dark,[0,top-.123,c1-.4],[0,top-.03,c1-.437],.012);
+    const y=top-.164,z=c1-.44;
+    const align=[0,-.21,0];
+    k.box(m.dark,0,y,z,.266,.095,.035,.01,align);
+    k.box(m.steel,.004,y,z-.02,.244,.077,.006,.003,align,0xa7bbc2);
+    k.box(m.dark,0,y-.046,z-.01,.042,.019,.034,.004,align);
+    k.rod(m.dark,[0,y,z+.012],[0,top-.03,z-.013],.012);
   }
   g.eye=[driver,mix(sw,top,.5),seatZ+.033];
+}
+
+// Both arms sweep in the local plane of the raked windshield. Joint and
+// blade lengths scale with the glass, including the short vintage cab.
+export function wipers(body,g,m){
+  const rise=g.top-g.sw-.081,slope=g.cabFront-g.roofFront;
+  const diagonal=Math.hypot(rise,slope),arms=[];
+  for(const sign of [-1,1]){
+    const reach=Math.min(diagonal-.104,g.half*.676);
+    const angle=-Math.atan2(slope,rise),hinge=new T.Group();
+    hinge.name=sign>0?'Driver wiper pivot':'Passenger wiper pivot';
+    hinge.rotation.x=angle;
+    hinge.position.set(sign*g.half*.651,g.sw+.088,g.cabFront-.067*slope/rise+.053);
+    body.add(hinge);
+    const part=new Kit('Wiper arm'),d=-sign;
+    part.cyl(m.dark,0,0,0,.017,.029,8,AZ);
+    part.rod(m.dark,[0,0,.01],[d*reach*.552,.026,.033],.008,6);
+    part.rod(m.dark,[d*reach*.19,.029,.012],[d*reach,.029,.024],.011,6);
+    part.rod(m.steel,[d*reach*.314,.029,.015],[d*reach*.718,.028,.021],.004,5);
+    arms.push({wiper:part.finish(hinge,{cast:false}),d});
+  }
+  return (time,wet,motion)=>{
+    const phase=wet&&motion?Math.min(1,(time%1.432)/1.214):0;
+    for(const {wiper,d} of arms)wiper.rotation.z=d*(.058+.592*(1-Math.cos(phase*TAU)));
+  };
 }
 
 // The wheel and pointers rotate around local mechanical pivots. The map texture

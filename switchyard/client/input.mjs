@@ -4,7 +4,7 @@ import {clamp} from '../shared/roads.mjs';
 const navigation={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'};
 const actions={KeyG:'garage',KeyC:'camera',KeyH:'horn',KeyF:'lights',KeyV:'photo',KeyR:'reset-road',KeyE:'rev',
   KeyQ:'signals',KeyM:'map',KeyP:'pause',KeyT:'gate',KeyJ:'crew',Escape:'escape',Home:'home-view'};
-const controls=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowRight','ArrowDown','Space','ShiftLeft','ShiftRight','KeyZ','KeyX']);
+const controls=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowRight','ArrowDown','Space','ShiftLeft','ShiftRight','KeyZ','KeyX','KeyB']);
 const typing=el=>el?.matches('input,textarea,select,[contenteditable=true]');
 export const deadzone=(v,gate=.145)=>Math.sign(v)*clamp((Math.abs(v)-gate)/(1-gate));
 export function readPad(g){
@@ -108,6 +108,7 @@ export class Input{
     for(const {el} of this.touches.values()){el.classList.remove('held');el.style.removeProperty('--travel')}
     this.touches.clear();this.pad={};
   }
+  get lookBack(){return !!(this.pad.back||this.keys.has('KeyB'))}
   sample(sensitivity=50){
     const u=idle(),k=code=>this.keys.has(code);
     u.gas=Math.max(+(k('KeyW')||k('ArrowUp')),this.pad.gas||0);

@@ -41,6 +41,7 @@ for(const key of clips){
 if(assets.size!==shell.length||shell.some(key=>!assets.has(key)))throw Error('App shell and public asset list disagree');
 const hash=createHash('sha256');
 for(const [key,buffer] of assets)hash.update(key).update(buffer);
+hash.update(load('client/worker.js'));
 const version=hash.digest('hex').slice(0,16);
 write(out+'worker.js',load('client/worker.js').replace('VERSION',version).replace('FILES',JSON.stringify(list)));
 const embedded=css.replace(/url\(["']?(?:\.\/)?(fonts\/[^)"']+\.ttf)["']?\)/g,(_,key)=>'url("'+uri('font/ttf',assets.get(key))+'")');
