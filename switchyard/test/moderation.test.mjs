@@ -216,3 +216,32 @@ test('the host can keep a meet open past its limit and everyone is warned before
   s.club.pulse(r,r.until-45000);
   assert.equal((await guests[0].next('notice',m=>m.minutes===1)).minutes,1);
 });
+test('a fault in one meet or one message ends only that meet or that connection',async t=>{
+  const quiet=console.error,logged=[];
+  console.error=(...args)=>logged.push(args.join(' '));
+  t.after(()=>{console.error=quiet});
+  const {s,host,guests}=await room(t,2);
+  const other=await peer(s);other.enter();await other.next('entered');
+  const [bad,good]=[...s.club.rooms];
+  // Corrupt one room's state so that stepping it throws.
+  host.send({type:'zone',zone:'road'});await host.next('room',r=>r.crew[0].zone==='road');
+  [...bad.members.values()][0].tune=null;
+  assert.equal((await guests[0].next('ended')).reason,'fault');
+  assert.equal((await host.next('ended')).reason,'fault');
+  assert.equal(s.club.rooms.size,1);assert.ok(s.club.rooms.has(good));
+  assert.equal(s.club.accounts.size,1);assert.equal(s.club.tickets.size,1);
+  other.send({type:'scene',time:3,weather:0});
+  assert.equal((await other.next('room',r=>r.time===3)).host,true,'the other meet never noticed');
+  // A handler that throws costs that driver the connection, not the server.
+  const action=s.club.action;
+  s.club.action=()=>{throw Error('injected')};
+  const closed=new Promise(resolve=>other.ws.once('close',code=>resolve(code)));
+  other.send({type:'lights',on:false});
+  assert.equal(await closed,1011);
+  s.club.action=action;
+  assert.equal(s.club.stats.faults,2);assert.match(s.club.lastFault,/injected/);
+  assert.equal(s.club.admin({op:'status'}).faults,2);
+  assert.equal(logged.length,2);
+  const fresh=await peer(s);fresh.enter();await fresh.next('entered');
+  assert.equal(s.club.rooms.size,2,'and the server is still taking new meets');
+});

@@ -62,11 +62,14 @@ export async function start({port=0,root=fileURLToPath(new URL('../dist/web/',im
   const timer=setInterval(()=>{
     // A hiccup of up to 0.6 s is caught up in full so no driver loses time.
     const next=performance.now();accum=Math.min(.6,accum+(next-prev)/1000);prev=next;
-    while(accum>=DT){club.step();accum-=DT}
+    while(accum>=DT){
+      try{club.step()}catch(error){club.fault('step',error)}
+      accum-=DT;
+    }
   },1000/60);
   // A phone that leaves Wi-Fi says nothing. Two missed pings, at most ten
   // seconds, and its seat starts its grace period.
-  const alive=setInterval(()=>club.keepAlive(),5000);
+  const alive=setInterval(()=>{try{club.keepAlive()}catch(error){club.fault('keepalive',error)}},5000);
   async function close(){
     if(closing)return;closing=true;clearInterval(timer);clearInterval(alive);club.shutdown();wss.close();
     await new Promise(resolve=>{server.close(resolve);server.closeAllConnections()});

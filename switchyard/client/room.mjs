@@ -46,7 +46,8 @@ export const messages={
   event:'That relay changed. Check the map for the current route.',
   slow:'Give it a moment and try again.',offline:'No room server here. Solo play is still available.',
   lost:'Connection lost. You can keep driving solo.',replaced:'You connected elsewhere.',access:'Join a room first.',
-  suspended:'This device cannot join meets on this server.',activity:'That activity has moved on.'
+  suspended:'This device cannot join meets on this server.',activity:'That activity has moved on.',
+  fault:'The server had a problem and this meet ended. You can start another.'
 };
 // A silent connection is treated as gone after this long. The authority
 // sends every driver at least one snapshot a second.

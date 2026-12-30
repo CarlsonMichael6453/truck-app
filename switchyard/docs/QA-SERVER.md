@@ -132,10 +132,11 @@ The same tapes check the property prediction rests on: taking the pose the autho
 
 ### Rendered check in a real browser
 
-`test/net-browser.mjs` drives two rendered players on the production bundle with real key presses and watches the frames on the wire. In this container, three complete passes:
+`test/net-browser.mjs` drives two rendered players on the production bundle with real key presses and watches the frames on the wire. In this container, four complete passes:
 
 - Both players join, reach the road and drive on the input stream.
-- Every batch sent is well formed, step numbers increase, and after both trucks park the last step each player reported is exactly the last step the authority accounted for (for example 223 of 223 and 212 of 212). No truck was stopped for stalling and no step was dropped.
+- Every batch sent is well formed, step numbers increase, and after both trucks park the last step each player reported is exactly the last step the authority accounted for (for example 231 of 231 and 224 of 224). No step was dropped and the server recorded no fault.
+- In three of the four passes no truck was stopped for stalling. In one, run while another job was using the processor, single frames took longer than a second and a half and the authority stopped a truck twice, which is the rule working. The check asserts no such stop only when the frame rate is playable.
 - The speedometer agrees with the authority.
 - A pause is one clean stop.
 - A forced socket loss resumes by itself with a new ticket, and the player drives again.

@@ -99,7 +99,7 @@ export async function admin(argv,{env=process.env,out=console.log,wait=8000}={})
     }
     case 'status':{
       const reply=store.serverAlive()?await change({op:'status'}):{ok:true,live:false,clubhouses:store.clubs.all().length,denied:store.deny.list().length,openReports:store.reports.list().length};
-      return show(reply,[reply.live?`Server running · ${reply.rooms} meets · ${reply.drivers} drivers · ${reply.sockets} sockets · ${reply.clubhouses} clubhouses · ${reply.denied} refused devices · ${reply.stalls} trucks stopped for stalling`+(reply.fault?`\nDATA FOLDER PROBLEM · ${reply.fault}`:''):
+      return show(reply,[reply.live?`Server running · ${reply.rooms} meets · ${reply.drivers} drivers · ${reply.sockets} sockets · ${reply.clubhouses} clubhouses · ${reply.denied} refused devices · ${reply.stalls} trucks stopped for stalling`+(reply.faults?`\n${reply.faults} SERVER FAULTS · last: ${reply.lastFault}`:'')+(reply.fault?`\nDATA FOLDER PROBLEM · ${reply.fault}`:''):
         `Server not running · ${reply.clubhouses} clubhouses · ${reply.denied} refused devices · ${reply.openReports} open reports`]);
     }
     case 'purge':{

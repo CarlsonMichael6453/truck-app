@@ -102,7 +102,7 @@ export class Club{
     this.reportBudget=this.budget(.2,40);
     // Counters an operator can read: trucks stopped for stalling, and
     // reported steps that had to be dropped.
-    this.stats={stalls:0,dropped:0};
+    this.stats={stalls:0,dropped:0,faults:0};this.lastFault='';
     this.houses=new Map();this.houseCodes=new Map();this.live=new Map();
     for(const raw of this.store.clubs.all()){
       const h=clubhouse.cleanHouse(raw);
@@ -194,7 +194,14 @@ export class Club{
       if(!p||p.ws!==ws)return;
       this.offline(p);this.roster(p.room);
     });
-    ws.on('message',async (buf,binary)=>{
+    // A fault while handling one driver's message must not end every meet.
+    // It is logged, counted, and costs that driver their connection; the
+    // seat is kept, so they can come straight back.
+    ws.on('message',(buf,binary)=>handle(buf,binary).catch(error=>{
+      this.fault('message',error);
+      try{ws.close(1011,'Server error')}catch{}
+    }));
+    const handle=async (buf,binary)=>{
       if(binary||!limit()){ws.close(1008,'Payload limit');return}
       let m;
       try{m=JSON.parse(buf.toString('utf8'))}catch{invalid();return}
@@ -220,8 +227,13 @@ export class Club{
       // ticket, so the one it presented can be retired.
       if(p.spare){this.tickets.delete(p.spare);p.spare=''}
       if(!this.action(p,m,invalid))invalid();
-    });
+    };
     send(ws,{type:'challenge',nonce,version:PROTOCOL});
+  }
+  fault(where,error){
+    this.stats.faults++;
+    this.lastFault=where+': '+(error?.message??error);
+    if(this.stats.faults<=20)console.error('Switchyard fault in '+where+':',error?.stack??error);
   }
   offline(p){
     const now=this.clock.now();
@@ -815,33 +827,50 @@ export class Club{
     if(this.tickCount%60===0)this.sweep(now);
     const quarter=this.tickCount%15===0;
     for(const r of this.rooms){
-      if(now>=r.until){this.end(r,'expired');continue}
-      const wet=r.weather===2;
-      for(const p of r.members.values()){
-        if(!p.ws){
-          if(now>=p.expires)this.remove(p,'expired');
-          else if(r.host===p.id&&now>=p.hostExpires){
-            const next=this.successor(r);
-            if(next.ws){this.promote(r,next);this.roster(r)}
+      // One room's fault ends that room, not the others.
+      try{this.stepRoom(r,now,broadcast,quarter)}
+      catch(error){
+        this.fault('room',error);
+        try{this.end(r,'fault')}catch{
+          // Even a room too broken to close tidily gives everything back.
+          for(const p of r.members.values()){
+            this.accounts.delete(p.key);this.tickets.delete(p.ticket);this.tickets.delete(p.spare);
+            try{p.ws?.terminate()}catch{}
           }
-          continue;
-        }
-        if(p.zone!=='road')continue;
-        const waiting=p.riding&&r.run&&now<r.run.start;
-        if(p.stream){this.consume(p,r,now,wet,waiting);continue}
-        if(waiting)continue;
-        if(now-p.last>450)p.u=idle();
-        if(now-p.last>1500){p.v.speed=0;p.v.turn=0}
-        drive(p.v,p.u,p.tune,wet);
-        if(p.riding&&stepRun(r.run,p.v,now,p.id)){
-          p.gates++;
-          if(r.run.finish)this.roster(r);
+          this.rooms.delete(r);this.codes.delete(r.code);
+          if(r.house&&this.live.get(r.house.id)===r)this.live.delete(r.house.id);
+          try{r.release?.()}catch{}
         }
       }
-      if(!this.rooms.has(r))continue;
-      if(quarter)this.pulse(r,now);
-      if(broadcast)this.snapshots(r,now,false);
     }
+  }
+  stepRoom(r,now,broadcast,quarter){
+    if(now>=r.until){this.end(r,'expired');return}
+    const wet=r.weather===2;
+    for(const p of r.members.values()){
+      if(!p.ws){
+        if(now>=p.expires)this.remove(p,'expired');
+        else if(r.host===p.id&&now>=p.hostExpires){
+          const next=this.successor(r);
+          if(next.ws){this.promote(r,next);this.roster(r)}
+        }
+        continue;
+      }
+      if(p.zone!=='road')continue;
+      const waiting=p.riding&&r.run&&now<r.run.start;
+      if(p.stream){this.consume(p,r,now,wet,waiting);continue}
+      if(waiting)continue;
+      if(now-p.last>450)p.u=idle();
+      if(now-p.last>1500){p.v.speed=0;p.v.turn=0}
+      drive(p.v,p.u,p.tune,wet);
+      if(p.riding&&stepRun(r.run,p.v,now,p.id)){
+        p.gates++;
+        if(r.run.finish)this.roster(r);
+      }
+    }
+    if(!this.rooms.has(r))return;
+    if(quarter)this.pulse(r,now);
+    if(broadcast)this.snapshots(r,now,false);
   }
   // Four times a second: who is cruising together, whether an activity
   // phase is over, and whether the meet is about to close.
@@ -900,7 +929,7 @@ export class Club{
   admin(body){
     const text=v=>typeof v==='string'?v:'';
     switch(body.op){
-      case 'status':return {ok:true,rooms:this.rooms.size,drivers:this.accounts.size,sockets:this.sockets.size,clubhouses:this.houses.size,denied:this.store.deny.list().length,durable:this.store.durable,fault:this.store.fault,...this.stats};
+      case 'status':return {ok:true,rooms:this.rooms.size,drivers:this.accounts.size,sockets:this.sockets.size,clubhouses:this.houses.size,denied:this.store.deny.list().length,durable:this.store.durable,fault:this.store.fault,lastFault:this.lastFault,...this.stats};
       case 'deny':{
         const ok=this.store.deny.add(text(body.handle),{days:+body.days||0,reason:text(body.reason)});
         if(ok)this.enforce();
