@@ -75,6 +75,8 @@ export class Room{
     this.net=null;this.caps=0;this.grace=30000;this.lostAt=0;this.heard=0;this.lastSend=0;this.lastParked=false;
     // Set to keep to plain wire v3 even when the authority offers more.
     this.plain=false;
+    // Days this server keeps a report on disk. 0: an hour, in memory only.
+    this.reportDays=0;
     try{this.saved=env.storage().getItem(SESSION)||''}catch{}
     // Back on a network, or back in front of the player: try again now
     // rather than waiting out the retry timer.
@@ -168,6 +170,7 @@ export class Room{
               // Optional abilities of this authority. Without them the room
               // speaks plain wire v3.
               this.caps=m.caps|0;this.grace=Number.isFinite(m.grace)?m.grace:30000;
+              this.reportDays=Number.isInteger(m.policy?.reportDays)?m.policy.reportDays:0;
               this.net=this.caps&CAPS.steps&&!this.plain?new Predictor():null;
               this.lastReset=undefined;this.lastSend=0;this.lastParked=false;
               this.state='live';this.watch(ws);this.emit(m);break;

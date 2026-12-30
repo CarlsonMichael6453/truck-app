@@ -476,7 +476,7 @@ export class Player{
         radioSignal(this,m.id,m.index);
         break;
       case 'notice':this.toast(m.message);break;
-      case 'receipt':hide(this);this.toast('Report held on this room server · '+m.receipt,5000);break;
+      case 'receipt':hide(this);this.toast((m.kept?'Report kept for this server’s operator · ':'Report held on this room server · ')+m.receipt,5000);break;
     }
   }
   draw(dt,now){

@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import {run,click,button} from './browser.mjs';
 import {inviteLink,stepTicks} from '../shared/wire.mjs';
 
+// 520x340 is about the smallest landscape window the road controls fit in.
 const size=process.env.SY_NET_SIZE?.split('x').map(Number)??[520,340];
 const slow={viewport:{width:size[0],height:size[1]}};
 const until=async(test,what,limit=45000)=>{

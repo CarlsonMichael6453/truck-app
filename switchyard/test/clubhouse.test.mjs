@@ -62,7 +62,7 @@ test('a stored clubhouse is revalidated on load and a member sees only what they
   const tagOf=k=>'tag-'+k.slice(-2);
   const mine=club.houseView(h,key(0),{tagOf});
   assert.equal(mine.code,h.code);assert.equal(mine.role,'founder');assert.equal(mine.members[0].tag,'');
-  const theirs=club.houseView(h,key(2),{tagOf,hidden:k=>k===key(1),here:k=>k===key(0)?'room-id':''});
+  const theirs=club.houseView(h,key(2),{tagOf,hidden:m=>m.key===key(1),here:k=>k===key(0)?'room-id':''});
   assert.equal(theirs.code,'','only those who look after the house hold its code');
   assert.deepEqual(theirs.members.map(m=>m.tag),['tag-k0','']);
   assert.equal(theirs.members[0].id,'room-id');
@@ -138,7 +138,7 @@ test('a clubhouse outlives the meet and the server, and its code keeps working f
   const saved=JSON.parse(fs.readFileSync(path.join(dataDir,'clubhouses.json'),'utf8')).houses[0];
   assert.equal(saved.id,id);assert.equal(saved.code,renewed);assert.equal(saved.members.length,2);
   assert.equal(saved.members.find(m=>m.role==='founder').build.paint,'#123abc','the wall shows what each member last brought');
-  assert.deepEqual(Object.keys(saved.members[0]).sort(),['alias','build','joined','key','role','seen']);
+  assert.deepEqual(Object.keys(saved.members[0]).sort(),['alias','blocks','build','joined','key','role','seen']);
 });
 test('an operator can hand a crew a clubhouse today, with no new client screens',async t=>{
   const dataDir=folder(t);
@@ -200,4 +200,32 @@ test('clubhouse limits: seats per meet, houses per founder, and a member cannot 
   }
   assert.equal(last,'unavailable');
   assert.equal(s.club.houses.size,club.CLUB.perFounder);
+});
+test('in a clubhouse a block never removes someone who looks after it, and applies to members who are away',async t=>{
+  const dataDir=folder(t);
+  const s=await start({dataDir});t.after(()=>s.close());
+  const founder=await enter(s);
+  founder.send({type:'club',op:'found'});
+  const code=(await founder.next('room',r=>!!r.club)).club.code;
+  const member=await enter(s,code),third=await enter(s,code);
+  // The founder hands tonight's meet to an ordinary member.
+  founder.send({type:'transfer',id:member.me.id});
+  const hosting=await member.next('room',r=>r.host===true&&r.crew.length===3);
+  // That member blocks the founder. The founder stays; the blocker steps out.
+  member.send({type:'privacy',blocks:[hosting.crew.find(o=>o.id===founder.me.id).tag],mutes:[]});
+  assert.equal((await member.next('ended')).reason,'left');
+  const after=await founder.next('room',r=>r.crew.length===2&&r.host===true);
+  assert.equal(after.club.role,'founder','and the house is back in the founder’s hands tonight');
+  assert.equal(s.club.houses.get(after.club.id).members.length,3,'still on the roster');
+  // Away from the meet, the two no longer see each other on the crew wall.
+  assert.equal(after.club.members.length,2,'the founder is not shown the member who blocked them');
+  assert.equal((await third.next('room',r=>r.crew.length===2)).club.members.length,3,'everyone else still is');
+  // The founder removes whoever is hosting: the meet gets a new host.
+  founder.send({type:'transfer',id:third.me.id});
+  await third.next('room',r=>r.host===true);
+  const wall=(await founder.next('room',r=>r.host===false)).club.members;
+  founder.send({type:'club',op:'drop',tag:wall.find(m=>m.id===third.me.id).tag});
+  assert.equal((await third.next('ended')).reason,'removed');
+  const alone=await founder.next('room',r=>r.crew.length===1);
+  assert.equal(alone.host,true);assert.equal([...s.club.rooms][0].host,founder.me.id);
 });

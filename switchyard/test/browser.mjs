@@ -21,7 +21,9 @@ export async function screen(page,name,ms=460){
 export async function ready(page,url){
   const start=performance.now();
   await page.goto(url,{waitUntil:'domcontentloaded'});
-  await page.locator('#game[data-ready="true"]').waitFor({timeout:15000});
+  // SY_READY_MS allows for software WebGL, where a second page can take far
+  // longer to compile its shaders while the first is rendering.
+  await page.locator('#game[data-ready="true"]').waitFor({timeout:Number(process.env.SY_READY_MS)||15000});
   return Math.round(performance.now()-start);
 }
 export async function run(test,{engine='edge',options={},serverOptions={},backend=start}={}){
@@ -38,7 +40,7 @@ export async function run(test,{engine='edge',options={},serverOptions={},backen
     async function open(params=desktop,url=server.origin,setup){
       const ctx=await browser.newContext({...params,acceptDownloads:true});
       const page=await ctx.newPage();
-      page.setDefaultTimeout(6800);page.setDefaultNavigationTimeout(17000);
+      page.setDefaultTimeout(6800);page.setDefaultNavigationTimeout(Math.max(17000,Number(process.env.SY_READY_MS)||0));
       page.on('pageerror',e=>{errors.push(e.message);console.error('page error',e.stack?.slice(0,1000))});
       page.on('console',m=>{
         if(m.type()==='error'){errors.push(m.text().slice(0,250));console.error('browser error',errors.at(-1))}

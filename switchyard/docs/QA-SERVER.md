@@ -1,0 +1,187 @@
+# Server, networking and test pass · Verification record
+
+This records what was checked for the pass that followed candidate 0.9 (`main` at `98b0a35`), where it ran, and what it does not show. The 0.9 record for the Windows package, art and interface is [QA.md](QA.md) and is unchanged apart from a note about its fingerprints.
+
+## Where this ran
+
+One Linux x64 cloud container, Node 24.24.0, and GitHub's hosted Linux runner for the same core tests. No Windows machine, no phone, no GPU and no connection between two networks was available.
+
+- **Core tests** use real WebSockets on loopback or the virtual clock described below.
+- **The rendered check** used Chromium 1243 with software WebGL (SwiftShader), where the game manages 2 to 10 frames a second. That is slow enough to be a different stress from a real device, not a stand-in for one.
+- **The 0.9 rendered suites** (`scripts/verify.mjs` groups `player`, `layouts`, `social`, `fullgrid`, `cards`, `models`, `performance`, the route tours and the Windows checks) were **not run**. They need Edge with a GPU and the Windows toolchain. They must be re-run on the PC before this branch is treated as a candidate: see [what to re-run](#re-run-on-the-pc).
+
+## How to repeat it
+
+```bash
+cd switchyard
+npm ci --ignore-scripts --no-audit --no-fund
+npm run build
+npm test              # 100 core tests, about 10 seconds
+npm run netcheck      # the before and after figures below, about 90 seconds
+npm run fixtures      # what the recorded fixtures produce with the current code
+SY_BROWSER=/path/to/chromium npm run net    # two rendered players; omit SY_BROWSER to use Edge
+```
+
+`npm test` is what CI runs on every push that touches `switchyard/`. Everything except `npm run net` is deterministic: the same code prints the same numbers on any machine.
+
+## The virtual clock
+
+`test/harness.mjs` joins the real authority (`server/club.mjs`) to the real client transport (`client/room.mjs` with `shared/predict.mjs`) through a simulated network on one virtual clock. Latency, jitter, in-order delivery, one-way stalls, silent path death, clean drops, a vanished device and a server restart are scripted to the millisecond, and a run of several minutes takes a fraction of a second. Only the device-key handshake uses real asynchronous work; virtual time stands still for it.
+
+The headless driver runs the same four calls the player loop makes each frame (`room.input`, `room.tick`, `room.pump`, `room.correct`), so the reconnect, prediction and pacing code under test is the shipped code. What it leaves out is everything with a screen: rendering, camera, touch, sound.
+
+A "0.9 path" figure below is the same client kept to wire v3 (one control per packet, ease toward the authority's delayed pose) against the same authority, which still serves it. Each comparison is therefore measured on the old code path, not remembered.
+
+## Results
+
+### The four confirmed findings
+
+| Finding at `98b0a35` | Reproduced there | Now |
+| --- | --- | --- |
+| A guest who blocks the host vanishes from the host's list, cannot be removed, keeps the seat, can honk at others and join the host's relay; the room reports full at five of six | Yes, each part | Blocking the host leaves the meet. The host's roster and the seat count always agree. |
+| Removing a guest leaves the invite valid for a fresh profile | Yes | The code is replaced on removal and on a host block |
+| A report lasts an hour in memory, is unreadable and names ids that vanish | Yes | Kept on disk with stable handles and context; read, resolved and acted on with `server/admin.mjs` |
+| The client ignores acknowledgements and drifts toward a delayed pose | Yes: figures below | Unacknowledged steps are replayed on the authority's pose; steering equals solo |
+
+Also reproduced and fixed: one visitor holding all 48 sockets in 3.6 seconds with nobody else admitted; a resume answered "expired" while the old socket looked alive; "already connected" for a device whose tab was discarded.
+
+### Driving: before and after
+
+Output of `npm run netcheck`.
+
+**Steering.** Time for yaw rate to reach half its settled value after a full steering step, in milliseconds.
+
+| Speed | Round trip | Solo | Now | 0.9 path |
+| --- | ---: | ---: | ---: | ---: |
+| 8 m/s | 100 ms | 167 | 167 | 226 |
+| 8 m/s | 200 ms | 167 | 167 | 269 |
+| 8 m/s | 300 ms | 167 | 167 | 255 |
+| 14 m/s | 100 ms | 100 | 100 | 131 |
+| 14 m/s | 200 ms | 100 | 100 | 133 |
+| 14 m/s | 300 ms | 100 | 100 | 138 |
+
+**Snapshots stalled** at 26.9 m/s on Redspan: how far the truck was pulled back.
+
+| Stall | Now | 0.9 path |
+| ---: | ---: | ---: |
+| 150 ms | 0 m | 1.25 m |
+| 300 ms | 0 m | 6.38 m (cut) |
+| 450 ms | 0 m | 10.56 m (cut) |
+
+**Input stalled** at the same speed: effect on the driver now.
+
+| Stall | Put back | Truck stopped by the authority |
+| ---: | ---: | --- |
+| 150 ms | 0 m | no |
+| 300 ms | 0 m | no |
+| 450 ms | 0 m | no |
+| 1000 ms | 0 m | no |
+| 2400 ms | 42.68 m | yes, where it was last confirmed |
+
+The last row is the intended limit: after 1.5 seconds with no input from a moving truck, the authority stops it, and a driver who kept going on their own screen is put back to that spot.
+
+**What another driver sees** of a moving truck, and what its own driver feels, over 30 seconds.
+
+| Link | Uneven samples now | 0.9 path | Driver pulled back now | 0.9 path |
+| --- | ---: | ---: | ---: | ---: |
+| 100 ms ± 25 | 0 % | 0 % | 0 m | 0.37 m |
+| 300 ms ± 60 | 0 % | 0 % | 0 m | 0.79 m |
+| Cellular: 180 ms ± 30 with stalls of 120–300 ms | 0.5 % | 0 % | 0 m | 1.22 m |
+| Poor cellular: stalls of 200–480 ms | 7.5 % | 0 % | 0 m | 5.18 m (5 cuts) |
+
+This is the trade the new design makes. On 0.9 the authority kept every truck moving on its last known controls, so other drivers always saw smooth motion while the driver themselves was tugged back. Now the authority only moves a truck by what its driver actually did, so the driver is never tugged, and on a poor link other drivers see that truck pause briefly and catch up. An "uneven sample" is a 50 ms snapshot in which the truck advanced less than half or more than 1.6 times what its speed implies.
+
+**Traffic** for one driver, application bytes per second before WebSocket, TLS and TCP framing.
+
+| State | Up now | Up 0.9 | Down now | Down 0.9 |
+| --- | ---: | ---: | ---: | ---: |
+| Driving, two in the room | 1471 | 2322 | 4567 | 4574 |
+| Parked on the road, alone | 0 | 104 | 132 | 133 |
+
+The 0.9 upstream figure here is higher than the 1,442 B/s in [QA.md](QA.md) because the scripted driver steers with long decimals where a keyboard sends whole numbers.
+
+### Scenarios
+
+All on the virtual clock unless marked.
+
+| Scenario | Result |
+| --- | --- |
+| A whole route at 100 ms ± 15, 200 ms ± 40 and 300 ms ± 60, three different trucks | No cuts. Largest replay disagreement under 3 cm. The authority never stopped a truck. |
+| Six drivers at 100, 140, 180, 220, 260 and 300 ms round trips, one at 30 frames a second, one on a rough link, driving a full Mill circuit relay | Finished. During it one driver's path died silently, one dropped cleanly, and the host vanished and a connected driver took over. All six kept their seats and identities, all six saw the same finish time and the same credits, and the three drivers whose links stayed up were never cut or put back. |
+| A phone changes network: the path dies and neither end is told | The client gives up on the silent socket after six seconds and resumes; the authority hands the seat over although it still thought the old socket alive. Back in the meet within nine seconds. On 0.9 the answer was "expired" and the driver was dropped to solo. |
+| The reply carrying a rotated ticket is lost | The next attempt with the old ticket succeeds. Once the client has spoken, a replay of that ticket is refused. |
+| Host away longer than the host grace | A connected driver becomes host with a new code. The former host keeps the seat and returns as a guest. |
+| Seat grace runs out | The seat is released, the driver is told "Connection lost", and the seat can be filled. |
+| Server restarted, gracefully and by crash | Every driver ends in solo with a clear message and no stored ticket. Nobody is left reconnecting. A new meet can be started at once. |
+| A modified client claiming two steps per real step | The authority integrated no more than real time plus the stall allowance. |
+| A wire v3 client and a streaming client in one room | Both drive, each sees the other. |
+| A page frozen for 220 ms | No cut and no put-back. |
+| Pausing while moving | The authority stops the truck within 5 cm of where the driver saw it stop. |
+| Parked on the road | No upstream bytes at all. |
+| A report with the data folder removed underneath the running server | The meet carries on, the driver is told the report was not kept, the failure is logged once. |
+
+### Fixtures
+
+`test/fixtures/physics.json` holds 23 recorded drives, 19,005 steps: three route runs in different trucks and weather, reversing, a handbrake turn, gravel and dirt in rain, a pier rail, the bridge edge, and the same slalom for each of the 15 trucks. Each carries the pose the simulation must reach every one or two seconds. A change to `shared/drive.mjs`, `shared/roads.mjs` or truck tuning that moves any truck by more than 2 mm fails the test until the fixtures are regenerated on purpose with `node test/tapes.mjs --write`. Prediction is exact only because the browser and the authority run identical driving code, so this is the guard on that.
+
+The same tapes check the property prediction rests on: taking the pose the authority would send, in millimetres, and replaying 24 steps (a 300 ms round trip plus the cushion) lands within 0.87 mm of the uninterrupted drive across 415 windows, and within 1 mm even through a collision.
+
+`test/fixtures/network.json` holds ten scripted network runs with the outcome each must produce: who is host, how many trucks were stopped for stalling, and for each driver whether they are connected, their seat, how many corrections they received and the largest disagreement found.
+
+### Rendered check in a real browser
+
+`test/net-browser.mjs` drives two rendered players on the production bundle with real key presses and watches the frames on the wire. In this container, three complete passes:
+
+- Both players join, reach the road and drive on the input stream.
+- Every batch sent is well formed, step numbers increase, and after both trucks park the last step each player reported is exactly the last step the authority accounted for (for example 223 of 223 and 212 of 212). No truck was stopped for stalling and no step was dropped.
+- The speedometer agrees with the authority.
+- A pause is one clean stop.
+- A forced socket loss resumes by itself with a new ticket, and the player drives again.
+- Nine seconds offline with the socket left dangling: the seat is kept and the player is back in the same meet.
+- No page errors other than the browser's own "disconnected" lines during the offline spell, and no request to any other origin.
+
+At these frame rates each frame carries six or seven steps, which exercises batching and the cushion at its limit; it says nothing about feel.
+
+**On GitHub's runner** the core job passes in about 20 seconds. The rendered job is included as a non-blocking job; on its first run the second player took longer than a fixed 15-second page-load wait under software rendering. That wait is now configurable. Treat a failure of that job as a prompt to run it on a real machine.
+
+## What this does not show
+
+### Still needs real phones and separate networks
+
+None of this can be simulated honestly. Each item needs at least two physical devices on different connections reaching one server over HTTPS.
+
+1. **Feel.** Whether steering, braking and the eased corrections feel right on a touch screen at real frame rates. The figures above say the numbers match solo; a thumb has not confirmed it.
+2. **Real latency and jitter.** Home Wi-Fi to a cellular phone, and two phones on different carriers. The simulated links are in order and well behaved compared with a train or a crowded cell.
+3. **Wi-Fi to cellular handoff while driving.** The half-open case is simulated and passes; the real thing varies by phone and browser, in particular how long Safari takes to notice.
+4. **App switching and screen lock.** iOS and Android suspend pages differently. Check a call or a screen lock of 10 seconds, 1 minute and 4 minutes, and that the driver is back in the meet for the first two and told plainly for the third.
+5. **Safari and the Home Screen app.** Session storage and IndexedDB behave differently there, and the reconnect ticket and device key live in them. Check that a reload offers Resume and that a discarded tab can reclaim its seat with the code.
+6. **A real reverse proxy.** That the proxy forwards the WebSocket upgrade, sets the visitor header, and that two households are counted as two visitors. `test/secure-loopback.mjs` simulates TLS on one machine only.
+7. **Six real people.** Six phones in one meet for twenty minutes: heat, battery, frame rate, and whether six trucks on a rough link look acceptable to each other.
+8. **Host loss in practice.** The host walks out of range mid-relay. Everyone else should see a new host within about a minute and the relay continue.
+9. **A real controller** for the input path, and the report, block and removal flows with their new wording.
+
+### Re-run on the PC
+
+The client bundle changed, so the 0.9 fingerprints in [QA.md](QA.md) no longer describe a build of this branch. Before calling it a candidate:
+
+```powershell
+npm.cmd ci --ignore-scripts --no-audit --no-fund
+npm.cmd run build
+npm.cmd test
+node scripts/verify.mjs core player layouts social cards models
+node scripts/verify.mjs fullgrid
+node scripts/verify.mjs performance cedar beacon mill
+node test/net-browser.mjs
+```
+
+Expect these to need attention:
+
+- `test/meet.mjs`, `test/full-grid.mjs`, `test/tour.mjs` and `test/secure.mjs` read authority internals. The properties they read (`club.rooms`, `room.members`, `room.banned`, `member.v`, `member.ticket`, `club.reports`, `club.accounts`, `club.tickets`) are all still there with the same meaning. They were not run here.
+- The Windows package must be rebuilt: `server/` and `shared/` gained files, which `scripts/windows.ps1` already copies as whole folders.
+- The traffic sample in `test/secure.mjs` asserts 500 to 6,500 upstream bytes a second while driving. The new stream measured about 1,470 with a scripted analogue driver and should be lower with keys held; if it falls under 500 the lower bound in that test is what needs changing.
+
+### Not attempted
+
+- Any deployment, public address, tunnel, certificate, hosting purchase or change of repository visibility.
+- Accessibility, layout, art, sound and performance: unchanged by this pass and covered by the 0.9 record.
+- Load beyond six drivers in a handful of rooms. The per-visitor limits are tested for correctness, not for capacity.

@@ -14,10 +14,11 @@ const digest=s=>createHash('sha256').update(s).digest('base64url');
 const chance=()=>randomInt(0x100000000)/0x100000000;
 // A viewer's private handle for another device. Stable across rooms, so a
 // mute or block made once keeps applying. Cached: rosters ask constantly.
+const pairTag=(viewerKey,otherKey)=>createHmac('sha256',viewerKey).update(otherKey).digest('base64url').slice(0,16);
 function viewerTag(viewer,other){
   let t=viewer.tagCache.get(other.key);
   if(!t){
-    t=createHmac('sha256',viewer.key).update(other.key).digest('base64url').slice(0,16);
+    t=pairTag(viewer.key,other.key);
     viewer.tagCache.set(other.key,t);
   }
   return t;
@@ -135,9 +136,14 @@ export class Club{
       }
       const message={type:'room',crew,host,locked:r.locked,code:host?r.code:'',inviteUntil:host?r.inviteUntil:0,
         until:r.until,time:r.time,weather:r.weather,pin:r.pin,chord:r.chord};
+      // The crew wall lists members who are away too. A block applies to
+      // them in both directions, from the blocks they last brought.
       if(house)message.club=clubhouse.houseView(house,p.key,{
         tagOf:key=>viewerTag(p,{key}),
-        hidden:key=>{const o=this.accounts.get(key);return o?.room===r?!visible(p,o):p.blocks.has(viewerTag(p,{key}))},
+        hidden:m=>{
+          const o=this.accounts.get(m.key);
+          return o?.room===r?!visible(p,o):p.blocks.has(viewerTag(p,m))||m.blocks.includes(pairTag(m.key,p.key));
+        },
         here:key=>{const o=this.accounts.get(key);return o?.room===r?o.id:''}});
       send(p.ws,message);
     }
@@ -222,11 +228,10 @@ export class Club{
     p.ws=null;p.last=0;restart(p);
     p.expires=now+this.graceMs;p.hostExpires=now+this.hostGraceMs;
   }
-  // The live meet behind a permanent clubhouse code, opened on demand.
-  houseRoom(house,p,now){
-    let r=this.live.get(house.id);
-    if(r&&r.until>now)return r;
-    return null;
+  // Tonight's meet behind a permanent clubhouse code, if one is open.
+  houseRoom(house,now){
+    const r=this.live.get(house.id);
+    return r&&r.until>now?r:null;
   }
   open(key,m,session,now,house=null){
     const visitor=session.visitor;
@@ -256,7 +261,7 @@ export class Club{
           const verdict=clubhouse.admit(house,key);
           if(!['member','enrol'].includes(verdict))return fail(ws,'unavailable');
           enrol=verdict==='enrol';
-          r=this.houseRoom(house,null,now);
+          r=this.houseRoom(house,now);
         }
         if(!r&&!house)return fail(ws,'unavailable');
       }
@@ -302,12 +307,14 @@ export class Club{
       const home=r.house;
       if(home){
         if(enrol&&home===house)clubhouse.enrol(home,key,{alias:p.alias,build:p.build,now});
-        if(clubhouse.touch(home,key,{alias:p.alias,build:p.build,now}))this.store.clubs.put(home);
+        if(clubhouse.touch(home,key,{alias:p.alias,build:p.build,blocks:p.blocks,now}))this.store.clubs.put(home);
       }
     }
     const ticket=secret(24);p.ticket=digest(ticket);this.tickets.set(p.ticket,p);
     p.ws=ws;p.expires=0;
-    send(ws,{type:'entered',id:p.id,ticket,slot:p.slot,zone:p.zone,resumed,caps:CAPS.steps|CAPS.resume,grace:this.graceMs});
+    // `policy` lets the player say truthfully what happens to a report here.
+    send(ws,{type:'entered',id:p.id,ticket,slot:p.slot,zone:p.zone,resumed,caps:CAPS.steps|CAPS.resume,grace:this.graceMs,
+      policy:{reportDays:this.store.durable?this.store.keep.reportDays:0}});
     this.roster(r);this.snapshots(r,now);
     if(r.activity)this.announce(r,p);
     return p;
@@ -320,17 +327,23 @@ export class Club{
     let banned=false;
     for(const o of [...r.members.values()]){
       if(o===host||visible(host,o))continue;
-      if(blocks(host,o)){r.banned.add(o.key);banned=true;this.forget(o,'removed')}
-      else this.forget(o,'left');
+      if(blocks(host,o)){
+        // In a clubhouse, tonight's host cannot remove someone who looks
+        // after the house by blocking them. The host steps out instead.
+        if(this.standing(r,o)>this.standing(r,host)){this.remove(host,'left');return}
+        r.banned.add(o.key);banned=true;this.forget(o,'removed');
+      }else this.forget(o,'left');
     }
     // A removed guest still knows the invite. Retire it.
     if(banned)this.rotate(r);
   }
+  // Standing in a clubhouse: founder 2, keeper 1, member 0, guest -1.
+  // Everyone is equal in an ordinary meet.
+  standing(r,q){return r.house?clubhouse.rank(clubhouse.memberOf(r.house,q.key)?.role??''):0}
   successor(r){
-    const pool=[...r.members.values()],house=r.house;
+    const pool=[...r.members.values()];
     const clashes=c=>pool.reduce((n,o)=>n+(o!==c&&!visible(c,o)?1:0),0);
-    const standing=c=>house?clubhouse.rank(clubhouse.memberOf(house,c.key)?.role??''):0;
-    return pool.sort((a,b)=>(+!!b.ws-+!!a.ws)||standing(b)-standing(a)||clashes(a)-clashes(b)||a.slot-b.slot)[0];
+    return pool.sort((a,b)=>(+!!b.ws-+!!a.ws)||this.standing(r,b)-this.standing(r,a)||clashes(a)-clashes(b)||a.slot-b.slot)[0];
   }
   promote(r,next){
     r.host=next.id;this.rotate(r);this.settle(r);
@@ -520,6 +533,7 @@ export class Club{
           case 'privacy':{
             if(!ok('blocks','mutes')||!tags(m.blocks)||!tags(m.mutes))return false;
             p.blocks=new Set(m.blocks);p.mutes=new Set(m.mutes);
+            if(r.house&&clubhouse.touch(r.house,p.key,{blocks:p.blocks,now}))this.store.clubs.put(r.house);
             this.settle(r);
             if(r.activity)this.announce(r);
             break;
@@ -566,8 +580,7 @@ export class Club{
                 if(!ok('id')||!o)return false;
                 if(m.type==='kick'){
                   // In a clubhouse a member cannot remove someone who looks after it.
-                  const h=r.house,standing=q=>h?clubhouse.rank(clubhouse.memberOf(h,q.key)?.role??''):0;
-                  if(standing(o)>standing(p)){invalid('host');return true}
+                  if(this.standing(r,o)>this.standing(r,p)){invalid('host');return true}
                   r.banned.add(o.key);this.forget(o,'removed');this.rotate(r);
                   if(r.activity)this.announce(r);
                   break;
@@ -679,8 +692,10 @@ export class Club{
         const q=named();
         if(!ok('op','tag')||!q)return false;
         if(!clubhouse.drop(house,p.key,q.key))return refuse();
+        // If they are here tonight they go now, and whoever was hosting is
+        // replaced if it was them.
         const here=this.accounts.get(q.key);
-        if(here?.room===r){r.banned.add(q.key);this.forget(here,'removed');this.rotate(r)}
+        if(here?.room===r){r.banned.add(q.key);this.remove(here,'removed');this.rotate(r)}
         return saved();
       }
       case 'keeper':{
