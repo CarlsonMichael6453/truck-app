@@ -33,9 +33,14 @@ test('the visitor header counts only when the operator named it and the peer is 
   assert.equal(visitorOf(req('127.0.0.1',{'x-real-ip':'203.0.113.9'}),'x-real-ip'),'203.0.113.9');
   assert.equal(visitorOf(req('::1',{'x-forwarded-for':'10.9.9.9, 198.51.100.4'}),'x-forwarded-for'),'198.51.100.4','only the proxy’s own last entry');
   assert.equal(visitorOf(req('198.51.100.20',{'x-real-ip':'203.0.113.9'}),'x-real-ip'),'198.51.100.20','a remote peer cannot name itself');
-  assert.equal(visitorOf(req('127.0.0.1',{'x-real-ip':'not an address'}),'x-real-ip'),'127.0.0.1');
-  assert.equal(visitorOf(req('127.0.0.1',{}),'x-real-ip'),'127.0.0.1');
+  // Configured but missing, unreadable or claiming to be this machine: one
+  // strict shared allowance, never the local one.
+  for(const headers of [{'x-real-ip':'not an address'},{},{'x-real-ip':'203.0.113.9:4431'},{'x-real-ip':'127.0.0.1'},{'x-real-ip':'::1'},{'x-real-ip':'9'.repeat(600)}]){
+    assert.equal(visitorOf(req('127.0.0.1',headers),'x-real-ip'),'unknown',JSON.stringify(headers).slice(0,60));
+  }
   assert.equal(visitorOf(req(undefined,{})),'unknown');
+  const v=new Visitors();
+  assert.equal(v.entry('unknown').local,false);assert.equal(v.entry('127.0.0.1').local,true);
 });
 test('one visitor filling their own allowance leaves every other visitor untouched',async t=>{
   // A slow refill, so the outcome cannot depend on how fast this machine is.

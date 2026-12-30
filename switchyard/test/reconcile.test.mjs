@@ -158,6 +158,36 @@ test('nobody is integrated faster than real time plus the stall allowance',async
   assert.ok(steps<=real+PACE.credit+1,'authority integrated '+steps+' steps in '+Math.round(real)+' ticks');
   assert.ok(p.v.travel-from<=top*(real+PACE.credit+1)*DT,'and no further than that allows');
 });
+test('batches of steps followed by a pause cannot be used to outrun the clock',async()=>{
+  const {w,d}=await solo(20);
+  d.send('jump',{to:1});await w.run(700);
+  const p=w.member(d),t0=w.t,from=p.v.travel;
+  let steps=0;
+  const integrate=w.club.integrate.bind(w.club);
+  w.club.integrate=(...args)=>{steps++;integrate(...args)};
+  // A modified client on the open bridge: every 50 ms it claims a second and
+  // a half of full throttle and then "pauses", which finishes what is queued.
+  d.control=()=>idle();
+  let seq=p.stream?.seen??0,claimed=0,pauses=0;
+  const cheat=()=>{
+    if(w.t-t0>=2000)return;
+    seq+=90;claimed+=90;pauses++;
+    d.room.ws.send(JSON.stringify({type:'drive',seq,e:p.reset,steps:[[1000,0,0,0,60],[1000,0,0,0,30]]}));
+    d.room.ws.send(JSON.stringify({type:'stop'}));
+    w.after(50,cheat);
+  };
+  cheat();
+  await w.run(2100);
+  const real=(w.t-t0)/TICK,drove=p.v.travel-from;
+  assert.ok(claimed>=3500,'claimed '+claimed+' steps in '+Math.round(real)+' real ones');
+  // A pause may finish the few steps still in the cushion. Everything else
+  // comes out of the real-time allowance.
+  assert.ok(steps<=real+PACE.cushionMax*(pauses+1),'integrated '+steps+' steps in '+Math.round(real)+' real ones over '+pauses+' pauses');
+  // And it does not pay: an honest driver flat out from rest goes further.
+  const honest=vehicle(),t=tune(factory());
+  for(let i=0;i<real;i++)drive(honest,{...idle(),gas:1},t);
+  assert.ok(drove<honest.travel,'drove '+drove.toFixed(1)+' m; an honest driver covers '+honest.travel.toFixed(1)+' m');
+});
 test('a parked truck reports nothing, and pausing leaves it where the driver saw it stop',async()=>{
   const {w,d}=await solo(100);
   d.control=gas(1);

@@ -468,12 +468,18 @@ export class Club{
       }
       case 'stop':{
         if(!ok())return false;
-        // Finish what the driver already did before the pause, within their
-        // real-time allowance, so the truck stops where they saw it stop.
+        // Finish what the driver already did before the pause, so the truck
+        // stops where they saw it stop. The steps still waiting in the
+        // cushion are theirs by right; anything beyond is paid for from the
+        // real-time allowance like any other catching up, or it would be a
+        // way to drive faster than the clock.
         const s=p.stream;
         if(s&&p.zone==='road'){
           const waiting=p.riding&&r.run&&now<r.run.start;
-          for(let n=Math.floor(s.credit)+PACE.cushion;n>0&&s.q.length;n--)this.integrate(p,r,now,r.weather===2,waiting);
+          for(let held=s.cushion;s.q.length&&(held>0||s.credit>=1);){
+            if(held>0)held--;else s.credit--;
+            this.integrate(p,r,now,r.weather===2,waiting);
+          }
         }
         restart(p);return true;
       }

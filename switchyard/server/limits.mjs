@@ -39,12 +39,16 @@ export const isLoopback=key=>key==='127.0.0.1'||key.startsWith('127.')||key==='0
 // visitor has to come from a header that proxy sets. It is honoured only
 // when the operator named the header and the peer really is loopback, and
 // only its last entry counts, because a client can put anything before it.
+// When a header is configured, a request without a readable one is never
+// treated as local: it shares one strict "unknown" allowance, so a proxy
+// that forgets to set it fails tight, not open.
 export function visitorOf(req,header=''){
   const peer=visitorKey(req.socket?.remoteAddress??'');
   if(!header||!isLoopback(peer))return peer||'unknown';
   const raw=req.headers[header];
-  if(typeof raw!=='string'||raw.length>512)return peer;
-  return visitorKey(raw.split(',').at(-1))||peer;
+  if(typeof raw!=='string'||raw.length>512)return 'unknown';
+  const named=visitorKey(raw.split(',').at(-1));
+  return named&&!isLoopback(named)?named:'unknown';
 }
 export function bucket(rate,limit,now){
   let total=limit,ts=now();
