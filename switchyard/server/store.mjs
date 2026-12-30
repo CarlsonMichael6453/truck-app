@@ -31,6 +31,16 @@ export function openStore(dir='',{now=()=>Date.now(),retention={}}={}){
   const keep={...RETENTION,...retention};
   const durable=!!dir;
   const file=name=>path.join(dir,name);
+  // A full or missing disk must never take the meets down with it. A failed
+  // write is remembered here, reported once, and the caller is told.
+  let fault='';
+  const guard=(what,fn,fallback=false)=>{
+    try{return fn()}catch(error){
+      if(!fault)console.error('Switchyard data folder: could not '+what+' ('+(error.code||error.message)+'). Meets continue; this data is not being kept.');
+      fault=what+': '+(error.code||error.message);
+      return fallback;
+    }
+  };
   let secret;
   if(durable){
     fs.mkdirSync(dir,{recursive:true,mode:0o700});
@@ -77,12 +87,13 @@ export function openStore(dir='',{now=()=>Date.now(),retention={}}={}){
     append(current,JSON.stringify(entry));
   }
   const reports={
-    add(record){writeReport({kind:'report',...record})},
+    // True when the report is on disk (or in memory, for a store without a
+    // folder). False means it could not be kept.
+    add(record){return guard('save a report',()=>{writeReport({kind:'report',...record});return true})},
     resolve(receipt,note=''){
       const found=reports.list({all:true}).find(r=>r.receipt===receipt);
       if(!found)return null;
-      writeReport({kind:'resolved',receipt,time:now(),note:String(note).slice(0,400)});
-      return found;
+      return guard('save a report',()=>{writeReport({kind:'resolved',receipt,time:now(),note:String(note).slice(0,400)});return found},null);
     },
     // Newest first. A later `resolved` line closes the matching report.
     list({all=false}={}){
@@ -99,11 +110,14 @@ export function openStore(dir='',{now=()=>Date.now(),retention={}}={}){
       const cutoff=now()-keep.reportDays*DAY,lines=reportLines();
       const kept=lines.filter(e=>e.time>=cutoff);
       if(!durable){memory.length=0;memory.push(...kept);return lines.length-kept.length}
-      for(let i=keep.generations;i>=1;i--)fs.rmSync(file('reports.'+i+'.jsonl'),{force:true});
-      const tmp=file('reports.jsonl.tmp');
-      fs.writeFileSync(tmp,kept.map(e=>JSON.stringify(e)).join('\n')+(kept.length?'\n':''),{mode:0o600});
-      fs.renameSync(tmp,file('reports.jsonl'));
-      return lines.length-kept.length;
+      return guard('trim old reports',()=>{
+        // Write the kept entries first, so a failure leaves the old files.
+        const tmp=file('reports.jsonl.tmp');
+        fs.writeFileSync(tmp,kept.map(e=>JSON.stringify(e)).join('\n')+(kept.length?'\n':''),{mode:0o600});
+        for(let i=keep.generations;i>=1;i--)fs.rmSync(file('reports.'+i+'.jsonl'),{force:true});
+        fs.renameSync(tmp,file('reports.jsonl'));
+        return lines.length-kept.length;
+      },0);
     }
   };
 
@@ -122,8 +136,7 @@ export function openStore(dir='',{now=()=>Date.now(),retention={}}={}){
   }
   function saveDenied(){
     if(!durable)return;
-    writeJSON(file('denied.json'),{version:1,entries:[...denied.values()]});
-    deniedAt=mtime(file('denied.json'));
+    guard('save the deny list',()=>{writeJSON(file('denied.json'),{version:1,entries:[...denied.values()]});deniedAt=mtime(file('denied.json'))});
   }
   loadDenied(true);
   const deny={
@@ -159,9 +172,11 @@ export function openStore(dir='',{now=()=>Date.now(),retention={}}={}){
     // Batched by the caller's sweep so a busy roster is one write.
     flush(){
       if(!dirty)return false;
-      dirty=false;
-      if(durable){writeJSON(file('clubhouses.json'),{version:1,houses:[...houses.values()]});housesAt=mtime(file('clubhouses.json'))}
-      return true;
+      if(!durable){dirty=false;return true}
+      // On failure the roster stays dirty and the next sweep tries again.
+      const saved=guard('save clubhouses',()=>{writeJSON(file('clubhouses.json'),{version:1,houses:[...houses.values()]});housesAt=mtime(file('clubhouses.json'));return true});
+      if(saved)dirty=false;
+      return saved;
     },
     purge(){
       const cutoff=now()-keep.clubDays*DAY;let gone=0;
@@ -189,7 +204,7 @@ export function openStore(dir='',{now=()=>Date.now(),retention={}}={}){
       }
       return out;
     },
-    reply(name,body){if(durable&&safeName(name))writeJSON(path.join(dir,'replies',name),body)},
+    reply(name,body){if(durable&&safeName(name))guard('answer the operator',()=>writeJSON(path.join(dir,'replies',name),body))},
     send(body){
       const name=Date.now().toString(36)+'-'+randomBytes(6).toString('hex')+'.json';
       writeJSON(path.join(dir,'requests',name),body);return name;
@@ -204,6 +219,6 @@ export function openStore(dir='',{now=()=>Date.now(),retention={}}={}){
   // whether to hand a request over or apply it to the files itself.
   const beat=()=>{if(durable)try{fs.writeFileSync(file('server.alive'),String(process.pid),{mode:0o600})}catch{}};
   const serverAlive=()=>durable&&Date.now()-mtime(file('server.alive'))<20000;
-  const stop=()=>{clubs.flush();if(durable)fs.rmSync(file('server.alive'),{force:true})};
-  return {dir,durable,keep,handle,reports,deny,clubs,requests,beat,serverAlive,stop};
+  const stop=()=>{clubs.flush();if(durable)guard('tidy up',()=>fs.rmSync(file('server.alive'),{force:true}))};
+  return {dir,durable,keep,handle,reports,deny,clubs,requests,beat,serverAlive,stop,get fault(){return fault}};
 }

@@ -198,7 +198,7 @@ export class Driver{
       after:(fn,ms)=>world.after(ms,fn),cancel:e=>world.cancel(e),
       now:()=>Math.floor(world.t),mono:()=>world.t,online:()=>true,wake:fn=>{this.wake=fn}});
     this.room.plain=plain;
-    this.lastFrame=0;this.skipUntil=0;
+    this.lastFrame=0;this.skipUntil=0;this.steps=0;this.script=null;
     world.drivers.push(this);
     world.every(1000/fps,()=>this.frame(),phase);
   }
@@ -245,8 +245,13 @@ export class Driver{
     this.tickCarry=Math.min(this.tickCarry+dt,.133);
     this.u=this.room.input(this.u);
     while(this.tickCarry>=DT-1e-9){
+      // A recorded tape supplies the controls for each step it covers.
+      if(this.script){
+        const taped=this.script(this.steps);
+        if(taped)this.u=this.room.input(taped);
+      }
       this.room.tick(this.v,this.u,this.t,this.wet);
-      this.tickCarry-=DT;
+      this.tickCarry-=DT;this.steps++;
       this.onTick?.(this);
     }
     this.room.pump(this.v,this.u);

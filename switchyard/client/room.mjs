@@ -46,7 +46,7 @@ export const messages={
   event:'That relay changed. Check the map for the current route.',
   slow:'Give it a moment and try again.',offline:'No room server here. Solo play is still available.',
   lost:'Connection lost. You can keep driving solo.',replaced:'You connected elsewhere.',access:'Join a room first.',
-  suspended:'This device cannot join meets on this server.'
+  suspended:'This device cannot join meets on this server.',activity:'That activity has moved on.'
 };
 // A silent connection is treated as gone after this long. The authority
 // sends every driver at least one snapshot a second.
@@ -124,10 +124,10 @@ export class Room{
   // `snapped` tells the view to cut rather than glide the camera.
   correct(v,me,tune,wet){
     if(this.net)return this.net.reconcile(v,me,tune,wet);
-    const delta=Math.hypot(v.x-me.x,v.z-me.z);
-    if(this.lastReset!==me.reset||delta>3.2){
+    const delta=Math.hypot(v.x-me.x,v.z-me.z),placed=this.lastReset!==me.reset;
+    if(placed||delta>3.2){
       Object.assign(v,bodyOf(me));this.lastReset=me.reset;
-      return {reset:true,snapped:true,error:delta};
+      return {reset:placed,snapped:true,error:delta};
     }
     const blend=delta>.62?.55:.24;
     for(const k of ['x','z','speed','angle','slip','turn','acc','lat','travel','reverse'])v[k]=mix(v[k],me[k],blend);

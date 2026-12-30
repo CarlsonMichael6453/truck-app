@@ -350,13 +350,13 @@ export class Club{
     // No free text exists in a room, so the context is what the subject was
     // doing: recent preset signals, private design offers to the reporter,
     // and where both drivers were.
-    this.store.reports.add({receipt,time:now,reason:label,room:r.id,club:r.house?.id??'',
+    const kept=this.store.reports.add({receipt,time:now,reason:label,room:r.id,club:r.house?.id??'',
       reporter:who(p,true),subject:who(o,r.members.has(o.id)),
       context:{drivers:r.members.size,subjectZone:o.zone,reporterZone:p.zone,relay:!!(r.run&&!r.run.finish),
         signals:o.recent.filter(q=>now-q.t<600000).map(q=>({secondsAgo:age(q.t),signal:SIGNALS[q.i]})),
         offersToReporter:o.offers.filter(q=>q.to===p.key&&now-q.t<600000).length,
         reporterMutedSubject:p.mutes.has(viewerTag(p,o))}});
-    this.reports.push({receipt,time:now,room:r.id,from,subject:about,reason:label});
+    this.reports.push({receipt,time:now,room:r.id,from,subject:about,reason:label,kept:kept&&this.store.durable});
     if(this.reports.length>128)this.reports.shift();
     return receipt;
   }
@@ -507,7 +507,8 @@ export class Club{
         if(!rate('report'))return true;
         const receipt=this.report(p,o,m.reason,now);
         if(!receipt){invalid('slow');return true}
-        send(ws,{type:'receipt',receipt,kept:this.store.durable});return true;
+        // `kept` is honest: false when there is no data folder or the write failed.
+        send(ws,{type:'receipt',receipt,kept:!!this.reports.find(q=>q.receipt===receipt)?.kept});return true;
       }
       default: {
         if(!rate('manage'))return true;
@@ -600,27 +601,27 @@ export class Club{
       case 'start':
         if(!ok('op','kind','theme','mode')||!events.KINDS.includes(m.kind)||!int(m.theme,0,events.THEMES.length-1)||!events.MODES.includes(m.mode))return false;
         if(!isHost){invalid('host');return true}
-        if(a){invalid('event');return true}
+        if(a){invalid('activity');return true}
         r.activity=events.begin(m.kind,{host:p.id,theme:m.theme,mode:m.mode,now});
         this.announce(r);return true;
       case 'go':case 'cancel':
         if(!ok('op'))return false;
         if(!isHost){invalid('host');return true}
-        if(!a){invalid('event');return true}
+        if(!a){invalid('activity');return true}
         if(m.op==='cancel')this.closeActivity(r,'cancelled');else this.advanceActivity(r,now);
         return true;
       case 'join':case 'leave':case 'ready':{
         if(!ok('op'))return false;
-        if(!a){invalid('event');return true}
+        if(!a){invalid('activity');return true}
         const done=m.op==='join'?events.enroll(a,p.id):m.op==='leave'?events.withdraw(a,p.id):events.setReady(a,p.id);
-        if(!done){invalid('event');return true}
+        if(!done){invalid('activity');return true}
         if(m.op==='leave'){p.veil=null;this.roster(r)}
         if(events.everyoneReady(a))this.advanceActivity(r,now);else this.announce(r);
         return true;
       }
       case 'ribbon':{
         if(!ok('op','id','ribbon')||!(m.id===''||tag(m.id)))return false;
-        if(!a||!events.pickRibbon(a,p.id,m.id,m.ribbon)){invalid('event');return true}
+        if(!a||!events.pickRibbon(a,p.id,m.id,m.ribbon)){invalid('activity');return true}
         this.announce(r,p);return true;
       }
       default:return false;
@@ -878,7 +879,7 @@ export class Club{
   admin(body){
     const text=v=>typeof v==='string'?v:'';
     switch(body.op){
-      case 'status':return {ok:true,rooms:this.rooms.size,drivers:this.accounts.size,sockets:this.sockets.size,clubhouses:this.houses.size,denied:this.store.deny.list().length,durable:this.store.durable,...this.stats};
+      case 'status':return {ok:true,rooms:this.rooms.size,drivers:this.accounts.size,sockets:this.sockets.size,clubhouses:this.houses.size,denied:this.store.deny.list().length,durable:this.store.durable,fault:this.store.fault,...this.stats};
       case 'deny':{
         const ok=this.store.deny.add(text(body.handle),{days:+body.days||0,reason:text(body.reason)});
         if(ok)this.enforce();

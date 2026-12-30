@@ -13,9 +13,10 @@ import {MAX_CREW,REPORTS,SIGNALS} from '../shared/catalog.mjs';
 import {isCode} from '../shared/wire.mjs';
 import {peer} from './peer.mjs';
 
-const folder=t=>{
+// Removed when the process ends, after every server using it has closed.
+const folder=()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sy-data-'));
-  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  process.on('exit',()=>fs.rmSync(dir,{recursive:true,force:true}));
   return dir;
 };
 async function room(t,count,options={}){
@@ -153,6 +154,26 @@ test('without a data folder a report still gets a receipt and says it is not kep
   const receipt=await guests[0].next('receipt');
   assert.equal(receipt.kept,false);assert.equal(s.club.reports.length,1);
   assert.equal(s.store.reports.list()[0].receipt,receipt.receipt);
+});
+test('a data folder that fails never takes the meets down: the report is refused honestly and play goes on',async t=>{
+  const dataDir=folder(t);
+  const {s,host,guests}=await room(t,2,{dataDir});
+  const quiet=console.error,logged=[];
+  console.error=(...args)=>logged.push(args.join(' '));
+  t.after(()=>{console.error=quiet});
+  // The disk goes away underneath the running server.
+  fs.rmSync(dataDir,{recursive:true,force:true});
+  guests[0].send({type:'report',id:host.me.id,reason:0});
+  const receipt=await guests[0].next('receipt');
+  assert.equal(receipt.kept,false,'the driver is not told it was kept');
+  assert.match(s.store.fault,/save a report/);
+  assert.equal(logged.length,1,'said once, not on every write');
+  assert.match(logged[0],/Meets continue/);
+  s.club.service();
+  host.send({type:'scene',time:2,weather:1});
+  assert.equal((await guests[0].next('room',r=>r.weather===1)).time,2,'the meet carries on');
+  assert.equal(s.club.admin({op:'status'}).fault,s.store.fault,'and the operator can see why');
+  await s.close();
 });
 test('an operator can refuse a reported device: it is removed at once and cannot return',async t=>{
   const dataDir=folder(t);
