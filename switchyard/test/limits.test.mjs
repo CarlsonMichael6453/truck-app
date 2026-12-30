@@ -182,6 +182,30 @@ test('addresses cannot collect meets beyond their allowance by leaving them to e
   assert.equal((await anew.first(['entered','error'])).type,'entered');
   assert.equal(count(two),LIMITS.visitorRooms,'the new one in place of the old');
 });
+test('a meet can change hands inside a /48 that is at its limit, because that changes nothing for the /48',()=>{
+  let now=0;
+  const v=new Visitors({now:()=>now}),L=LIMITS;
+  const address=i=>visitorKey('2001:db8:12:'+i.toString(16)+'::1'),area=()=>v.seen.get('2001:db8:12::/48');
+  // Three households in one /48 host four meets each: the /48 has its fill.
+  const held=[];
+  for(let i=0;i<L.area;i++)for(let n=0;n<L.visitorRooms;n++)held.push(v.room(address(i),held.length));
+  assert.ok(held.every(Boolean));assert.equal(area().rooms,L.visitorRooms*L.area);
+  const guest=address(9);
+  assert.equal(v.room(guest,held.length),null,'nobody there can open another');
+  assert.equal(v.spare(guest),false);
+  // A guest from a fourth household sits in one of those meets, and its host leaves.
+  // Before: the guest could not take it, because the /48 was "full", and the meet ended.
+  assert.equal(v.spare(guest,address(0)),true);
+  const taken=v.adopt(guest,address(0));
+  assert.ok(taken);held[0]();
+  assert.equal(area().rooms,L.visitorRooms*L.area,'the /48 hosts exactly as many as before');
+  assert.equal(v.seen.get(guest).rooms,1);assert.equal(v.seen.get(address(0)).rooms,L.visitorRooms-1);
+  // From outside the /48 nothing is shared, and a household with its own fill cannot take one either.
+  assert.equal(v.spare(guest,'203.0.113.9'),false);
+  assert.equal(v.spare(address(1),address(2)),false);
+  taken();for(const release of held)release();
+  assert.equal(area().rooms,0);
+});
 test('local play without a proxy keeps the whole allowance, and the process ceiling still holds',async t=>{
   const s=await start({limits:{sockets:14}});t.after(()=>s.close());
   const held=[];

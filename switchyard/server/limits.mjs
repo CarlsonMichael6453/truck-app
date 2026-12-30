@@ -169,14 +169,19 @@ export class Visitors{
     let released=false;
     return ()=>{if(!released){released=true;for(const v of all)v.rooms--}};
   }
-  // Take over a room that already exists, if this visitor has room for one
-  // more. The server's own count does not change, so it is not asked.
-  adopt(key){
+  // Take over a room that already exists from the visitor `from`, if this
+  // visitor has room for one more. The server's own count does not change,
+  // so it is not asked, and neither is an allowance the two of them share
+  // (the same /48), whose count will not change either.
+  adopt(key,from=''){
+    if(!this.spare(key,from))return null;
     const all=this.who(key);
-    if(all.some(v=>v.rooms>=v.maxRooms))return null;
     for(const v of all)v.rooms++;
     let released=false;
     return ()=>{if(!released){released=true;for(const v of all)v.rooms--}};
   }
-  spare(key){return this.who(key).every(v=>v.rooms<v.maxRooms)}
+  spare(key,from=''){
+    const shared=new Set(from?this.who(from):[]);
+    return this.who(key).every(v=>shared.has(v)||v.rooms<v.maxRooms);
+  }
 }

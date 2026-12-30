@@ -502,27 +502,84 @@ test('a keeper taking a seat keeps the meet the clubhouse’s, and takes a held 
   // is above the guests, so it is a guest who makes room: the newest, who is hosting.
   const back=await enter(s,door,keeper.keys);
   assert.equal((await guests.at(-1).next('ended')).reason,'bumped');
-  // The next host is a guest the member had blocked, so the member's held seat goes too.
-  // Before: with that the meet stopped being the clubhouse's, with the keeper sitting in it.
-  const wall=await back.next('club');
-  assert.equal([...s.club.rooms][0].members.has(member.me.id),false,'the held seat did go');
-  assert.equal([...s.club.rooms][0].host,guests[0].me.id);
-  assert.equal(wall.role,'keeper');assert.equal(s.club.live.size,1);
-  assert.equal([...s.club.rooms][0].house.id,wall.id);
-  back.send({type:'club',op:'renew'});
-  assert.notEqual((await back.next('club',m=>m.code!==wall.code)).code,'','and the keeper can look after it from there');
-  // A seat held for someone who is away goes before anyone who is here.
   const room=[...s.club.rooms][0];
-  const again=await enter(s,room.code);
-  assert.equal(room.members.size,MAX_CREW);
+  // The keeper is in their seat before the host's is given up, so the meet is never without
+  // anyone from the clubhouse. Before, the next host was a guest the member had blocked, the
+  // member's held seat went with that, and the meet stopped being the clubhouse's with the keeper in it.
+  assert.equal((await back.next('room',r=>r.host===true)).crew.length,MAX_CREW,'being of the highest standing there, the keeper hosts');
+  assert.equal(room.members.has(member.me.id),true,'the member’s held seat is untouched');
+  const wall=await back.next('club');
+  assert.equal(wall.role,'keeper');assert.equal(s.club.live.size,1);assert.equal(room.house.id,wall.id);
+  back.send({type:'club',op:'renew'});
+  assert.notEqual((await back.next('club',m=>m.code!==wall.code)).code,'','and can look after the clubhouse from there');
+  // A seat held for someone who is away goes before anyone's who is here.
   guests[1].ws.terminate();
   await back.next('room',r=>r.crew.some(o=>o.id===guests[1].me.id&&!o.online));
-  for(const g of guests)g.clear();again.clear();
+  for(const g of guests)g.clear();
   const home=await enter(s,door,founder.keys);
-  assert.equal(room.members.has(guests[1].me.id),false,'the held seat made room');
-  assert.equal(room.members.has(again.me.id),true,'not the newest arrival, who is here');
+  assert.equal(room.members.has(guests[1].me.id),false,'the guest’s held seat made room');
   assert.equal(home.me.slot,guests[1].me.slot);
-  assert.equal([again,...guests.slice(0,-1)].some(g=>g.backlog.some(m=>m.type==='ended')),false,'and nobody connected was told to go');
+  assert.equal(room.members.size,MAX_CREW);
+  assert.equal(guests.slice(0,-1).some(g=>g.backlog.some(m=>m.type==='ended')),false,'and nobody connected was told to go');
+});
+// Each address may host one meet here, so that an address "has its fill" with one.
+test('nothing is given up for an arrival that would end the meet',async t=>{
+  const from=address=>({headers:{'x-real-ip':address}});
+  const s=await start({dataDir:folder(t),visitorHeader:'x-real-ip',limits:{visitorRooms:1}});t.after(()=>s.close());
+  const at=async(address,code,keys,extras)=>{
+    const p=await peer(s,keys,null,from(address));p.enter(code?'join':'host',code??'',extras);
+    p.me=await p.next('entered');p.room=await p.next('room');
+    return p;
+  };
+  const busy=async address=>at(address);   // gives that address its one meet
+  // A clubhouse: founder at .1, a keeper at .2 and a member at .3.
+  const founder=await at('198.51.100.1');
+  founder.send({type:'club',op:'found'});
+  const made=await founder.next('club');
+  const keeper=await at('198.51.100.2',made.code),member=await at('198.51.100.3',made.code);
+  const wall=await founder.next('club',m=>m.size===3);
+  founder.send({type:'club',op:'keeper',tag:wall.members.find(m=>m.id===keeper.me.id).tag,on:true});
+  const tagOfKeeper=(await member.next('club',m=>m.members.some(x=>x.role==='keeper'))).members.find(m=>m.role==='keeper').tag;
+  await keeper.next('club',m=>m.role==='keeper');
+  // Tonight the member hosts, with a block against the keeper. The founder and the keeper are elsewhere.
+  founder.send({type:'transfer',id:member.me.id});
+  const tonight=(await member.next('room',r=>r.host===true&&r.code)).code;
+  await leave(founder);await leave(keeper);
+  member.send({type:'privacy',blocks:[tagOfKeeper],mutes:[]});
+  const guest=await at('198.51.100.4',tonight);
+  await member.next('room',r=>r.crew.length===2);
+  // The guest's address and the keeper's each host a meet of their own already.
+  const a=await busy('198.51.100.4'),b=await busy('198.51.100.2');
+  member.clear();guest.clear();
+  // If the member stepped out for the keeper, nobody left could have the meet counted
+  // against them, and it would end for everyone. Before, that is what happened.
+  const refusal=await peer(s,keeper.keys,null,from('198.51.100.2'));refusal.enter('join',made.door);
+  assert.equal((await refusal.next('error')).reason,'unavailable');
+  assert.equal(s.club.live.size,1);assert.equal([...s.club.rooms].filter(r=>r.house).length,1);
+  assert.equal(member.backlog.concat(guest.backlog).some(m=>m.type==='ended'),false,'nobody was put out');
+  // With room at the keeper's address the same arrival is seated, and the member, whose block it is, makes room.
+  b.send({type:'close'});await b.next('ended');
+  const back=await at('198.51.100.2',made.door,keeper.keys);
+  assert.equal((await member.next('ended')).reason,'left');
+  assert.equal((await back.next('room',r=>r.host===true)).crew.length,2);
+  // A meet that really cannot go on ends cleanly. The keeper hands tonight's meet to a new
+  // member, then hosts another meet from the keeper's own address, and then removes that
+  // member from the crew. Nobody left has room for the clubhouse meet.
+  const made2=await back.next('club');
+  const newcomer=await at('198.51.100.5',made2.code);
+  const seen=await back.next('club',m=>m.members.some(x=>x.id===newcomer.me.id));
+  back.send({type:'transfer',id:newcomer.me.id});
+  await newcomer.next('room',r=>r.host===true);
+  const other=await busy('198.51.100.2');
+  back.send({type:'club',op:'drop',tag:seen.members.find(m=>m.id===newcomer.me.id).tag});
+  assert.equal((await newcomer.next('ended')).reason,'removed');
+  assert.equal((await back.next('ended')).reason,'closed');
+  // Before: the invite of the meet that had just ended was put back on the books.
+  assert.equal(s.club.codes.size,s.club.rooms.size);
+  assert.equal([...s.club.rooms].every(r=>r.members.size>0&&!r.house),true);
+  assert.equal(s.club.live.size,0);
+  other.send({type:'close'});await other.next('ended');a.send({type:'close'});await a.next('ended');
+  for(const v of s.visitors.seen.values())assert.equal(v.rooms,0);
 });
 test('only those who look after a clubhouse bring new members in',async t=>{
   const {s,founder,code}=await founded(t);

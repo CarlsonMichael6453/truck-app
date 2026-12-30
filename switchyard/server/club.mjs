@@ -130,6 +130,8 @@ export class Club{
     return code;
   }
   rotate(r){
+    // Only a meet that is still going has an invite.
+    if(!this.rooms.has(r))return;
     this.codes.delete(r.code);
     r.code=this.freshCode();
     r.inviteUntil=this.clock.now()+this.inviteMs;this.codes.set(r.code,r);
@@ -278,7 +280,7 @@ export class Club{
     if(!release)return null;
     const r={id:this.secret(12),members:new Map(),banned:new Set(),host:'',until:now+this.roomMs,locked:false,time:m.time,weather:m.weather,run:null,pin:-1,
       release,holder:visitor,departed:[],warned:0,sealed:false,charter:null,activity:null,house,chord:chordRoot(house?house.seed:this.int(0x7fffffff))};
-    this.rotate(r);this.rooms.add(r);
+    this.rooms.add(r);this.rotate(r);
     if(house)this.live.set(house.id,r);
     return r;
   }
@@ -360,9 +362,17 @@ export class Club{
          stream:null,spare:'',ticket:'',honk:-Infinity,recent:[],offers:[],veil:null,wall:'',convoy:null,limit:{
            drive:this.budget(40,60),design:this.budget(.08,2),social:this.budget(.65,3),custom:this.budget(5,8),manage:this.budget(3,10),jump:this.budget(.6,3),
            report:this.budget(.05,2),stop:this.budget(1,2)}};
-      // Can this driver share the meet with whoever will be hosting it?
+      // Can this driver share the meet with whoever will be hosting it? If
+      // the seat that makes room is the host's, that is whoever hosts next,
+      // and the meet has to be able to go on under them: nothing is given
+      // up, here or elsewhere, for an arrival that would end the meet.
       const seated=[...r.members.values()].filter(o=>o!==bump);
-      const verdict=this.clear(r,p,bump&&bump.id===r.host?this.successor(r,seated):r.members.get(r.host),seated);
+      let owner=r.members.get(r.host);
+      if(bump===owner){
+        owner=this.successor(r,[...seated,p],p);
+        if(!this.takes(r,owner))return fail(ws,'unavailable');
+      }
+      const verdict=owner===p?1:this.clear(r,p,owner,seated);
       if(!verdict)return fail(ws,'unavailable');
       unsettled=verdict===2||!!bump;
       // Everyone has said yes. Now the seats that were to be given up are.
@@ -376,16 +386,16 @@ export class Club{
         if(enrol&&home===house)clubhouse.enrol(home,key,{alias:p.alias,build:p.build,now});
         if(clubhouse.touch(home,key,{alias:p.alias,build:p.build,blocks:p.blocks,now}))this.store.clubs.put(home);
       }
-      // The seat that makes room is given up once the newcomer is in theirs,
-      // so the meet is never without the person it is making room for.
-      if(bump)this.remove(bump,'bumped');
-      if(!r.members.has(p.id))return fail(ws,'unavailable');
     }
     const ticket=this.secret(24);p.ticket=digest(ticket);this.tickets.set(p.ticket,p);
     p.ws=ws;p.expires=0;
     // `policy` lets the player say truthfully what happens to a report here.
     send(ws,{type:'entered',id:p.id,ticket,slot:p.slot,zone:p.zone,resumed,caps:CAPS.steps|CAPS.resume,grace:this.graceMs,
       policy:{reportDays:this.store.durable?this.store.keep.reportDays:0}});
+    // The seat that makes room is given up once the newcomer is in theirs
+    // and connected, so the meet is never without the person it is making
+    // room for, and they count as present when the next host is chosen.
+    if(bump)this.remove(bump,'bumped');
     if(unsettled)this.settle(r);
     this.roster(r);this.snapshots(r,now);
     if(r.activity)this.announce(r,p);
@@ -425,7 +435,7 @@ export class Club{
     if(!owner||visible(owner,p))return 1;
     if(!blocks(owner,p)||this.standing(r,p)<=this.standing(r,owner))return 0;
     const next=this.successor(r,[...seated.filter(o=>o!==owner),p],p);
-    return next===p||visible(next,p)?2:0;
+    return (next===p||visible(next,p))&&this.takes(r,next)?2:0;
   }
   // The seat that makes room in a full clubhouse meet for a keeper or the
   // founder: the newest arrival among those of the lowest standing below
@@ -477,7 +487,7 @@ export class Club{
   }
   // A meet counts against the visitor hosting it. Could it count against
   // this driver's?
-  takes(r,c){return r.holder===c.visitor||this.visitors.spare(c.visitor)}
+  takes(r,c){return r.holder===c.visitor||this.visitors.spare(c.visitor,r.holder)}
   // As host, would this driver have to step out? Only if they have blocked
   // someone of higher standing who is here.
   yields(r,c,pool=[...r.members.values()],arriving=null){
@@ -496,7 +506,7 @@ export class Club{
   // come back to it from another address.
   hold(r,visitor){
     if(r.holder===visitor||!r.release)return;
-    const release=this.visitors.adopt(visitor);
+    const release=this.visitors.adopt(visitor,r.holder);
     if(!release)return;
     r.release();r.release=release;r.holder=visitor;
   }
