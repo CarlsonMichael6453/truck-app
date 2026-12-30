@@ -18,8 +18,31 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      godot_changed: ${{ steps.godot-diff.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Compare complete snapshots, including mixed or multi-commit pushes.
+      # PRs exercise the same check. Manual runs remain build-only.
+      - name: Check for changes to the Godot project
+        id: godot-diff
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          before=$(git rev-parse --verify "$BASE_SHA:godot-game")
+          after=$(git rev-parse --verify "$GITHUB_SHA:godot-game")
+          changed=false
+          if [[ "$before" != "$after" ]]; then
+            changed=true
+          fi
+          echo "Godot project changed: $changed"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       - name: Cache Godot 4.5.2
         id: godot-cache
@@ -108,7 +131,7 @@ jobs:
           path: dist
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.godot_changed == 'true'
     needs: build
     runs-on: ubuntu-latest
     environment:

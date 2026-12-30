@@ -1,0 +1,87 @@
+import {run,desktop,mobile,click,screen,button,wait,ready} from './browser.mjs';
+import {peer} from './peer.mjs';
+import {openGarage,KEY} from '../client/save.mjs';
+import {fleet} from '../shared/catalog.mjs';
+import assert from 'node:assert/strict';
+const visible=(p,q)=>p.locator(q).first().waitFor({timeout:8600});
+const state=async p=>{
+  const values=await p.evaluate(key=>Object.fromEntries(Object.entries(localStorage).filter(([k])=>k.startsWith(key))),KEY);
+  return openGarage({getItem:k=>values[k]??null}).data;
+};
+const waitFor=async f=>{
+  const limit=Date.now()+5000;
+  while(!f()){if(Date.now()>limit)assert.fail('Timed out '+f.toString());await new Promise(resolve=>setTimeout(resolve,42))}
+};
+const openDriver=async(p,id)=>{
+  await click(p,'crew');await click(p,'member:'+id);
+};
+const begin=async(p,id)=>{
+  await openDriver(p,id);await click(p,'remix:'+id);
+  await visible(p,'#game.designing [data-act="send-draft"]:visible');
+};
+const review=async(p,id)=>{
+  await click(p,'crew');await click(p,'review:'+id);await visible(p,'.inspect');
+};
+await run(async({server,open})=>{
+  const a=await open(desktop),b=await open(mobile);
+  await click(a,'skip');await click(a,'part:paint:#337fab');
+  await click(a,'crew');await click(a,'host');await button(a,'reveal').waitFor();await click(a,'dismiss');
+  const room=[...server.club.rooms][0];
+  await click(b,'skip');await click(b,'fleet');await click(b,'select:12');await click(b,'part:paint:#792d43');
+  await click(b,'crew');await b.fill('#joinCode',room.code);await click(b,'join');await visible(b,'#game[data-connection=live]');await click(b,'dismiss');
+  const [owner,stylist]=[...room.members.values()];
+  const observer=await peer(server);observer.enter('join',room.code);await observer.next('entered');
+  await visible(a,'#game[data-crew="3"]');await visible(b,'#game[data-crew="3"]');
+  const a0={...owner.build},b0={...stylist.build};
+  assert.notEqual(a0.id,b0.id);assert.equal(b0.id,fleet[12].id);
+  await begin(b,owner.id);
+  assert.equal(stylist.lights,true);
+  await b.keyboard.press('f');
+  assert.equal(await b.locator('[data-act="lights"]').first().getAttribute('aria-label'),'Lights on');
+  await click(b,'part:paint:#159f98');await click(b,'tab:3');
+  await b.locator('#opt-lift').fill('6');await click(b,'tab:2');await click(b,'part:wheel:6');
+  await click(b,'undo');await click(b,'redo');await wait(b,430);
+  await screen(b,'design-private');
+  assert.deepEqual((await state(b)).build,b0);
+  assert.deepEqual(owner.build,a0);assert.deepEqual(stylist.build,b0);
+  await b.keyboard.press('Enter');await visible(b,'#game.designing[data-mode=garage]');
+  await b.keyboard.press(']');await visible(b,'#game.designing #view[data-vehicle="'+a0.id+'"]');
+  await click(b,'send-draft','#nav');
+  await visible(a,'#game[data-offers="1"]');await visible(b,'#game:not(.designing)');
+  assert.equal(stylist.lights,true);
+  assert.equal(await b.locator('[data-act="lights"]').first().getAttribute('aria-label'),'Lights off');
+  await click(a,'crew');await screen(a,'design-inbox');await click(a,'review:'+stylist.id);
+  await visible(a,'.inspect');await screen(a,'design-preview');
+  assert.deepEqual(owner.build,a0);assert.deepEqual((await state(a)).build,a0);
+  await click(a,'cancel-preview');await review(a,stylist.id);
+  await click(a,'take');await waitFor(()=>owner.build.paint==='#159f98');
+  assert.equal(owner.build.wheel,6);assert.equal(owner.build.lift,6);
+  assert.deepEqual(stylist.build,b0);
+  await click(a,'undo');await waitFor(()=>owner.build.paint===a0.paint);assert.deepEqual(owner.build,a0);
+  assert.ok(observer.backlog.every(m=>m.type!=='design'));
+  console.log('PASS · private phone studio, isolated history and storage, sliders and keyboard guards, scoped preview, apply and undo');
+  await begin(a,stylist.id);await click(a,'part:paint:#159f98');await screen(a,'design-desktop');
+  await click(a,'send-draft','#go');
+  await visible(b,'#game[data-offers="1"]');
+  await click(b,'crew');await screen(b,'design-phone-offer');
+  await click(b,'ignore-design:'+owner.id);await visible(b,'#game[data-offers="0"]');
+  await click(b,'dismiss');await wait(b,400);
+  assert.deepEqual((await state(b)).build,b0);assert.deepEqual(stylist.build,b0);
+  await begin(a,stylist.id);await click(a,'part:paint:#159f98');await click(b,'fleet');await click(b,'select:4');
+  await visible(a,'#game:not(.designing)');
+  await wait(a,320);
+  assert.deepEqual((await state(a)).build,a0);assert.deepEqual(owner.build,a0);
+  await click(b,'fleet');await click(b,'select:12');await waitFor(()=>stylist.build.id===b0.id);
+  await openDriver(b,owner.id);await click(b,'mute:'+owner.id);await click(b,'dismiss');
+  await waitFor(()=>stylist.mutes.size===1);
+  await begin(a,stylist.id);await click(a,'part:paint:#159f98');await click(a,'send-draft','#go');await wait(b,510);
+  assert.equal(await b.locator('#game').getAttribute('data-offers'),'0');
+  assert.deepEqual(stylist.build,b0);assert.deepEqual(owner.build,a0);
+  console.log('PASS · phone decline, target changes truck, muted suggestion filtered, no silent changes');
+  observer.send({type:'leave'});await observer.next('ended');
+  await click(a,'crew');await click(a,'end-meet');await click(a,'confirm');
+  await visible(b,'#game[data-connection=solo]');await ready(b,server.origin);
+  assert.deepEqual((await state(b)).build,b0);
+  assert.equal(await b.locator('.design-title').count(),0);
+  console.log('PASS · clean exit and reload with original garage');
+});
