@@ -48,6 +48,7 @@ export const messages={
   lost:'Connection lost. You can keep driving solo.',replaced:'You connected elsewhere.',access:'Join a room first.',
   suspended:'This device cannot join meets on this server.',activity:'That activity has moved on.',
   limit:'This server has taken as many of those as it allows for now. Try again later.',
+  bumped:'Someone who looks after this clubhouse needed a seat and the meet was full. Yours was the newest.',
   fault:'The server had a problem and this meet ended. You can start another.'
 };
 // A silent connection is treated as gone after this long. The authority

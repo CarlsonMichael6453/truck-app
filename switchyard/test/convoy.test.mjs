@@ -163,3 +163,28 @@ test('a driver’s convoy is made only of trucks they can see',async()=>{
   for(let m;(m=c.take('convoy'));)assert.deepEqual(m.ids,[]);
   assert.equal(a.take('convoy',m=>m.ids.length!==3),null,'the host, who sees everyone, still has all three');
 });
+test('a convoy that comes back into view starts again: no layers or start time carried over',async()=>{
+  const w=new World({seed:11});
+  const [a,b,d]=await meetup(w,3,{up:30,down:30}),id=x=>x.room.self;
+  for(const x of [a,b])await x.toRoad();
+  const road=routes[1].line,gap=()=>Math.hypot(a.v.x-b.v.x,a.v.z-b.v.z);
+  a.control=follow(road,{pace:9});
+  b.control=follow(road,{pace:()=>9+(gap()-10)*.6});
+  // d watches from the garage.
+  const first=await d.expect('convoy',m=>m.layers.length===2,40000);
+  // d blocks b. Now d can see one truck on the road, which is no convoy.
+  const tag=d.roster.crew.find(o=>o.id===id(b)).tag;
+  d.data.blocks.push(tag);d.room.privacy();
+  assert.deepEqual((await d.expect('convoy',m=>m.ids.length===0,10000)).layers,[]);
+  await w.run(12000);
+  d.inbox.length=0;
+  // d lifts the block while the two are still cruising together.
+  d.data.blocks.length=0;d.room.privacy();
+  const again=await d.expect('convoy',m=>m.ids.length===2,10000);
+  assert.ok(gap()<CONVOY.reach,'still together');
+  // Before: nothing was tracked while there was no convoy to see, so it came
+  // back with its old start time and both layers at once.
+  assert.ok(again.since>first.since+12000,'a new start, '+(again.since-first.since)+' ms after the first');
+  assert.deepEqual(again.layers,[]);
+  assert.equal((await d.expect('convoy',m=>m.layers.length===2,15000)).ids.length,2,'and the layers are earned again');
+});

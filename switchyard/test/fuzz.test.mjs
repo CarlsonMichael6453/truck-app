@@ -16,7 +16,7 @@ import {CLUB} from '../shared/clubhouse.mjs';
 import {THEMES,RIBBONS,KINDS,MODES,PHASES} from '../shared/activities.mjs';
 
 const junk=[null,-1,0,1.5,1e9,2**53,'','x','x'.repeat(60),[],{},true,false,[[]],{a:1},'__proto__','constructor','0','garage',[1,2,3],-0,'ABCDEFGH2345'];
-function fuzzer(seed){
+function fuzzer(seed,crowded=false){
   const rng=random(seed);
   const int=n=>Math.floor(rng()*n),pick=list=>list[int(list.length)],chance=p=>rng()<p;
   const build=()=>({...factory(pick(fleet).id),paint:palette[int(20)][1],accent:palette[int(20)][1],number:int(100)});
@@ -76,9 +76,18 @@ function fuzzer(seed){
     }
     return host&&chance(.4)?{type:'activity',op:'go'}:null;
   }
+  // In a crowded run most of what would empty a meet is left unsaid, so
+  // meets stay full and the rules for a full meet get their turn.
+  // And few clubhouses are founded, so that everyone ends up at the same ones.
+  const emptying=m=>['leave','close','kick','rotate','lock'].includes(m.type)||(m.type==='privacy'&&m.blocks.length)||
+    (m.type==='club'&&['retire','leave','drop','found'].includes(m.op))||(m.type==='club'&&m.op==='open'&&!m.on);
   function message(d){
-    let roll=rng()*total,m=chance(.3)?next(d):null;
-    if(!m)for(const [weight,make] of makers){roll-=weight;if(roll<=0){m=make(d);break}}
+    let m=chance(.3)?next(d):null;
+    for(let tries=0;!m&&tries<4;tries++){
+      let roll=rng()*total;
+      for(const [weight,make] of makers){roll-=weight;if(roll<=0){m=make(d);break}}
+      if(m&&crowded&&emptying(m)&&chance(.85))m=null;
+    }
     m??=makers[0][1](d);
     // One in twelve is damaged in some way a broken or hostile client might manage.
     if(chance(1/12)){
@@ -123,7 +132,9 @@ function consistent(w,store,note){
     assert.equal(slots.size,r.members.size,say('seats are not shared'));
     if(r.house){
       assert.equal(c.live.get(r.house.id),r);assert.equal(c.houses.get(r.house.id),r.house,say('a clubhouse meet belongs to a clubhouse that exists'));
-    }else assert.equal(r.sealed,false);
+      assert.ok([...r.members.values()].some(p=>r.house.members.some(m=>m.key===p.key)),say('and has someone from that clubhouse in it'));
+    }else{assert.equal(r.sealed,false);assert.equal(r.charter,null)}
+    assert.ok(!c.yields(r,host),say('the host has not blocked anyone here who is above them'));
     const a=r.activity;
     if(a){
       assert.ok(PHASES[a.kind].includes(a.phase),say('an activity is in a phase of its kind'));
@@ -164,17 +175,20 @@ function agreed(w,note){
       assert.equal(d.room.club?.id??'',r.house?.id??'',note+': the crew wall is shown in a clubhouse meet and only there');
       assert.equal(d.room.activity?.kind??'',r.activity?.kind??'',note+': a driver is shown the activity that is running, and none when none is');
       if(r.activity)assert.equal(d.room.activity.phase,r.activity.phase);
-      if(d.room.club)assert.equal(d.room.club.size,r.house.members.length);
+      if(d.room.club&&d.room.club.role!=='member')assert.equal(d.room.club.size,r.house.members.length);
+      if(d.room.club?.role==='member')assert.equal(d.room.club.size,d.room.club.members.length);
+      // Nobody is shown a callsign or truck on the wall for someone who is here.
+      for(const m of d.room.club?.members??[])assert.equal(m.build===null,!!m.id,note+': the wall leaves those present to the roster');
     }
   }
 }
 async function campaign(seed,messages){
-  const f=fuzzer(seed);
+  const f=fuzzer(seed,seed%3===0);
   const store=Object.assign(openStore(''),{durable:true});
   // Short graces, so that seats running out and hosts being replaced for
   // being away both happen many times within a run.
   const w=new World({seed,store,graceMs:20000,hostGraceMs:6000});
-  const reached={faults:0,sent:0,closed:0,houses:0,phases:new Set(),relays:0,removed:0,convoys:0,rooms:0};
+  const reached={faults:0,sent:0,closed:0,houses:0,phases:new Set(),relays:0,removed:0,bumped:0,convoys:0,rooms:0};
   const drivers=[];
   for(let i=0;i<14;i++){
     const d=new Driver(w,{up:5+i*4,down:5+i*3,jitter:4,alias:10+i,phase:i*1.3,visitor:i<10?'198.51.100.'+(i%5):'local',build:f.build()});
@@ -185,7 +199,7 @@ async function campaign(seed,messages){
       if(m.type==='room')for(const o of m.crew)if(o.tag)d.met.add(o.tag);
       if(m.type==='activity'&&m.kind)reached.phases.add(m.kind+':'+m.phase);
       if(m.type==='convoy'&&m.ids.length)reached.convoys++;
-      if(m.type==='status'&&m.state==='solo'){d.roster=null;if(/removed/.test(m.message))reached.removed++}
+      if(m.type==='status'&&m.state==='solo'){d.roster=null;if(/removed/.test(m.message))reached.removed++;if(/needed a seat/.test(m.message))reached.bumped++}
       base(m);
       // The headless driver follows the authority on where it is, as the player does.
       if(m.type==='room')d.mode=d.room.me?.zone==='road'?'drive':'garage';
@@ -195,22 +209,31 @@ async function campaign(seed,messages){
   }
   // Anyone left without a meet starts one or tries a code they could know:
   // a live invite, a clubhouse invite or door, or one that has gone stale.
-  const known=[];
-  let over=false;
+  // One run in three is crowded: almost everyone heads for the same few
+  // clubhouses, so meets fill up and those who look after them arrive to
+  // find no seat.
+  const known=[],crowded=seed%3===0;
+  let over=false,invite='';
   const director=()=>{
     if(over)return;
     for(const d of drivers){
       if(d.roster?.code)known.push(d.roster.code);
-      if(d.room.club?.code)known.push(d.room.club.code);
-      if(d.room.club?.door)known.push(d.room.club.door);
+      for(const code of [d.room.club?.code,d.room.club?.door])if(code)known.push(code);
+      if(d.room.club?.code)invite=d.room.club.code;
+      // Each member keeps their own door, as the player would.
+      if(d.room.club?.door)d.door=d.room.club.door;
     }
     if(known.length>40)known.splice(0,known.length-40);
     const starts=[];
     for(const d of drivers){
+      // In a crowded run a driver alone in a meet of their own gives it up
+      // for the clubhouse everyone is going to.
+      if(crowded&&invite&&d.room.active&&!d.room.club&&d.roster?.crew.length===1&&f.chance(.3))d.room.leave();
       if(d.room.state!=='solo'||d.room.ws||!f.chance(.5))continue;
       // Sometimes they arrive already blocking people they have met before.
-      d.data.blocks=f.chance(.3)?[...d.met].filter(()=>f.chance(.25)).slice(0,6):[];
-      starts.push(known.length&&f.chance(.8)?d.room.start('join',f.pick(known)):d.room.start('host'));
+      d.data.blocks=f.chance(crowded?.08:.3)?[...d.met].filter(()=>f.chance(.25)).slice(0,6):[];
+      const code=crowded&&f.chance(.95)?(d.door&&f.chance(.6)?d.door:invite):known.length&&f.chance(.8)?f.pick(known):'';
+      starts.push(code?d.room.start('join',code):d.room.start('host'));
     }
     return starts.length?Promise.all(starts):undefined;
   };
@@ -260,16 +283,16 @@ async function campaign(seed,messages){
 const extra=Number(process.env.SY_FUZZ)||0;
 test('a long stream of random, misplaced and malformed messages never faults the server or leaves a meet inconsistent',async()=>{
   const seeds=extra?Array.from({length:extra},(_,i)=>1000+i):[3,17,58];
-  const seen={sent:0,phases:new Set(),houses:0,relays:0,removed:0,convoys:0,rooms:0,closed:0};
+  const seen={sent:0,phases:new Set(),houses:0,relays:0,removed:0,bumped:0,convoys:0,rooms:0,closed:0};
   for(const seed of seeds){
     const r=await campaign(seed,extra?6000:5000);
-    for(const k of ['sent','relays','removed','convoys','closed'])seen[k]+=r[k];
+    for(const k of ['sent','relays','removed','bumped','convoys','closed'])seen[k]+=r[k];
     for(const p of r.phases)seen.phases.add(p);
     seen.houses=Math.max(seen.houses,r.houses);seen.rooms=Math.max(seen.rooms,r.rooms);
   }
   // The run has to have gone somewhere, or passing means nothing.
   assert.ok(seen.sent>seeds.length*4000,'messages delivered: '+seen.sent);
-  assert.ok(seen.rooms>=3&&seen.houses>=1&&seen.removed>=5&&seen.relays>=1,JSON.stringify({...seen,phases:[...seen.phases]}));
+  assert.ok(seen.rooms>=3&&seen.houses>=1&&seen.removed>=5&&seen.relays>=1&&seen.bumped>=1,JSON.stringify({...seen,phases:[...seen.phases]}));
   for(const phase of ['buildoff:build','buildoff:show','buildoff:results','santa:design','santa:reveal'])assert.ok(seen.phases.has(phase),'reached '+phase+' ('+[...seen.phases].join(' ')+')');
   if(extra||process.env.SY_FUZZ_REPORT)console.log('fuzz',JSON.stringify({...seen,phases:[...seen.phases].sort()}));
 });

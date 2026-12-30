@@ -353,40 +353,69 @@ test('Secret Santa: a gift from a driver blocked since the draw is never deliver
     assert.ok(a.take('design')||santa.take('design'),'the other gifts arrive as usual');
   }
 });
-test('a Build-Off truck stays under wraps on the clubhouse wall as well as in the meet',async()=>{
+test('a Build-Off truck stays under wraps on the clubhouse wall, and from a design offer, as well as in the meet',async()=>{
   // A store that keeps clubhouses in memory, as an operator's data folder would on disk.
   const w=new World({store:Object.assign(openStore(''),{durable:true})});
-  const [a,b]=await meetup(w,2,{up:20,down:20}),id=x=>x.room.self;
+  const [a,b,c]=await meetup(w,3,{up:20,down:20}),id=x=>x.room.self;
   const walls=d=>{const seen=[];for(let m;(m=d.take('club'));)seen.push(m);return seen};
   a.send('club',{op:'found'});
-  await a.expect('club');
+  await w.until(()=>!!b.room.club);
   b.send('club',{op:'join'});
-  await b.expect('club',m=>m.role==='member');
+  await w.until(()=>b.room.club.role==='member');
   a.send('activity',{op:'start',kind:'buildoff',theme:0,mode:'round'});
   await b.expect('activity',m=>m.phase==='gather');
   b.send('activity',{op:'join'});
   await a.expect('activity',m=>m.entrants.length===2);
   a.send('activity',{op:'go'});
   await b.expect('activity',m=>m.phase==='build');
-  const before=a.data.build.paint;
+  const before=a.data.build,other=fleet.find(f=>f.id!==before.id).id;
   walls(b);
-  a.data.build={...a.data.build,paint:'#abcdef'};a.room.commit();
+  // a swaps to a different truck altogether and repaints it.
+  a.data.build={...factory(other),paint:'#abcdef'};a.room.commit();
   await w.until(()=>w.member(a).build.paint==='#abcdef');
   await w.run(600);
-  assert.equal(b.roster.crew.find(o=>o.id===id(a)).build.paint,before,'hidden in the meet');
-  // Before: the same roster message showed the new build on the crew wall.
-  assert.ok(walls(b).every(m=>m.members.find(x=>x.id===id(a)).build.paint===before),'and on the wall');
-  assert.equal(w.room.house.members[0].build.paint,before,'the roster keeps the truck they arrived with until they leave');
+  assert.equal(b.roster.crew.find(o=>o.id===id(a)).build.id,before.id,'hidden in the meet');
+  // The wall names a member who is here and leaves the truck to the meet's
+  // own roster, so there is nothing on it to give the build away, and it is
+  // not sent again for a garage edit. Before, it showed the new build.
+  assert.deepEqual(walls(b),[]);
+  const entry=b.room.club.members.find(x=>x.id===id(a));
+  assert.equal(entry.build,null);assert.equal(entry.alias,null);
+  assert.equal(w.room.house.members[0].build.id,before.id,'the roster keeps the truck they arrived with until they leave');
+  // A design offer is judged against the truck the sender can see. Before,
+  // "that truck changed" for the shown model and "sent" for the real one told the sender which it was.
+  for(const x of [a,b,c])x.inbox.length=0;
+  c.send('design',{id:id(a),build:{...factory(other),number:7}});
+  assert.equal((await c.expect('notice')).message,'That truck changed or left the garage.');
+  c.send('design',{id:id(a),build:{...before,number:7}});
+  await c.expect('offered');
+  await w.run(600);
+  assert.equal(a.take('design'),null,'and an offer for the truck that is no longer there is quietly not delivered');
   for(const x of [a,b])x.send('activity',{op:'ready'});
   await b.expect('activity',m=>m.phase==='show');
   await w.until(()=>b.roster.crew.find(o=>o.id===id(a)).build.paint==='#abcdef');
-  assert.equal((await b.expect('club',m=>m.members.find(x=>x.id===id(a)).build.paint==='#abcdef')).size,2,'both change together at the lineup');
-  // The wall is only sent when it changes, not with every roster.
-  walls(b);
-  a.send('lights',{on:false});
-  await w.until(()=>b.roster.crew.find(o=>o.id===id(a)).lights===false);
-  assert.deepEqual(walls(b),[]);
+  assert.deepEqual(walls(b),[],'the lineup is revealed in the meet; the wall has nothing to add');
   a.room.leave();
-  await w.until(()=>b.roster.crew.length===1);
+  await w.until(()=>b.roster.crew.length===2);
   assert.equal(w.room.house.members[0].build.paint,'#abcdef','and what they left with is what the wall remembers');
+  assert.equal((await b.expect('club',m=>m.members.some(x=>!x.id))).members.find(x=>!x.id).build.paint,'#abcdef');
+});
+test('handing the meet on tells everyone left what has become of the activity',async()=>{
+  const w=new World();
+  const crew=await meetup(w,4,{up:20,down:20});
+  const [a,b,c,d]=crew,id=x=>x.room.self;
+  a.send('activity',{op:'start',kind:'buildoff',theme:2,mode:'round'});
+  for(const x of [b,c,d])x.send('activity',{op:'join'});
+  await a.expect('activity',m=>m.entrants.length===4);
+  // c has blocked b. Both stay while a hosts.
+  c.data.blocks.push(c.roster.crew.find(o=>o.id===id(b)).tag);c.room.privacy();
+  await w.until(()=>b.roster.crew.length===3);
+  for(const x of crew)x.inbox.length=0;
+  // a hands the meet to b. c cannot be in b's meet, and leaves the activity with the room.
+  a.send('transfer',{id:id(b)});
+  await w.until(()=>c.room.state==='solo');
+  assert.deepEqual(w.room.activity.entrants.slice().sort(),[id(a),id(b),id(d)].sort());
+  // Before: nobody was told, and d went on being shown four entrants.
+  await w.run(500);
+  for(const x of [a,b,d])assert.deepEqual(x.room.activity.entrants.slice().sort(),[id(a),id(b),id(d)].sort());
 });

@@ -91,25 +91,34 @@ export function setKeeper(house,actor,target,on){
 export function hand(house,actor,target){
   const a=memberOf(house,actor),t=memberOf(house,target);
   if(!a||!t||a===t||!can(house,actor,'hand'))return false;
-  a.role='keeper';t.role='founder';
+  // The outgoing founder stays on as a keeper while there is a place.
+  t.role='founder';
+  a.role=house.members.filter(m=>m.role==='keeper').length<CLUB.keepers?'keeper':'member';
   return true;
 }
 // What a member is shown. `tagOf(key)` is the viewer's own handle for that
 // device (the same one used for mute and block); `hidden(member)` is true
 // for anyone the viewer has blocked or been blocked by; `here(key)` returns
-// the room-local id when that member is in the live meet; `buildOf(member)`
-// is the truck to show for them, which for someone present is whatever the
-// meet is showing. `sealed`: nobody new can enrol for the rest of this meet.
-export function houseView(house,viewerKey,{tagOf,hidden=()=>false,here=()=>'',buildOf=m=>m.build,sealed=false}){
-  const me=memberOf(house,viewerKey);
-  return {id:house.id,name:crewName(house.seed),open:house.open,sealed,role:me?.role??'',size:house.members.length,limit:CLUB.members,
+// the room-local id when that member is in the live meet. `sealed`: nobody
+// new can enrol for the rest of this meet.
+export function houseView(house,viewerKey,{tagOf,hidden=()=>false,here=()=>'',sealed=false}){
+  const me=memberOf(house,viewerKey),keeps=!!me&&rank(me.role)>=1;
+  // The wall is for the crew. A guest of one evening sees who is in the
+  // meet, like anyone, but not who else belongs or when they were last in.
+  const members=!me?[]:house.members.filter(m=>m.key===viewerKey||!hidden(m)).map(m=>{
+    // Someone who is here is drawn from the meet's own roster, by `id`: the
+    // wall carries a callsign and a truck only for those who are away. So
+    // it cannot disagree with the meet, cannot show a truck the meet is
+    // keeping under wraps, and is not sent again for every garage edit.
+    const id=here(m.key);
+    return {tag:m.key===viewerKey?'':tagOf(m.key),id,alias:id?null:m.alias,role:m.role,build:id?null:m.build,since:day(m.joined),seen:day(m.seen)};
+  });
+  // A plain member is given the size of the wall they can see, so the count
+  // never tells them that someone on it has blocked them.
+  return {id:house.id,name:crewName(house.seed),open:house.open,sealed,role:me?.role??'',size:me&&!keeps?members.length:house.members.length,limit:CLUB.members,
     // The invite is for those who look after the house to hand out. Every
     // member holds the door, which is how they come back.
-    code:me&&rank(me.role)>=1?house.code:'',door:me?house.door:'',
-    // The wall is for the crew. A guest of one evening sees who is in the
-    // meet, like anyone, but not who else belongs or when they were last in.
-    members:!me?[]:house.members.filter(m=>m.key===viewerKey||!hidden(m)).map(m=>({
-      tag:m.key===viewerKey?'':tagOf(m.key),id:here(m.key),alias:m.alias,role:m.role,build:buildOf(m),since:day(m.joined),seen:day(m.seen)}))};
+    code:keeps?house.code:'',door:me?house.door:'',members};
 }
 // Defensive read of a stored record. Anything malformed is dropped rather
 // than trusted, the same way a saved garage is revalidated.

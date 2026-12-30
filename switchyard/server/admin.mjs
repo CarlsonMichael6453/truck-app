@@ -24,7 +24,7 @@ import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {openStore} from './store.mjs';
 import {Club} from './club.mjs';
-import {crewName} from '../shared/clubhouse.mjs';
+import {crewName,cleanHouse} from '../shared/clubhouse.mjs';
 import {showCode,inviteLink} from '../shared/wire.mjs';
 
 const when=ms=>new Date(ms).toISOString().replace('T',' ').slice(0,16)+'Z';
@@ -57,6 +57,7 @@ export async function admin(argv,{env=process.env,out=console.log,wait=8000}={})
     return {...reply,live:false};
   }
   const code=h=>env.SWITCHYARD_ORIGIN?inviteLink(env.SWITCHYARD_ORIGIN,h.code):showCode(h.code);
+  const houses=()=>store.clubs.all().map(cleanHouse).filter(Boolean);
   switch(command){
     case 'reports':{
       const list=store.reports.list({all:!!flags.all});
@@ -85,7 +86,8 @@ export async function admin(argv,{env=process.env,out=console.log,wait=8000}={})
       return show(list,list.length?list.map(e=>`${e.handle}  since ${when(e.since)}  ${e.until?'until '+when(e.until):'until allowed'}  ${e.reason}`):['No devices are refused.']);
     }
     case 'clubs':{
-      const list=store.clubs.all().map(h=>({id:h.id,name:crewName(h.seed),members:h.members.length,open:h.open,seen:h.seen,code:h.code}));
+      // Read as the server reads them: a damaged file is left out, not trusted.
+      const list=houses().map(h=>({id:h.id,name:crewName(h.seed),members:h.members.length,open:h.open,seen:h.seen,code:h.code}));
       return show(list,list.length?list.map(h=>`${h.id}  ${h.name}  ${h.members} members  ${h.open?'enrolling':'closed'}  last used ${when(h.seen)}  ${code(h)}`):['No clubhouses.']);
     }
     case 'club-new':case 'club-renew':case 'club-retire':case 'club-open':{
@@ -100,7 +102,7 @@ export async function admin(argv,{env=process.env,out=console.log,wait=8000}={})
     case 'status':{
       // Open reports are counted here, from the files, so that asking never
       // makes the running server read them.
-      const reply={...(store.serverAlive()?await change({op:'status'}):{ok:true,live:false,clubhouses:store.clubs.all().length,denied:store.deny.list().length}),openReports:store.reports.list().length};
+      const reply={...(store.serverAlive()?await change({op:'status'}):{ok:true,live:false,clubhouses:houses().length,denied:store.deny.list().length}),openReports:store.reports.list().length};
       return show(reply,[reply.live?`Server running · ${reply.rooms} meets · ${reply.drivers} drivers · ${reply.sockets} sockets · ${reply.clubhouses} clubhouses · ${reply.denied} refused devices · ${reply.openReports} open reports · ${reply.stalls} trucks stopped for stalling`+(reply.faults?`\n${reply.faults} SERVER FAULTS · last: ${reply.lastFault}`:'')+(reply.fault?`\nDATA FOLDER PROBLEM · ${reply.fault}`:''):
         `Server not running · ${reply.clubhouses} clubhouses · ${reply.denied} refused devices · ${reply.openReports} open reports`]);
     }

@@ -84,6 +84,49 @@ test('rooms are budgeted per visitor and handed back when a room ends',async t=>
   extra.enter();await extra.next('entered');
   assert.equal(s.club.rooms.size,LIMITS.visitorRooms+1);
 });
+test('a meet counts against whoever is hosting it, not whoever opened it',async t=>{
+  const s=await start({visitorHeader:'x-real-ip'});t.after(()=>s.close());
+  const home='198.51.100.7',stayer='203.0.113.9';
+  const rooms=()=>s.visitors.seen.get(home)?.rooms??0;
+  const opened=[],staying=[];
+  for(let i=0;i<LIMITS.visitorRooms;i++){
+    const host=await peer(s,null,null,from(home));host.enter();
+    await host.next('entered');const code=(await host.next('room')).code;
+    const guest=await peer(s,null,null,from(stayer));guest.enter('join',code);
+    await guest.next('entered');
+    opened.push(host);staying.push(guest);
+  }
+  assert.equal(rooms(),LIMITS.visitorRooms);
+  const more=await peer(s,null,null,from(home));more.enter();
+  assert.equal((await more.next('error')).reason,'busy');
+  // The household that opened them goes home. The guests stay, and keep the meets open.
+  for(const [i,host] of opened.entries()){host.send({type:'leave'});await host.next('ended');await staying[i].next('room',r=>r.host===true)}
+  assert.equal(s.club.rooms.size,LIMITS.visitorRooms);
+  // Before: all four still counted against the household that had left, which could not host again.
+  assert.equal(rooms(),0);
+  more.enter();await more.next('entered');
+  assert.equal(s.visitors.seen.get(stayer).rooms,LIMITS.visitorRooms,'they count against the visitor hosting them now');
+  const extra=await peer(s,null,null,from(stayer));extra.enter();
+  assert.equal((await extra.next('error')).reason,'busy');
+  // A driver alone in a meet they dropped out of, now behind an address that
+  // has its fill, starts a new one. It takes the place of the old.
+  const roaming='192.0.2.44';
+  const solo=await peer(s,null,null,from(roaming));solo.enter();
+  await solo.next('entered');
+  solo.ws.terminate();
+  await delay(60);
+  const moved=await peer(s,solo.keys,null,from(stayer));moved.enter();
+  // Before: the old seat was given up first, and the answer was still "full".
+  assert.equal((await moved.first(['entered','error'])).type,'entered');
+  assert.equal(s.club.rooms.size,LIMITS.visitorRooms+2,'no more meets than before');
+  assert.equal(s.visitors.seen.get(roaming).rooms,0);
+  moved.send({type:'close'});await moved.next('ended');
+  // Ending them gives everything back.
+  for(const guest of staying){guest.send({type:'close'});await guest.next('ended')}
+  more.send({type:'close'});await more.next('ended');
+  assert.equal(s.club.rooms.size,0);
+  for(const v of s.visitors.seen.values())assert.equal(v.rooms,0);
+});
 test('local play without a proxy keeps the whole allowance, and the process ceiling still holds',async t=>{
   const s=await start({limits:{sockets:14}});t.after(()=>s.close());
   const held=[];
@@ -134,6 +177,24 @@ test('an IPv6 /48 cannot pose as thousands of visitors',()=>{
   now+=8*86400000;v.trim();v.trim();
   assert.equal(v.seen.size,0,'and in time the table forgets them');
 });
+test('an attempt that is going to be refused does not spend what others share',()=>{
+  let now=0;
+  const v=new Visitors({now:()=>now}),L=LIMITS;
+  const address=i=>visitorKey('2001:db8:12:'+i.toString(16)+'::1'),area=()=>v.seen.get('2001:db8:12::/48');
+  // One /48 takes every socket its area allows, a second apart so no rate is in play.
+  const held=[];
+  for(let i=0;held.length<L.visitorSockets*L.area&&i<400;i++){const release=v.upgrade(address(i%16),held.length);if(release)held.push(release);now+=1000}
+  assert.equal(area().sockets,L.visitorSockets*L.area);
+  now+=60000;
+  // It keeps hammering from fresh addresses. Each attempt is refused for want of a socket.
+  for(let i=0;i<300;i++)assert.equal(v.upgrade(address(100+i),held.length),null);
+  // Before: every one of those also took a token from the area's rate, and from the
+  // whole server's, so a neighbour found the door shut even after sockets were free.
+  assert.equal(area().upgrades.ready(L.visitorUpgrades[1]*L.area),true,'the area’s rate is untouched');
+  assert.equal(v.upgrades.ready(L.upgrades[1]),true,'and so is the server’s');
+  held.pop()();
+  assert.ok(v.upgrade(address(3),held.length),'a neighbour in the same /48 gets the freed socket at once');
+});
 test('the slow allowances refill slowly, are kept while they matter, and a refusal spends nothing',()=>{
   let now=0;
   const v=new Visitors({now:()=>now}),L=LIMITS,who='198.51.100.7';
@@ -144,8 +205,8 @@ test('the slow allowances refill slowly, are kept while they matter, and a refus
   now+=30*60000;v.trim();
   assert.ok(v.seen.has(who));
   assert.equal(count(()=>v.report(who)),3,'one more every ten minutes');
-  now+=86400000;
-  assert.equal(count(()=>v.found(who)),1,'one more clubhouse a day');
+  now+=2*86400000;
+  assert.equal(count(()=>v.found(who)),1,'one more clubhouse every two days');
   assert.equal(count(()=>v.report(who)),L.visitorReports[1],'never more than the allowance, however long they wait');
   // The whole server has a ceiling too, for a flood from many addresses.
   const flood=new Visitors({now:()=>now});

@@ -37,7 +37,12 @@ export function openStore(dir='',{now=()=>Date.now(),retention={}}={}){
   // write is remembered here, reported once, and the caller is told.
   let fault='';
   const guard=(what,fn,fallback=false)=>{
-    try{return fn()}catch(error){
+    try{
+      const result=fn();
+      // The same kind of write working again clears the problem.
+      if(fault.startsWith(what+': '))fault='';
+      return result;
+    }catch(error){
       if(!fault)console.error('Switchyard data folder: could not '+what+' ('+(error.code||error.message)+'). Meets continue; this data is not being kept.');
       fault=what+': '+(error.code||error.message);
       return fallback;
@@ -111,6 +116,7 @@ export function openStore(dir='',{now=()=>Date.now(),retention={}}={}){
     purge(){
       const cutoff=now()-keep.reportDays*DAY,lines=reportLines();
       const kept=lines.filter(e=>e.time>=cutoff);
+      if(kept.length===lines.length)return 0;
       if(!durable){memory.length=0;memory.push(...kept);return lines.length-kept.length}
       return guard('trim old reports',()=>{
         // Write the kept entries first, so a failure leaves the old files.
@@ -171,6 +177,16 @@ export function openStore(dir='',{now=()=>Date.now(),retention={}}={}){
       if(h?.id===id)houses.set(id,h);
     }
   }
+  // Before clubhouses had a file each they shared one. It is brought in
+  // once and removed when its contents are safely in the new place.
+  let legacy=false;
+  if(durable){
+    const old=readJSON(file('clubhouses.json'),null);
+    if(old){
+      legacy=true;
+      if(Array.isArray(old.houses))for(const h of old.houses)if(houseId(h?.id)&&!houses.has(h.id)){houses.set(h.id,h);changed.add(h.id)}
+    }
+  }
   const clubs={
     all:()=>[...houses.values()],
     get:id=>houses.get(id)??null,
@@ -182,11 +198,12 @@ export function openStore(dir='',{now=()=>Date.now(),retention={}}={}){
     // Batched by the caller's sweep. Whatever could not be written stays
     // marked, and the next sweep tries again.
     flush(){
-      if(!changed.size&&!gone.size)return false;
+      if(!changed.size&&!gone.size&&!legacy)return false;
       if(!durable){changed.clear();gone.clear();return true}
       return guard('save clubhouses',()=>{
         for(const id of [...changed]){writeJSON(houseFile(id),houses.get(id));changed.delete(id)}
         for(const id of [...gone]){fs.rmSync(houseFile(id),{force:true});gone.delete(id)}
+        if(legacy){fs.rmSync(file('clubhouses.json'),{force:true});legacy=false}
         return true;
       });
     }

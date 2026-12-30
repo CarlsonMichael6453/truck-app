@@ -13,9 +13,11 @@ export const LIMITS=Object.freeze({
   // Device identities are free, so anything a fresh identity could repeat
   // without end is counted per visitor as well. Reports: six, then one every
   // ten minutes, which is too slow for one visitor ever to push an older
-  // report out of the files. Founding a clubhouse: two, then one a day.
+  // report out of the files. Founding a clubhouse: two, then one every two
+  // days, which is too slow for one visitor, or one /48, ever to fill the
+  // table before unused clubhouses are let go.
   reports:[.05,120],visitorReports:[1/600,6],
-  founding:[1/3600,12],visitorFounding:[1/86400,2],
+  founding:[1/3600,12],visitorFounding:[1/172800,2],
   // IPv6 addresses are free as well: one customer of a hosting company or a
   // tunnel broker holds a /48, which is 65,536 "visitors". Everything in one
   // /48 together gets this many visitors' allowances, and only this many of
@@ -148,12 +150,13 @@ export class Visitors{
   }
   // Reserve a socket. The caller must call the returned release exactly once.
   upgrade(key,open){
-    const all=this.who(key);
+    const all=this.who(key),[own,...wider]=all;
     // Every attempt spends the visitor's own rate first, so hammering at a
-    // full allowance never reaches the shared budget.
-    if(!all.every(v=>!v.upgrades||v.upgrades()))return null;
+    // full allowance never reaches a shared budget. The budgets shared with
+    // others are spent last, and only by an attempt that is going to succeed.
+    if(own.upgrades&&!own.upgrades())return null;
     if(open>=this.limits.sockets||all.some(v=>v.sockets>=v.maxSockets))return null;
-    if(!this.upgrades())return null;
+    if(!wider.every(v=>!v.upgrades||v.upgrades())||!this.upgrades())return null;
     for(const v of all)v.sockets++;
     let released=false;
     return ()=>{if(!released){released=true;for(const v of all)v.sockets--}};
@@ -162,6 +165,14 @@ export class Visitors{
   room(key,total){
     const all=this.who(key);
     if(total>=this.limits.rooms||all.some(v=>v.rooms>=v.maxRooms))return null;
+    for(const v of all)v.rooms++;
+    let released=false;
+    return ()=>{if(!released){released=true;for(const v of all)v.rooms--}};
+  }
+  // Take over a room that already exists. Never refused: the room is there
+  // either way, and it has to count against somebody.
+  adopt(key){
+    const all=this.who(key);
     for(const v of all)v.rooms++;
     let released=false;
     return ()=>{if(!released){released=true;for(const v of all)v.rooms--}};
