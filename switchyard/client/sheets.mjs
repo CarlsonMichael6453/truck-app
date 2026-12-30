@@ -105,12 +105,22 @@ function roadMap(g){
 function help(g){
   return row('Make it yours',note('Choose the truck name to browse all 15 models. Drag the truck to orbit. Use two fingers, the mouse wheel or Z and X to zoom. Choose a part to fit it. Undo and redo are in the workshop. No purchases or unlocks.'))+
   row('Cruise',note('Slide the steering control with one thumb and hold Gas with the other. Brake to stop, then hold Brake to reverse. Drift adds slip. The reset arrow returns you to the nearest road. Open Map for routes, travel and weather.'))+
-  row('Bring a crew',note('Host or explicitly join a private meet. Each guest has a signed device identity. Visit Crew to see real connected builds, inspect a setup, send a preset signal or change privacy controls. Everyone in the garage can see live edits. A local meet works only on this computer.'))+
+  row('Bring a crew',note('Host or explicitly join a private meet. Each guest has a signed device identity. Visit Crew to see real connected builds, inspect a setup, send a preset signal or change privacy controls. Everyone in the garage can see live edits. Pick another driver in the garage to offer a design privately. A local meet works only on this computer.'))+
   row('Keyboard',`<dl>${[
     ['WASD / arrows','Drive or orbit'],['Space / Shift','Handbrake'],['Enter / G','Drive / garage'],['C / V','Camera / photo'],['Hold B','Look back'],['M / P','Map / pause'],['J / Q','Crew / signals'],['H / F','Horn / lights'],['E / T','Rev / tailgate'],['R / Home','Recover / reset camera'],['[ and ]','Previous / next truck'],['Esc','Back or pause']
   ].map(([a,b])=>'<dt>'+esc(a)+'</dt><dd>'+b+'</dd>').join('')}</dl>`)+
   row('Standard controller',note('Left stick steers. Triggers accelerate and brake. The right stick moves the camera. Hold the left stick button to look back. A drifts, B returns to the garage, X honks, Y changes view. Left bumper opens signals, right bumper toggles lights, View opens the map and Start pauses. In menus use the D-pad, A to select and B to go back. Start drives out from the garage.'))+
   row('Photos',note('Choose the camera icon, frame your shot, and press the shutter. With a crew, tap the group icon for a lineup. Check Map to find the six coastal album stops. You can preview and download the image. Photos stay on your device unless you share them.'));
+}
+function suggestions(g){
+  if(!g.designs.size)return '';
+  const items=[...g.designs.values()].map(({id,build})=>{
+    const who=g.room.room.crew.find(o=>o.id===id);if(!who)return '';
+    return '<div class="item"><span class="paintChip" style="--color:'+build.paint+'">'+icon('paint')+'</span>'+
+      '<span class="grow"><strong>'+esc(crewName(g,who))+'</strong><small>'+esc(specOf(build).model)+'</small></span>'+
+      button('review:'+id,'eye','Preview','small line')+round('ignore-design:'+id,'close','Dismiss design','quiet')+'</div>';
+  }).join('');
+  return row('Designs for you',items+note('Only you see these offers. Preview the whole setup and choose Use build to apply it. Offers expire after 90 seconds.'));
 }
 function crew(g){
   const room=g.room,r=room.room;
@@ -147,7 +157,7 @@ function crew(g){
   }).join('');
   const foot=host?pair(button('leave','exit','Leave meet','line'),button('end-meet','close','End meet','danger')):button('leave','exit','Leave meet','line full');
   const shot=button('lineup','shutter','Group photo','full line')+note('Gather in the garage or park near each other on the road. A group photo includes nearby connected trucks.');
-  return relayOffer(g)+info+invite+row('Drivers · '+r.crew.filter(o=>o.online).length+' / '+MAX_CREW,members)+
+  return suggestions(g)+relayOffer(g)+info+invite+row('Drivers · '+r.crew.filter(o=>o.online).length+' / '+MAX_CREW,members)+
     pair(button('park','pin','Park at pier'),button('signals','signal','Signals'))+shot+button('privacy','shield','Privacy controls','full line')+
     button('map','map',host?'Crew relay & weather':'Map & meet spots','full line')+foot;
 }
@@ -160,15 +170,16 @@ function member(g,id){
     <small>${options.finish[b.finish]} · ${options.wheel[b.wheel]} · ${options.tire[b.tire]}</small></div></div>`+
     button('inspect:'+id,'eye','Preview in my garage','full primary')+
     note(o.online?'See live edits privately. Choose Use build to apply their setup. Close the preview to keep your own.':'Preview the last setup this driver shared.')+
+    (g.mode==='garage'&&o.online&&o.zone==='garage'?button('remix:'+id,'paint','Design for this driver','line full')+note('Try parts on a private copy. Only this driver gets the offer. They decide whether to use it.'):'')+
     (o.online&&o.zone==='road'?button('follow:'+id,'arrow',g.follow===id?'Stop following':g.mode==='garage'?'Cruise and follow':'Follow on compass','full line')+note('A private marker points to this truck. You steer and choose your own pace.'):'')+
     row('Privacy',pair(button('mute:'+id,muted?'sound':'muted',muted?'Unmute':'Mute'),button('report:'+id,'flag','Report'))+
     button('block:'+id,'shield','Block driver','full danger')+
-    note('Mute hides their signals. Blocking hides both trucks and signals from one another. Hosts also remove a blocked driver from this meet.'))+
+    note('Mute hides their signals and design offers. Blocking hides both trucks and signals from one another. Hosts also remove a blocked driver from this meet.'))+
     (g.room.host?row('Host actions',pair(button('transfer:'+id,'crew','Make host'),button('kick:'+id,'exit','Remove','danger'))):'');
 }
 function privacy(g){
   return setting(g,'hideNames','Hide name tags')+setting(g,'muted','Quiet crew')+
-    note('Only preset signals are allowed. Mutes and blocks apply to device guests. A guest can create another identity by clearing storage. Reports stay in this server’s temporary review queue for up to one hour. There is no live moderation service in this build.')+
+    note('Only preset signals and truck design offers are allowed. Muting hides both from that driver. Mutes and blocks apply to device guests. A guest can create another identity by clearing storage. Reports stay in this server’s temporary review queue for up to one hour. There is no live moderation service in this build.')+
     row('On this device',button('unmute-all','sound','Clear '+g.data.mutes.length+' mutes','full line',g.data.mutes.length?'':'disabled')+
     button('unblock-all','shield','Clear '+g.data.blocks.length+' blocks','full line',g.data.blocks.length?'':'disabled'));
 }

@@ -1,3 +1,4 @@
+import {syncDesigns} from './design.mjs';
 import {SIGNALS,aliasName} from '../shared/catalog.mjs';
 import {byId} from './garage.mjs';
 import {esc} from './icons.mjs';
@@ -13,6 +14,7 @@ export function convoy(g){
   return {o,position,name:crewName(g,o)};
 }
 export function crewChanged(g){
+  syncDesigns(g);
   const active=g.room.active,crew=active?g.room.room?.crew??[]:[];
   const member=id=>crew.find(o=>o.id===id&&o.online&&!g.data.blocks.includes(o.tag));
   if(g.follow&&member(g.follow)?.zone!=='road'&&g.room.state!=='retry'){

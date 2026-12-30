@@ -1,3 +1,4 @@
+import {designFor,closeDraft,sendDraft,clearDesign} from './design.mjs';
 import {byId,tools,panel,toolbar,guide,categories,displayValue} from './garage.mjs';
 import {factory,aliasName,specOf,fleet,validField,SIGNALS,hex} from '../shared/catalog.mjs';
 import {inviteLink,isCode,cleanCode} from '../shared/wire.mjs';
@@ -44,6 +45,7 @@ function back(g){
   else if(g.photo)g.setPhoto(false);
   else if(g.mode==='drive')show(g,'pause');
   else if(g.inspect||g.compare)routeAction(g,'cancel-preview');
+  else if(g.draft)routeAction(g,'discard-draft');
   else if(g.shop.focus)g.shop.view(0);
   else show(g,'settings');
 }
@@ -88,6 +90,9 @@ export async function routeAction(g,action){
   const [act,a,b]=action.split(':'),i=Number(a),room=g.room,p=g.prefs;
   const garage=g.mode==='garage';
   const member=room.room?.crew.find(o=>o.id===a);
+  if(g.draft&&(['drive','crew','map','signals','fleet','next','prev','select','quick-save','save','import','export','export-model','factory','load','delete','lineup','privacy','inspect','remix','review','take','horn'].includes(act)||act==='tab'&&i===7)){
+    g.toast('Finish or close this private design first.');return;
+  }
   if(g.photo&&!g.modal&&!['escape','photo','home-view','zoom-in','zoom-out','capture','filter','grid','lineup','fullscreen','sound'].includes(act))return;
   if(!garage&&['fleet','select','next','prev','undo','redo','part','rev','gate','flex','factory','tab','compare','spin','quick-save','save'].includes(act))return;
   if(!['rev','horn','signal','part'].includes(act))g.audio.click();
@@ -110,7 +115,7 @@ export async function routeAction(g,action){
     case 'part':{
       const v=hex(b)?b:Number(b);
       if(validField(a,v)){
-        const changed=g.undoable({...g.data.build,[a]:v});
+        const changed=g.undoable({...g.editStore.data.build,[a]:v});
         if(changed){
           if(['bed','exhaust'].includes(a))g.shop.view(a==='bed'?4:2);
           else if(['bumper','lamps','grille'].includes(a))g.shop.view(6);
@@ -122,11 +127,29 @@ export async function routeAction(g,action){
       }
       break;
     }
-    case 'undo':case 'redo':g.undoable(g.store[act]);break;
+    case 'undo':case 'redo':g.undoable(g.editStore[act]);break;
     case 'factory':g.undoable(factory(g.data.build.id));g.shop.view(0);break;
     case 'cancel-preview':case 'compare':
       g.preview=null;g.inspect=null;g.compare=act==='compare'&&!g.compare;g.newTruck();g.refresh();break;
-    case 'take':if(g.inspect)g.undoable(g.inspect.build);break;
+    case 'take':if(g.inspect){
+      const id=g.inspect.offeredBy;
+      g.undoable(g.inspect.build);
+      if(id){clearDesign(g,id);g.toast('Design applied. Undo returns to your setup.')}
+    }break;
+    case 'remix':
+      if(garage&&member?.online&&member.zone==='garage'){hide(g);designFor(g,a)}
+      break;
+    case 'send-draft':sendDraft(g);break;
+    case 'discard-draft':closeDraft(g);break;
+    case 'ignore-design':clearDesign(g,a);break;
+    case 'review':{
+      const q=g.designs.get(a);
+      if(garage&&q&&member?.online){
+        hide(g);preview(g,'From '+crewName(g,member),q.build);
+        g.inspect.offeredBy=a;
+      }
+      break;
+    }
     case 'flex':
       if(p.motion){g.toast('Turn off Reduce motion to flex the suspension.');break}
       g.local.flex=+!g.local.flex;g.shop.view(0);panel(g);break;
@@ -317,19 +340,19 @@ function updatePart(g,el,commit){
   if(el.type==='range'){
     value=Number(value);
     el.style.setProperty('--progress',((value-Number(el.min))/(Number(el.max)-Number(el.min))*100)+'%');
-    byId('out-'+k).textContent=el.dataset.pref?value+'%':displayValue(k,value,g.data.build);
+    byId('out-'+k).textContent=el.dataset.pref?value+'%':displayValue(k,value,g.editStore.data.build);
     el.setAttribute('aria-valuetext',byId('out-'+k).textContent);
     if(el.dataset.pref){g.prefs[k]=value;g.audio.volume();g.store.queue();return}
   }else{
     value=value.trim().toLowerCase();
     if(!value.startsWith('#'))value='#'+value;
     if(!hex(value)){
-      if(commit){g.preview=null;g.newTruck();el.value=g.data.build[k].toUpperCase();g.toast('Use six hex digits, such as #DE6D2B.')}
+      if(commit){g.preview=null;g.newTruck();el.value=g.editStore.data.build[k].toUpperCase();g.toast('Use six hex digits, such as #DE6D2B.')}
       return;
     }
   }
   if(!validField(k,value)||g.mode!=='garage')return;
-  const build={...g.data.build,[k]:value};
+  const build={...g.editStore.data.build,[k]:value};
   if(commit)g.undoable(build);else g.setPreview(build);
 }
 export function attachUI(g){
@@ -348,7 +371,7 @@ export function attachUI(g){
       if(act){e.preventDefault();g.action(act)}
       else if(e.target.dataset.hex){e.preventDefault();e.target.blur();g.canvas.focus({preventScroll:true})}
     }else if(e.key==='Escape'&&e.target.dataset.hex){
-      e.target.value=g.data.build[e.target.dataset.hex];g.preview=null;g.newTruck();e.target.blur();
+      e.target.value=g.editStore.data.build[e.target.dataset.hex];g.preview=null;g.newTruck();e.target.blur();
     }else if((e.ctrlKey||e.metaKey)&&!e.target.matches('input')&&!g.modal&&!g.photo&&g.mode==='garage'&&['KeyZ','KeyY'].includes(e.code)){
       e.preventDefault();g.action(e.shiftKey||e.code==='KeyY'?'redo':'undo');
     }
@@ -356,7 +379,7 @@ export function attachUI(g){
   dialog.addEventListener('cancel',e=>{e.preventDefault();g.action('escape')});
   byId('import').addEventListener('change',async e=>{
     const el=e.target,file=el.files?.[0];el.value='';
-    if(!file)return;
+    if(!file||g.draft)return;
     if(file.size>256000){g.toast('Choose a build smaller than 256 KB.');return}
     try{
       const build=g.store.inspect(await file.text());

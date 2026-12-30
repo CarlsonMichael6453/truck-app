@@ -83,20 +83,24 @@ export function toolbar(g){
   const room=g.room;
   const state=room.active?'live':room.state==='solo'?'solo':'waiting';
   const crew=room.active?room.room?.crew.filter(x=>x.online).length:0;
-  const key=[state,crew,g.prefs.sound,g.mode].join('/');
+  const key=[state,crew,g.prefs.sound,g.mode,!!g.draft,g.designs.size].join('/');
   if(g.toolbarKey===key)return;
   g.toolbarKey=key;
   const focused=document.activeElement;
   const target=focused?.closest('#nav,#topTools,#go')?.id;
-  if(byId('go').children.length)byId('go').innerHTML=button('drive','arrow','Cruise','primary go-drive')+button('crew','crew',room.active?'My crew':'Invite','line');
+  if(byId('go').children.length)byId('go').innerHTML=g.draft?button('send-draft','arrow','Offer design','primary go-drive')+button('discard-draft','close','Cancel','line'):button('drive','arrow','Cruise','primary go-drive')+button('crew','crew',room.active?'My crew':'Invite','line');
   byId('topTools').innerHTML=`<div id="network" class="${state}"><i></i>${state==='live'?(location.hostname==='127.0.0.1'?'Local meet':'Private meet'):state==='solo'?'Solo':'Connecting'}</div>`+
     round('sound',g.prefs.sound?'sound':'muted',g.prefs.sound?'Mute sound':'Turn sound on','quiet')+round('settings','settings','Settings','quiet');
-  byId('nav').innerHTML=button('garage','garage','Garage',g.mode==='garage'?'active':'')+
-    button('drive','drive','Cruise',g.mode==='drive'?'active':'')+button('crew','crew','Crew'+(crew?' · '+crew:''));
+  byId('nav').innerHTML=g.draft?button('discard-draft','close','Cancel')+button('send-draft','arrow','Offer design','active'):button('garage','garage','Garage',g.mode==='garage'?'active':'')+
+    button('drive','drive','Cruise',g.mode==='drive'?'active':'')+button('crew','crew',g.designs.size?'Designs · '+g.designs.size:'Crew'+(crew?' · '+crew:''));
   if(target&&focused.dataset.act)byId(target).querySelector('[data-act="'+focused.dataset.act+'"]')?.focus({preventScroll:true});
 }
 export function hero(g){
   const b=g.build,s=specOf(b),i=fleet.indexOf(s);
+  if(g.draft){
+    byId('hero').innerHTML='<div class="design-title glass"><small>Private design · '+esc(s.model)+'</small><strong>For '+esc(g.draft.name)+'</strong></div>';
+    return;
+  }
   byId('hero').innerHTML=`<div class="truck-name"><button class="nameplate" data-act="fleet" aria-label="Choose truck">
     <small>${esc(s.brand)} <i></i> ${esc(s.role)}</small><strong>${esc(s.model)} ${icon('down',19)}</strong></button>
     <div class="stepper row">${round('prev','prev','Previous truck')}<span>${String(i+1).padStart(2,'0')}<em>/</em>15</span>${round('next','next','Next truck')}</div></div>
@@ -108,7 +112,7 @@ export function tools(g){
     ${round('camera','eye','Choose camera','glass')}
     ${round('spin','orbit',c.auto?'Stop turntable':'Spin turntable','glass'+(c.auto?' active':''))}
     ${round('rev','rev','Rev engine','glass')}
-    ${round('horn','horn','Honk horn','glass extra')}
+    ${g.draft?'':round('horn','horn','Honk horn','glass extra')}
     ${round('lights','light',g.local.lights?'Lights off':'Lights on','glass extra')}
     ${round('compare','compare',g.compare?'Show my setup':'Compare with factory','glass'+(g.compare?' active':''))}
     ${round('photo','shutter','Take a photo','glass')}
@@ -118,24 +122,26 @@ export function guide(g){
   const n=g.prefs.tutorial;
   const hint=[g.touch?'Drag to orbit. Pinch to zoom.':'Drag to orbit. Scroll to zoom.','Choose a color to get started.',
     'Try a lift or save a build.','Cruise or invite your crew.'][n];
-  byId('guide').innerHTML=hint&&!g.inspect&&!g.compare&&g.tab===0?`<div class="tip row">${round('help','info','How to play','quiet')}<span>${hint}</span>${round('skip','close','Dismiss tips','quiet')}</div>`:'';
+  byId('guide').innerHTML=hint&&!g.draft&&!g.inspect&&!g.compare&&g.tab===0?`<div class="tip row">${round('help','info','How to play','quiet')}<span>${hint}</span>${round('skip','close','Dismiss tips','quiet')}</div>`:'';
 }
 export function panel(g,reset=false){
   const choicesEl=byId('choices'),list=byId('categories');
   const top=reset?0:choicesEl.scrollTop,offset=list.scrollLeft;
   const focused=document.activeElement,act=focused?.dataset?.act,focusId=focused?.id;
   const hadFocus=byId('workshop').contains(focused);
-  byId('head').innerHTML=`<h2>Workshop</h2><div class="row">
-    ${round('undo','undo','Undo','quiet',g.store.history.length?'':'disabled')}
-    ${round('redo','redo','Redo','quiet',g.store.future.length?'':'disabled')}
-    ${round('quick-save','save','Save build','save-icon')}</div>`;
-  list.innerHTML=categories.map(([name,symbol],i)=>button('tab:'+i,symbol,name,g.tab===i?'active':'','aria-pressed="'+(g.tab===i)+'"')).join('');
+  byId('head').innerHTML=`<h2>${g.draft?'Design studio':'Workshop'}</h2><div class="row">
+    ${round('undo','undo','Undo','quiet',g.editStore.history.length?'':'disabled')}
+    ${round('redo','redo','Redo','quiet',g.editStore.future.length?'':'disabled')}
+    ${g.draft?round('discard-draft','close','Close design','quiet'):round('quick-save','save','Save build','save-icon')}</div>`;
+  list.innerHTML=(g.draft?categories.slice(0,7):categories).map(([name,symbol],i)=>button('tab:'+i,symbol,name,g.tab===i?'active':'','aria-pressed="'+(g.tab===i)+'"')).join('');
+  if(g.draft)list.innerHTML+=button('send-draft','arrow','Offer','send-choice');
   list.scrollLeft=offset;
   const tip=byId('guide');
   choicesEl.innerHTML=choices(g);
   if(tip)choicesEl.prepend(tip);
   choicesEl.scrollTop=top;
   byId('go').innerHTML=button('drive','arrow','Cruise','primary go-drive')+button('crew','crew',g.room.active?'My crew':'Invite','line');
+  if(g.draft)byId('go').innerHTML=button('send-draft','arrow','Offer design','primary go-drive')+button('discard-draft','close','Cancel','line');
   if(hadFocus){
     const btn=act?[...byId('workshop').querySelectorAll('[data-act]')].find(v=>v.dataset.act===act):byId(focusId);
     if(btn&&!btn.disabled)btn.focus({preventScroll:true});

@@ -1,12 +1,14 @@
 import {WebSocket} from 'ws';
 import {generate,sign} from '../client/room.mjs';
 import {factory} from '../shared/catalog.mjs';
+import {unpackPose} from '../shared/wire.mjs';
 export const url=s=>s.origin.replace(/^http/,'ws')+'/club';
 export async function peer(s,keys,proofOverride){
   const ws=new WebSocket(url(s),{origin:s.origin});
   const backlog=[],waiters=[];
   ws.on('message',data=>{
     const m=JSON.parse(data);
+    if(m.type==='snap')m.poses=m.poses.map(unpackPose);
     const i=waiters.findIndex(w=>w.pred(m));
     if(i>=0){const w=waiters.splice(i,1)[0];clearTimeout(w.timer);w.resolve(m)}
     else{backlog.push(m);if(backlog.length>200)backlog.shift()}

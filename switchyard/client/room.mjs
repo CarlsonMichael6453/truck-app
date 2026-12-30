@@ -1,5 +1,5 @@
 import {PROTOCOL} from '../shared/catalog.mjs';
-import {challengeText,isCode} from '../shared/wire.mjs';
+import {challengeText,isCode,unpackPose} from '../shared/wire.mjs';
 const SESSION='sy.resume.v1';
 const encode=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 export const generate=()=>crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
@@ -39,6 +39,7 @@ export const messages={
   busy:'This server is full.',already:'This guest is already connected in another window.',shutdown:'The local server shut down.',
   unavailable:'Invite unavailable. Ask the host for a current code.',route:'End the crew route to travel instantly.',
   removed:'The host removed you from this room.',secure:'Private rooms need localhost or a secure connection.',
+  design:'That truck changed or left the garage.',
   event:'That relay changed. Check the map for the current route.',
   slow:'Give it a moment and try again.',offline:'No room server here. Solo play is still available.',
   lost:'Connection lost. You can keep driving solo.',replaced:'You connected elsewhere.',access:'Join a room first.'
@@ -101,8 +102,12 @@ export class Room{
             case 'entered':
               clearTimeout(timeout);this.attempt=0;this.seq=0;this.self=m.id;this.slot=m.slot;this.remember(m.ticket);
               this.state='live';this.emit(m);break;
-            case 'room':this.room=m;this.emit(m);break;
+            case 'room':
+              this.room=m;
+              for(const id of this.slots.keys())if(!m.crew.some(o=>o.id===id&&o.online&&o.zone==='road'))this.slots.delete(id);
+              this.emit(m);break;
             case 'snap':{
+              m.poses=m.poses.map(unpackPose);
               const offset=m.now-Date.now();
               this.skew=this.lastSnap?this.skew*.94+offset*.06:offset;this.lastSnap=performance.now();
               const present=new Set();

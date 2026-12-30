@@ -1,4 +1,21 @@
 import {PROTOCOL,plain,int} from './catalog.mjs';
+// Wire v3. A compact positional array keeps repeated field names off the
+// radio. Coordinates and speeds use millimetres, rotations use 1e-4 rad.
+// The acknowledgement comes last so it can be omitted from dirty checks.
+const milli=n=>Math.round(n*1000),angle=n=>Math.round(n*10000);
+export function packPose(id,v,reset,ack){
+  return [id,milli(v.x),milli(v.z),angle(v.yaw),milli(v.speed),milli(v.travel),
+    angle(v.angle),angle(v.turn),angle(v.slip),milli(v.acc),milli(v.lat),v.gear,
+    milli(v.impact),v.surface,milli(v.reverse),reset,ack];
+}
+export function unpackPose(row){
+  if(!Array.isArray(row)||row.length!==17||!tag(row[0]))throw Error('Invalid pose');
+  for(let i=1;i<row.length;i++)if(!Number.isSafeInteger(row[i]))throw Error('Invalid pose field');
+  const [id,x,z,yaw,speed,travel,angle,turn,slip,acc,lat,gear,impact,surface,reverse,reset,ack]=row;
+  return {id,x:x/1000,z:z/1000,yaw:yaw/10000,speed:speed/1000,travel:travel/1000,
+    angle:angle/10000,turn:turn/10000,slip:slip/10000,acc:acc/1000,lat:lat/1000,gear,
+    impact:impact/1000,surface,reverse:reverse/1000,reset,ack};
+}
 export const alphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const isCode=s=>typeof s==='string'&&s.length===12&&[...s].every(c=>alphabet.includes(c));
 export const cleanCode=s=>String(s).toUpperCase().replace(/[\s-]/g,'');

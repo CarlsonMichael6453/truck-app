@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {receiveDesign,syncDesigns} from './design.mjs';
 import {openGarage} from './save.mjs';
 import {factory,validBuild,specOf,tune,aliasName,SIGNALS,fleet} from '../shared/catalog.mjs';
 import {clamp,mix,wrap,routes,pointsOfInterest,nearRoad} from '../shared/roads.mjs';
@@ -32,7 +33,7 @@ export class Player{
   constructor(){
     this.store=openGarage();this.data=this.store.data;this.prefs=this.data.prefs;
     this.mode='garage';this.modal='';this.photo=false;this.tab=0;this.filter=0;this.grid=false;
-    this.preview=null;this.inspect=null;this.compare=false;this.lights=true;this.settingsTab=0;
+    this.draft=null;this.designs=new Map();this.preview=null;this.inspect=null;this.compare=false;this.lights=true;this.settingsTab=0;
     this.v=vehicle();this.u=idle();this.run=null;this.offer=null;this.passStart=0;this.road=null;this.offscreen=false;
     this.room=new Room(this.data,m=>this.network(m));
     this.lineup=new Lineup(this);this.localPin=-1;this.lastSpot=-1;
@@ -46,7 +47,8 @@ export class Player{
     this.input=new Input(this.canvas,this.action,(x,y)=>this.orbit(x,y),d=>this.zoom(d),()=>this.modal?'modal':this.photo?'photo':this.mode);
     this.readInvite();
   }
-  get build(){return this.preview??this.inspect?.build??(this.compare?factory(this.data.build.id):this.data.build)}
+  get editStore(){return this.draft?.store??this.store}
+  get build(){return this.preview??this.inspect?.build??(this.compare?factory(this.editStore.data.build.id):this.editStore.data.build)}
   get pin(){return this.room.active?this.room.room?.pin??-1:this.localPin}
   get spot(){return this.mode==='drive'?pointsOfInterest.findIndex(p=>Math.hypot(p.x-this.v.x,p.z-this.v.z)<36):-1}
   get touch(){return this.prefs.touch||this.input.coarse}
@@ -122,6 +124,7 @@ export class Player{
   refresh(reset=false){
     this.root.classList.toggle('drive',this.mode==='drive');this.root.classList.toggle('garage',this.mode==='garage');
     this.root.classList.toggle('photo',this.photo);
+    this.root.classList.toggle('designing',!!this.draft);
     this.root.classList.toggle('touch',this.touch);
     toolbar(this);
     if(this.mode==='garage'){
@@ -188,6 +191,7 @@ export class Player{
     el.textContent=text;el.classList.add('visible');
     this.toastTimer=setTimeout(()=>el.classList.remove('visible'),ms);
   }
+  refreshOffers(){toolbar(this)}
   refreshSheet(){if(this.modal)show(this,this.modal,this.modalArg,true)}
   stopForMenu(){
     this.u=idle();this.room.send('stop');
@@ -196,11 +200,13 @@ export class Player{
   }
   undoable(change){
     this.preview=null;this.inspect=null;this.compare=false;
-    const ok=typeof change==='function'?change():this.store.apply(change);
+    const ok=typeof change==='function'?change():this.editStore.apply(change);
     if(ok){
       this.audio.play('door_clunk',.162,1.4,.112);
-      this.room.publish();
-      if(this.prefs.tutorial<2)this.prefs.tutorial=2;
+      if(!this.draft){
+        this.room.publish();syncDesigns(this);
+        if(this.prefs.tutorial<2)this.prefs.tutorial=2;
+      }
     }
     this.newTruck();this.refresh();
     return ok;
@@ -211,7 +217,7 @@ export class Player{
     if(!this.previewRequest)this.previewRequest=requestAnimationFrame(()=>{this.previewRequest=0;this.newTruck()});
   }
   async changeMode(mode,network=true){
-    if(this.changing)return;
+    if(this.changing||this.draft)return;
     hide(this);if(this.photo)this.setPhoto(false);
     if(this.mode===mode)return;
     this.changing=true;this.input.clear();this.stopForMenu();byId('toast').classList.remove('visible');
@@ -318,7 +324,12 @@ export class Player{
       }
       this.tickCarry-=DT;
     }
-    if(this.room.active&&performance.now()-this.lastSend>=47){this.room.motion(this.u);this.lastSend=performance.now()}
+    if(this.room.active){
+      const parked=!s.speed&&!this.u.gas&&!this.u.brake&&!this.u.hand&&!this.u.steer;
+      if(performance.now()-this.lastSend>=(parked&&this.lastParked?690:47)){
+        this.room.motion(this.u);this.lastSend=performance.now();this.lastParked=parked;
+      }
+    }
     if(performance.now()-this.lastSaved>6000){this.lastSaved=performance.now();this.store.queue()}
     if(s.impact>.24&&!this.hitTimer){
       if(this.prefs.vibrate)navigator.vibrate?.(43);
@@ -360,6 +371,7 @@ export class Player{
       const detail=zone==='garage'&&this.tier>0&&live.length<=2?1:0;
       const signature=JSON.stringify(other.build)+'|'+detail;
       let q=this.others.get(other.id);
+      if(q&&q.signature!==signature&&q.model.repaint(other.build,detail))q.signature=signature;
       if(!q||q.signature!==signature){
         if(q){q.model.destroy();q.el.remove()}
         const model=new Truck(other.build,detail);
@@ -453,6 +465,8 @@ export class Player{
           this.offer?.start!==prior?.start||this.offer?.gate!==prior?.gate||this.run?.gate!==prev?.gate))this.refreshSheet();
         this.lastSnap=performance.now();break;
       }
+      case 'design':receiveDesign(this,m);break;
+      case 'offered':this.toast('Design sent for preview. Your own garage is unchanged.');break;
       case 'signal':
         radioSignal(this,m.id,m.index);
         break;

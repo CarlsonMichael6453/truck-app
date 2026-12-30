@@ -1,6 +1,6 @@
 import {randomBytes,randomInt,createHash,createHmac,webcrypto} from 'node:crypto';
 import {MAX_CREW,PROTOCOL,REPORTS,SIGNALS,int,validBuild,cleanBuild,plain} from '../shared/catalog.mjs';
-import {alphabet,challengeText,exact,tag,tags,scene,joinedMessage,validAlias} from '../shared/wire.mjs';
+import {packPose,alphabet,challengeText,exact,tag,tags,scene,joinedMessage,validAlias} from '../shared/wire.mjs';
 import {DT,NET_HZ,idle,validInput,vehicle,drive,resetVehicle,newRun,stepRun,enterRelay,tune} from '../shared/drive.mjs';
 import {routes,pointsOfInterest} from '../shared/roads.mjs';
 const secret=n=>randomBytes(n).toString('base64url');
@@ -18,12 +18,11 @@ function ride(p){
   p.riding=true;
   enterRelay(p.v,p.slot,p.room.run);p.u=idle();p.reset++;
 }
-const rounded=a=>Math.round(a*1000)/1000;
 function summary(p){
-  const v=p.v;
-  return {id:p.id,x:rounded(v.x),z:rounded(v.z),yaw:rounded(v.yaw),speed:rounded(v.speed),travel:rounded(v.travel),
-    angle:rounded(v.angle),turn:rounded(v.turn),slip:rounded(v.slip),acc:rounded(v.acc),lat:rounded(v.lat),gear:v.gear,
-    impact:rounded(v.impact),surface:v.surface,ack:p.ack,reset:p.reset,reverse:rounded(v.reverse)};
+  const pose=packPose(p.id,p.v,p.reset,p.ack);
+  const signature=pose.slice(1,-1).join(',');
+  p.changed=p.signature!==signature;p.signature=signature;
+  return pose;
 }
 export function budget(rate,limit=rate){
   let total=limit,ts=performance.now();
@@ -80,12 +79,25 @@ export class Club{
         until:r.until,time:r.time,weather:r.weather,pin:r.pin});
     }
   }
-  snapshots(r,now){
+  snapshots(r,now,force=true){
     const live=[...r.members.values()].filter(p=>p.ws);
     const data=live.map(p=>summary(p));
     for(const p of live){
       if(p.ws.bufferedAmount>65536)continue;
-      const poses=data.filter((s,i)=>visible(p,live[i])&&(live[i].zone==='road'||p===live[i]));
+      // Garage edits and privacy changes have their own immediate events.
+      // Only moving road views need a full 20 Hz stream. Retain a sparse
+      // heartbeat at rest and for map views in the garage.
+      const periodic=!force&&now-(p.lastSnap??0)<990;
+      if(periodic&&p.zone==='garage')continue;
+      const poses=[];
+      let changing=false;
+      for(const [i,other] of live.entries()){
+        if((other.zone!=='road'&&p!==other)||!visible(p,other))continue;
+        if(other.changed)changing=true;
+        poses.push(data[i]);
+      }
+      if(periodic&&!changing)continue;
+      p.lastSnap=now;
       // Nonparticipants keep their current world position, clock and travel
       // controls. An offer has no driver ids, credits or event authority.
       const run=p.riding&&r.run?{...r.run}:null;
@@ -164,7 +176,7 @@ export class Club{
       const slot=Array.from({length:MAX_CREW},(_,i)=>i).find(i=>![...r.members.values()].some(member=>member.slot===i));
       p={id:secret(12),key,alias:m.alias,room:r,slot,zone:'garage',build:cleanBuild(m.build),tune:tune(m.build),u:idle(),v:vehicle(slot),ack:0,reset:0,
          last:0,riding:false,gates:0,blocks:new Set(m.blocks),mutes:new Set(m.mutes),lights:true,limit:{
-           drive:budget(32,48),social:budget(.65,3),custom:budget(5,8),manage:budget(3,10),jump:budget(.6,3),report:budget(.05,2)}};
+           drive:budget(32,48),design:budget(.08,2),social:budget(.65,3),custom:budget(5,8),manage:budget(3,10),jump:budget(.6,3),report:budget(.05,2)}};
       const owner=r.members.get(r.host);
       if(owner&&!visible(owner,p))return fail(ws,'unavailable');
       if(!r.host)r.host=p.id;
@@ -202,6 +214,18 @@ export class Club{
         if(!rate('custom'))return true;
         p.build=cleanBuild(m.build);p.tune=tune(p.build);break;
       }
+      case 'design':{
+        // Never apply or persist a proposed build. Only the intended driver
+        // can inspect it. A mute does not reveal itself to the sender.
+        const recipient=target();
+        if(!ok('id','build')||!recipient||!validBuild(m.build))return false;
+        if(!rate('design'))return true;
+        if(p.zone!=='garage'||recipient.zone!=='garage'||!recipient.ws||recipient.build.id!==m.build.id){invalid('design');return true}
+        if(!recipient.mutes.has(viewerTag(recipient,p))){
+          send(recipient.ws,{type:'design',id:p.id,build:cleanBuild(m.build),until:now+90000});
+        }
+        send(ws,{type:'offered'});return true;
+      }
       case 'report':{
         const o=target();
         if(!ok('id','reason')||!o||!int(m.reason,0,REPORTS.length-1))return false;
@@ -227,7 +251,7 @@ export class Club{
           case 'zone':
             if(!ok('zone')||!['garage','road'].includes(m.zone))return false;
             if(m.zone==='garage')withdraw(p);
-            p.zone=m.zone;p.v.speed=0;p.v.turn=0;p.v.lat=0;p.v.acc=0;p.u=idle();p.reset++;break;
+            p.zone=m.zone;p.v.speed=0;p.v.turn=0;p.v.lat=0;p.v.acc=0;p.u=idle();p.reset++;this.snapshots(r,now);break;
           case 'lights':
             if(!ok('on')||typeof m.on!=='boolean')return false;p.lights=m.on;break;
           case 'ride':
@@ -314,7 +338,7 @@ export class Club{
           if(r.run.finish)this.roster(r);
         }
       }
-      if(broadcast)this.snapshots(r,now);
+      if(broadcast)this.snapshots(r,now,false);
     }
   }
   keepAlive(){

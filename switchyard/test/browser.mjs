@@ -24,12 +24,12 @@ export async function ready(page,url){
   await page.locator('#game[data-ready="true"]').waitFor({timeout:15000});
   return Math.round(performance.now()-start);
 }
-export async function run(test,{engine='edge',options={},serverOptions={}}={}){
-  const server=await start(serverOptions);
+export async function run(test,{engine='edge',options={},serverOptions={},backend=start}={}){
+  const server=await backend(serverOptions);
   let browser;
   const errors=[],blocked=[];
   try{
-    browser=engine==='webkit'?await webkit.launch({headless:true,...options}):await chromium.launch({channel:'msedge',headless:true,args:['--enable-gpu','--disable-background-networking','--mute-audio'],...options});
+    browser=engine==='webkit'?await webkit.launch({headless:true,...options}):await chromium.launch({channel:'msedge',headless:true,args:['--enable-gpu','--disable-background-networking','--mute-audio',...(server.browserArgs??[])],...options});
     async function open(params=desktop,url=server.origin,setup){
       const ctx=await browser.newContext({...params,acceptDownloads:true});
       const page=await ctx.newPage();

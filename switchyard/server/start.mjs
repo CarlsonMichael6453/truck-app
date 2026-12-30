@@ -57,7 +57,7 @@ export async function start({port=0,root=fileURLToPath(new URL('../dist/web/',im
     if(closing)return;closing=true;clearInterval(timer);clearInterval(alive);club.shutdown();wss.close();
     await new Promise(resolve=>{server.close(resolve);server.closeAllConnections()});
   }
-  return {origin,club,close};
+  return {origin,listenerOrigin:'http://'+local+':'+server.address().port,club,close};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
   const owned=process.argv.includes('--player');

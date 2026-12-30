@@ -1,6 +1,6 @@
 import {fleet,paints} from './fleet.mjs';
 export {fleet};
-export const PROTOCOL=2;
+export const PROTOCOL=3;
 export const MAX_CREW=6;
 export const ZONES=['Garage','Harbor','Bridge','Lookout','Market','Pines'];
 export const TIMES=['Daylight','Golden hour','Blue hour','Midnight'];

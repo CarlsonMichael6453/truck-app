@@ -11,7 +11,7 @@ export class Lineup {
   get studio(){return this.game.mode==='garage'}
   get available(){
     const g=this.game;
-    if(!g.room.active||!g.others.size||g.inspect||g.compare)return false;
+    if(!g.room.active||!g.others.size||g.draft||g.inspect||g.compare)return false;
     if(this.studio)return true;
     for(const q of g.others.values())if(q.model.root.visible&&q.model.root.position.distanceTo(g.local.root.position)<33)return true;
     return false;

@@ -369,6 +369,11 @@ kbd{display:inline-block;background:#101c24ca;border:1px solid #fff5;min-width:2
 #roadUI .convoy{color:#fae063;max-width:190px}
 #roadUI .convoy b{max-width:125px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 #roadUI .convoy small{color:#f2eedd}
+.design-title{display:inline-flex;flex-direction:column;align-items:flex-start;border-radius:14px;padding:10px 15px;gap:3px;max-width:100%}
+.design-title small{color:#90e4cf;font-size:.75rem;font-weight:720}
+.design-title strong{font-size:1.19rem;line-height:1.17;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+#categories .send-choice{background:#213f37;border-color:#538576;color:#a0f0d5}
+.designing #nav .active{color:#a0f0d5}
 .inspect .watch{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:#6ef4b7;box-shadow:0 0 7px #78eeaf66}
 @media(max-width:480px){
   #roadUI .convoy b{max-width:27vw}
