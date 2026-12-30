@@ -14,7 +14,7 @@ A room lasts four hours. Everyone is warned ten minutes and one minute before it
 
 A copied link carries the code in its URL fragment. The client reads it, removes the fragment, and opens the Crew sheet. A valid invitation never triggers an automatic join. A loopback URL sent to another PC leads back to the other PC.
 
-A **clubhouse code** is a second kind of code that does not expire. It names a crew, not an evening: see `docs/CLUB.md`. It exists only on a server started with a data folder.
+A **clubhouse** has two more codes that do not expire. They name a crew, not an evening. The invite lets a newcomer join the crew while its founder keeps enrolment open, and is replaced whenever someone is removed from the crew. The door only ever admits a device already on the crew's roster, so it is safe to keep and is how members come back. See `docs/CLUB.md`. Clubhouses exist only on a server started with a data folder.
 
 ## Authentication, reconnection and privacy
 
@@ -31,7 +31,8 @@ A random resume ticket is issued to one guest, held in session storage and index
 - On disconnect the server stops the truck, marks the driver offline and keeps the seat for **three minutes**. An explicit leave frees it at once.
 - A resume **takes over** the seat even when the server has not yet noticed the old connection die, which is the usual case when a phone changes network. The abandoned connection is told `replaced`.
 - Each resume rotates the ticket. The ticket just presented stays valid until the client says something on the new connection, so a reply lost in transit cannot strand the seat. After that a replayed ticket is refused.
-- The same device joining the same meet again with its code reclaims its seat. Joining a different meet while still connected elsewhere is refused; a dropped seat elsewhere is simply given up.
+- The same device joining the same meet again with its code reclaims its seat. Joining a different meet while still connected elsewhere is refused. A dropped seat elsewhere is given up only once the new meet has accepted the driver, so being turned away costs nothing.
+- After every entry, new or resumed, the client starts with no crew wall, garage activity or convoy and the authority sends whichever exist. Something that ended while a phone was away can therefore never be left on its screen.
 - The client treats six seconds of silence as a lost connection, because the authority sends every driver at least one snapshot a second. It retries quickly at first, keeps trying for the whole three minutes, and tries at once when the device comes back online or the page becomes visible.
 - The server pings every five seconds and gives up on a socket that has not answered by the next ping, so a path that died silently is noticed within ten seconds.
 
@@ -39,7 +40,8 @@ A random resume ticket is issued to one guest, held in session storage and index
 
 - If the host is away for more than **45 seconds** and another driver is connected, that driver becomes host and the code is replaced. The former host keeps a seat for the rest of the three minutes and returns as a guest. The successor is a connected driver: in a clubhouse the one with the highest standing, otherwise the one with the fewest blocks against others, then the lowest seat.
 - The server sends a separate roster and pose list to each viewer. Room-local ids and pairwise handles support mute and block. Muting suppresses a driver's signals and design offers. Blocking filters both directions, including poses, chords, convoy membership and activity results.
-- **The host can always see and manage every seat.** A guest who blocks the host leaves that host's meet; a host who blocks a guest removes them. When the host changes, the same rule is applied to the new host.
+- **The host can always see and manage every seat.** A guest who blocks the host leaves that host's meet; a host who blocks a guest removes them. When the host changes, the same rule is applied to the new host. In a clubhouse the driver with lower standing in the crew is the one who makes room, so a member hosting for the evening cannot keep its founder out.
+- An operator's refusal of a device removes it from its meet and replaces that meet's invite as well.
 - A block cannot prevent somebody from using a different identity. An active shared relay can still affect the room's gate progress.
 
 ### Reports
@@ -48,11 +50,13 @@ Reports have four fixed reasons and return a receipt. With a data folder they ar
 
 A driver who has just left can still be reported for 15 minutes by anyone who could see them. Asking twice for the same driver and reason returns the same receipt. Nobody reviews reports live; that needs a person and a policy.
 
+A new device identity costs nothing, so reports are also counted per visitor: six, then one every ten minutes. One visitor cannot use up the server's allowance for everyone, and alone cannot file enough to push an older report out of the files before its 90 days are up. A report refused for that reason answers `limit` and spends none of the driver's own allowance.
+
 ## Simulation and protocol
 
 The application exchanges bounded JSON over WebSocket protocol version 3. Both sides share `shared/catalog.mjs`, `shared/roads.mjs`, `shared/drive.mjs`, `shared/wire.mjs` and `shared/predict.mjs`. The service rejects binary frames, unknown fields, out-of-range values and invalid room targets.
 
-Everything added in this pass is optional. `entered` now carries `caps`, `grace` and `policy`; a 0.9 client ignores them, keeps sending one control per packet and is served exactly as before. The new messages (`convoy`, `chord`, `activity`, `notice`, the `club` roster field) are ones a 0.9 client already ignores or already shows.
+Everything added in this pass is optional. `entered` now carries `caps`, `grace` and `policy`; a 0.9 client ignores them, keeps sending one control per packet and is served exactly as before. The new messages (`convoy`, `chord`, `activity`, `club`, `notice`) are ones a 0.9 client already ignores or already shows.
 
 ### Driving
 
@@ -61,22 +65,23 @@ Everything added in this pass is optional. `entered` now carries `caps`, `grace`
 - **Stalls.** A stall of up to **1.5 seconds** is caught up in full, at up to three steps per server step. A moving truck that reports nothing for longer is stopped where it was last confirmed and its reset counter moves on. A parked truck with centred controls reports nothing at all.
 - **Prediction.** Each pose carries the number of the last step the authority accounted for. The client replays the steps after it on that pose and compares the result with its own truck. Agreement inside 3 cm and 0.003 rad is left untouched, so online steering is the solo steering. A real difference is eased in over about a quarter of a second. Beyond 6 m, or after a reset, the truck is placed.
 - **Other drivers.** Remote trucks use a 113 ms interpolation delay, a ten-snapshot buffer and at most 140 ms of extrapolation. Moving road views receive up to 20 snapshots a second; idle and garage views about one.
-- Trucks can pass through one another. A separate stop message releases controls for menus; the authority first finishes the steps the driver already took, so the truck stops where they saw it stop.
+- Trucks can pass through one another. A separate stop message releases controls for menus; the authority first finishes the steps the driver already took, so the truck stops where they saw it stop. The few steps still waiting in the cushion are finished for free about once a second; anything more comes out of the real-time allowance.
 
 ### Limits in this build
 
 | Scope | Limit |
 | --- | --- |
-| Whole process | 256 HTTP connections, 96 WebSockets, 64 rooms including reconnect grace, 320 file requests/s (burst 640), 24 new sockets/s (burst 72) |
-| Per visitor, when the proxy names them | 10 WebSockets, 1.5 new sockets/s (burst 14), 80 file requests/s (burst 220), 4 rooms |
+| Whole process | 256 HTTP connections, 96 WebSockets, 64 rooms including reconnect grace, 320 file requests/s (burst 640), 24 new sockets/s (burst 72), 120 reports then one every 20 s, 12 new clubhouses then one an hour |
+| Per visitor, when the proxy names them | 10 WebSockets, 1.5 new sockets/s (burst 14), 80 file requests/s (burst 220), 4 rooms, 6 reports then one every 10 minutes, 2 new clubhouses then one a day |
+| Per IPv6 /48 | Three visitors' worth of each of the above in total; its first 16 /64s are counted separately and the rest share one visitor's allowance |
 | Per connection | 6,144 bytes per message, 50 messages/s with burst 80, no compression, 12 seconds to join, one enter attempt every 2 s after a burst of 5 |
 | Per driver | 40 drive messages/s, 5 setup commits/s, 3 management actions/s, 0.6 travel actions/s with bounded bursts |
-| Social | 0.65 signals/s with burst 3, 0.08 offers/s with burst 2, 0.05 reports/s with burst 2; 0.2 reports/s across the server |
+| Social | 0.65 signals/s with burst 3, 0.08 offers/s with burst 2, 0.05 reports/s with burst 2 |
 | Input stream | 96 steps per message, 2 s queued, 1.5 s stall allowance |
 | Backpressure | Client skips sends over 32 KiB queued, authority skips snapshots over 64 KiB and closes sockets over 128 KiB |
-| Stored, with a data folder | Reports 90 days in up to four 4 MiB files; 512 clubhouses of up to 24 members, removed after 180 unused days |
+| Stored, with a data folder | Reports 90 days in up to four 4 MiB files; 512 clubhouses of up to 24 members, one small file each, removed after 180 unused days, or 30 if nobody but the founder ever joined |
 
-A visitor is one IPv4 address or one IPv6 /64. On a single PC there is no proxy and every browser profile is the same local peer; that peer is given the whole process allowance, as before.
+A visitor is one IPv4 address or one IPv6 /64. An IPv6 /48 is what a single customer of a hosting company or tunnel broker holds, so everything inside one is also held to a few households' worth together. On a single PC there is no proxy and every browser profile is the same local peer; that peer is given the whole process allowance, as before.
 
 The server has no privileged HTTP endpoint and no cross-room chat. It serves only the build allowlist, plus the worker. The browser app never requires a third-party CDN.
 
