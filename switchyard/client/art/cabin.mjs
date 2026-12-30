@@ -1,6 +1,6 @@
 import {Kit,PI,TAU,AX,AZ,FLOOR,RX,std,signMat,canvasTexture} from './kit.mjs';
 import * as T from 'three';
-import {mix} from '../../shared/roads.mjs';
+import {mix,roads,pointsOfInterest} from '../../shared/roads.mjs';
 export function cockpit(k,b,g,m,detail){
   const {cabBack:c0,cabFront:c1,top,sw,deck,crew}=g;
   const base=deck+.09,dashZ=c1-.168,dashY=sw-.014;
@@ -21,14 +21,7 @@ export function cockpit(k,b,g,m,detail){
     k.box(m.dark,0,dashY-.149,dashZ-.198,.235,.23,.049,.012);
     k.box(m.trim,0,dashY-.19,dashZ-.237,.197,.047,.021,.009,undefined,0x32424b);
     for(const x of knobs)k.cyl(m.chrome,x,dashY-.19,dashZ-.26,.02,.036,10,AZ);
-    // A dashboard navigation display with a tiny hand-drawn waterfront map.
-    const screen=canvasTexture(240,119,(c,w,h)=>{
-      c.fillStyle='#122836';c.fillRect(0,0,w,h);c.fillStyle='#155071';c.fillRect(0,0,38,h);
-      c.strokeStyle='#44535b';c.lineWidth=4;
-      for(let i=0;i<10;i++){c.beginPath();c.moveTo(44+i*30,0);c.lineTo(2+i*30,h);c.stroke()}
-      c.strokeStyle='#ffab52';c.lineWidth=6;c.beginPath();c.moveTo(95,h);c.lineTo(111,66);c.lineTo(80,52);c.lineTo(89,0);c.stroke();
-      c.fillStyle='#fcf6df';c.font='bold 18px Figtree';c.fillText('PIER 06',148,37);c.fillText('✦',100,80);
-    });
+    const screen=g.navScreen=canvasTexture(240,119,()=>{});
     k.plane(new T.MeshBasicMaterial({map:screen}),0,dashY-.084,dashZ-.225,.202,.101,[0,PI,0]);
   }
   for(const s of [-1,1]){
@@ -47,7 +40,6 @@ export function cockpit(k,b,g,m,detail){
     k.cyl(m.steel,driver+x,dashY-.052,dashZ-.215,.068,.02,22,AZ);
     k.cyl(m.dark,driver+x,dashY-.052,dashZ-.23,.059,.018,22,AZ);
     if(detail){
-      k.rod(m.trim,[driver+x,dashY-.052,dashZ-.245],[driver+x+(x>0?.032:-.023),dashY-.013,dashZ-.245],.003,5,0xff6f37);
       for(let i=0;i<11;i++){
         const a=TAU*(i/14-.355);
         k.box(m.trim,driver+x+Math.sin(a)*.049,dashY-.052+Math.cos(a)*.049,dashZ-.244,.004,.011,.005,0,[0,0,-a],0xf3e6c7);
@@ -56,13 +48,17 @@ export function cockpit(k,b,g,m,detail){
   }
   k.rod(m.dark,[driver,wy-.095,dashZ],[driver,wy,wz],.038,10);
   const grip=[0x302622,0xad7542,0x252730][b.wheelGrip];
-  k.ring(m.trim,driver,wy,wz,.167,b.wheelGrip===2?.02:.015,detail===2?40:16,[.39,0,0],grip);
-  for(const a of [PI,1.42,-1.42]){
-    k.rod(m.steel,[driver,wy,wz],[driver+Math.sin(a)*.163,wy+Math.cos(a)*.15,wz+Math.cos(a)*.06],.022,7);
+  for(const sign of [-1,1]){
+    k.rod(m.dark,[driver,wy-.017,wz+.091],[driver+sign*.163,wy+.011,wz+.085],.009,7);
+    k.cyl(m.trim,driver+sign*.168,wy+.01,wz+.085,.013,.048,9,AX,0x343338);
+    k.box(m.dark,driver+sign*.067,base+.133,c1-.252,sign===1?.106:.059,.137,.027,.009,[.52,0,0]);
+    for(let i=0;i<4;i++)k.box(m.steel,driver+sign*.067,base+.086+i*.029,c1-.29+i*.014,sign===1?.084:.04,.007,.011,0,[.52,0,0]);
   }
-  k.cyl(m.dark,driver,wy,wz,.061,.05,12,AZ);
-  k.cyl(m.chrome,driver,wy,wz-.028,.026,.01,12,AZ);
-  if(b.wheelGrip===2)k.box(m.trim,driver,wy+.155,wz+.06,.03,.035,.04,.006,undefined,b.paint);
+  if(detail===2){
+    for(let j=-2;j<=2;j++)k.cyl(m.steel,j*.024,dashY-.19,dashZ-.251,.006,.025,9,AZ);
+    for(let j=0;j<8;j++)k.box(m.dark,-w*.55,dashY-.27+j*.011,dashZ-.182,w*.57,.006,.012);
+    for(let j=-6;j<=6;j++)k.box(m.trim,driver+j*.04,base+.045,c1-.392,.015,.01,.338,0,undefined,0x22252a);
+  }
   for(const row of crew?[seatZ,c0+.32]:[seatZ]){
     const bench=b.seat===0||row!==seatZ;
     for(const side of bench?[0]:[-1,1]){
@@ -98,4 +94,83 @@ export function cockpit(k,b,g,m,detail){
     k.rod(m.dark,[0,top-.123,c1-.4],[0,top-.03,c1-.437],.012);
   }
   g.eye=[driver,mix(sw,top,.5),seatZ+.033];
+}
+
+// The wheel and pointers rotate around local mechanical pivots. The map texture
+// samples a small live portion of the same road data as the HUD and server.
+export function instruments(body,b,g,m,detail){
+  const {driverX:x,cabFront,sw}=g,y=sw-.082,z=cabFront-.512;
+  const steering=new Kit('Steering wheel'),grip=[0x302622,0xad7542,0x252730][b.wheelGrip];
+  const leather=b.wheelGrip===2,tube=leather?.021:.0156;
+  steering.ring(m.trim,0,0,0,.167,tube,detail===2?48:28,[0,0,0],grip,7);
+  for(const a of [PI,1.44,-1.44]){
+    const sin=Math.sin(a),cos=Math.cos(a);
+    steering.rod(m.steel,[0,0,0],[sin*.162,cos*.162,0],.022,8,0xc9d0d4,.63);
+    if(detail===2){
+      steering.rod(m.trim,[sin*.066,cos*.066,-.015],[sin*.148,cos*.148,-.009],.009,5,0x242832);
+      for(let j=0;j<3;j++)steering.cyl(m.trim,sin*(.079+j*.02),cos*(.079+j*.02),-.022+j*.002,.0048,.003,7,AZ,0x868989);
+    }
+  }
+  steering.cyl(m.trim,0,0,0,.058,.05,16,AZ,0x2a2b31);
+  steering.cyl(m.steel,0,0,-.028,.029,.008,17,AZ);
+  steering.cyl(m.trim,0,0,-.034,.024,.006,17,AZ,0x242531);
+  for(const s of [-1,0,1])steering.box(m.trim,s*.009,0,-.038,.004,.021,.002,0,[0,0,.33],s===-1?0xfef4dc:0xff7834);
+  if(leather){
+    steering.box(m.trim,0,.167,0,.024,.043,.043,.008,undefined,b.paint);
+    for(const side of [-1,1])steering.sphere(m.trim,.156*side,.054,0,.023,.041,.022,9,grip);
+  }
+  const wheel=steering.finish(body,{cast:false});wheel.position.set(x,y,z);wheel.rotation.x=.39;
+  const needles=[];
+  const pointerMaterial=new T.MeshBasicMaterial({color:0xff763a});
+  for(const off of [-.077,.077]){
+    const pointer=new Kit('Gauge hand');
+    pointer.box(pointerMaterial,0,.019,0,.0036,.051,.004);
+    pointer.cyl(pointerMaterial,0,0,0,.007,.004,8,AZ);
+    const hand=pointer.finish(body,{cast:false,receive:false});
+    hand.position.set(x+off,sw-.066,cabFront-.413);needles.push(hand);
+  }
+  const map=g.navScreen;
+  let last=-Infinity;
+  const updateMap=(s,stamp)=>{
+    if(!map||stamp-last<.23)return;
+    last=stamp;
+    const t=map.image,c=t.getContext('2d'),w=t.width,h=t.height;
+    const X=s?.x||0,Z=s?.z||0,heading=s?.yaw||0;
+    const location=pointsOfInterest.find(q=>Math.hypot(q.x-X,q.z-Z)<44);
+    c.fillStyle='#1a2a30';c.fillRect(0,0,w,h);c.save();
+    c.translate(w*.345,h*.651);c.rotate(heading);c.scale(-1.5,-1.5);
+    c.fillStyle='#194866';c.fillRect(-460-X,-200-Z,426,453);
+    c.lineWidth=7;c.lineJoin='round';
+    for(const road of roads){
+      c.beginPath();let open=false;
+      for(const q of road.line){
+        if(Math.abs(q.x-X)+Math.abs(q.z-Z)>198){open=false;continue}
+        if(!open)c.moveTo(q.x-X,q.z-Z);else c.lineTo(q.x-X,q.z-Z);open=true;
+      }
+      c.strokeStyle=road.dirt?'#9c7343':'#e99857';c.stroke();
+    }
+    c.restore();
+    c.beginPath();c.moveTo(w*.345,h*.513);c.lineTo(w*.307,h*.733);
+    c.lineTo(w*.345,h*.696);c.lineTo(w*.383,h*.733);c.closePath();
+    c.lineWidth=4;c.strokeStyle='#18252e';c.stroke();c.fillStyle='#fefdeb';c.fill();
+    c.fillStyle='#0e171cdd';c.fillRect(w*.624,0,w*.376,h);
+    c.textAlign='center';c.fillStyle='#ffc384';c.font='bold 17px Figtree, sans-serif';
+    c.fillText(location?.sign??'COAST',w*.816,28,w*.334);
+    c.fillStyle='#ecf8f1';c.font='25px Anton, sans-serif';
+    c.fillText(Math.round(Math.abs(s?.speed||0)*3.6)+'',w*.812,65);
+    c.font='bold 14px Figtree, sans-serif';c.fillStyle='#c4d8e1';c.fillText('KM/H',w*.815,88);
+    const gear=Math.abs(s?.speed||0)<.1?'N':s.speed<0?'R':'D'+Math.min(6,1+Math.floor(s.speed/7.2));
+    c.fillStyle='#8ce7ce';c.fillText(gear,w*.812,108);
+    map.needsUpdate=true;
+  };
+  const update=(s,rev,clock,interior)=>{
+    wheel.rotation.z=s?(s.angle||0)*4.19:0;
+    const speed=Math.abs(s?.speed||0);
+    const rpm=s?Math.min(1,.094+(speed%7.2)*.077+speed*.005+Math.max(s?.acc||0,0)*.012):.055+rev*.884;
+    needles[0].rotation.z=-2.235+Math.min(1,speed/50)*4.47;
+    needles[1].rotation.z=-2.235+rpm*4.47;
+    if(interior)updateMap(s,clock);
+    m.glass.opacity=interior?[.096,.175,.237][b.tint]:[.46,.62,.83][b.tint];
+  };
+  updateMap(null,0);return update;
 }

@@ -2,6 +2,7 @@ import * as T from 'three';
 import {PI,TAU,Kit,std,basic,canvasTexture,xyz,signMat,FLOOR,AX,AZ,RX} from './kit.mjs';
 import {random,mix,clamp,smooth,south,shore,inlet,isWater,ground,land,terrain,roads,nearRoad,inPlaza,objects,pointsOfInterest} from '../../shared/roads.mjs';
 import {grain} from './coast.mjs';
+import {verge} from './shoreline.mjs';
 const noCast={cast:false,receive:true};
 const asphalt='#535963';
 export function landscape(scene){
@@ -29,7 +30,13 @@ export function landscape(scene){
   }
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
   const landObj=new T.Mesh(geo,groundMat);landObj.name='Coastal foothills';landObj.receiveShadow=true;scene.add(landObj);
-  return landObj;
+  const heightAt=(x,z)=>{
+    const ux=clamp((x-420+w*.5)/w*nx,0,nx-.0001),uz=clamp((z-64+d*.5)/d*nz,0,nz-.0001);
+    const i=Math.floor(ux),j=Math.floor(uz),a=ux-i,b=uz-j,n=i+j*(nx+1);
+    return a+b<=1?pos.getY(n)*(1-a-b)+pos.getY(n+1)*a+pos.getY(n+nx+1)*b:
+      pos.getY(n+nx+2)*(a+b-1)+pos.getY(n+1)*(1-b)+pos.getY(n+nx+1)*(1-a);
+  };
+  return heightAt;
 }
 function roadPoint(p,offset,height=.017){
   const x=p.x+Math.cos(p.yaw)*offset,z=p.z-Math.sin(p.yaw)*offset;
@@ -136,22 +143,24 @@ export function span(scene,m){
   }
   k.finish(scene,{cast:true,receive:true});
 }
-function tree(type,m){
+function tree(type,m,simple=false){
   const k=new Kit(type);
   if(type==='pine'){
-    k.cyl(m.foliage,0,2.346,0,.286,4.723,6,undefined,0x604c36,.53);
+    k.cyl(m.foliage,0,2.346,0,.286,4.723,simple?4:6,undefined,0x604c36,.53);
     for(let j=0;j<4;j++){
       const y=1.655+j*1.325,r=2.144-j*.335;
-      k.patch(m.foliage,11,2,(u,v,i,row)=>{
-        const a=u*TAU+j*.983,radius=r*[1,.514,.064][row]*(i%2?.917:1);
-        return [radius*Math.sin(a),y+v*2.66+(i%2?.11:0),radius*Math.cos(a),.558+.2*v+j*.073];
+      if(simple){k.cyl(m.foliage,0,y+1.31,0,r,2.68,6,undefined,[0x244937,0x356040,0x4b7048,0x536e43][j],.018);continue}
+      k.patch(m.foliage,16,3,(u,v,i,row)=>{
+        const a=u*TAU+j*.983,fan=.911+.141*Math.sin(a*5+j)+.117*Math.cos(a*3+j*1.421);
+        const radius=r*[1,.759,.473,.018][row]*(i%2?.814:1)*fan;
+        return [radius*Math.sin(a),y+v*2.79+(1-v)*((i%2?.262:0)+Math.cos(a*3)*.14),radius*Math.cos(a),.483+.264*v+j*.073];
       },false,[0x275745,0x317050,0x49764d,0x607e45][j]);
     }
   }else if(type==='birch'){
     k.cyl(m.foliage,0,2.652,0,.202,5.306,6,undefined,0x937952,.68);
     for(let j=0;j<4;j++){
       const a=j*2.41;
-      const shape=new T.DodecahedronGeometry(1);
+      const shape=simple?new T.IcosahedronGeometry(1):new T.DodecahedronGeometry(1);
       k.geom(shape,m.foliage,[Math.cos(a),4.242+j*.596,Math.sin(a)],[0,a,a*.3],[1.708,1.74,1.717],[0x929d49,0xb48131,0xe8a43b,0xc3b74c][j]);shape.dispose();
     }
   }else{
@@ -160,7 +169,8 @@ function tree(type,m){
   }
   return k.finish(null).children[0].geometry;
 }
-export function woodland(scene,m){
+export function woodland(scene,m,heightAt){
+  const cover=verge(scene,heightAt);
   const patches=new Map(),rng=random(82),groups=[];
   for(const o of objects){
     if(!['rock','pine','birch'].includes(o.type))continue;
@@ -173,22 +183,25 @@ export function woodland(scene,m){
   for(const entries of patches.values()){
     const type=entries[0].type;
     trees[type]??=tree(type,m);
+    trees['far'+type]??=type==='rock'?trees[type]:tree(type,m,true);
     const item=new T.InstancedMesh(trees[type],m.foliage,entries.length);
     item.name=type+' grove';
     let xc=0,zc=0;
     entries.forEach((o,i)=>{
-      dummy.position.set(o.x,o.h-.219,o.z);dummy.rotation.set(0,o.yaw,0);dummy.scale.setScalar(o.scale);dummy.updateMatrix();
+      dummy.position.set(o.x,heightAt(o.x,o.z)-.177,o.z);dummy.rotation.set(0,o.yaw,0);dummy.scale.setScalar(o.scale);dummy.updateMatrix();
       item.setMatrixAt(i,dummy.matrix);item.setColorAt(i,new T.Color().setRGB(.77+rng()*.342,.75+rng()*.263,.71+rng()*.219));
       xc+=o.x;zc+=o.z;
     });
     item.instanceMatrix.needsUpdate=true;item.computeBoundingSphere();item.receiveShadow=true;
-    scene.add(item);groups.push({item,x:xc/entries.length,z:zc/entries.length});
+    scene.add(item);groups.push({item,x:xc/entries.length,z:zc/entries.length,full:trees[type],simple:trees['far'+type]});
   }
   return (x,z,tier)=>{
+    cover(x,z,tier);
     for(const entry of groups){
       const dist=Math.hypot(x-entry.x,z-entry.z);
-      entry.item.visible=dist<[263,386,523][tier];
-      entry.item.castShadow=tier===2&&dist<131;
+      entry.item.visible=dist<Math.min([287,393,545][tier],(scene.fog?.far??560)+91);
+      entry.item.geometry=dist>[89,153,226][tier]?entry.simple:entry.full;
+      entry.item.castShadow=tier>0&&dist<117;
     }
   };
 }

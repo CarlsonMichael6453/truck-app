@@ -3,6 +3,7 @@ import {PI,TAU,Kit,std,basic,group,xyz,signMat,canvasTexture,gradientTexture,AX,
 import {land,terrain,ground,shore,objects,structures,random,mix,clamp} from '../../shared/roads.mjs';
 import {crane} from './coast.mjs';
 import {mark} from './graphics.mjs';
+import {warehouse,plazaDetails} from './shoreline.mjs';
 const amber=0xe07437,teal=0x325367,ivory=0xf8ebcf,red=0xad412e;
 function build(k,m,p,rng,index){
   const [x,z,w,d,name]=p,y=land(x,z)-.19;
@@ -89,6 +90,7 @@ function build(k,m,p,rng,index){
     }
     if(w>14)k.plane(signMat('SALT MARKET',{bg:'#234b49',fg:'#ffdeb0',tracking:7,ratio:6},true),x,y+5.168,z+d+.23,12,2.042);
   }else if(!small){
+    warehouse(k,m,x,y,z,w,d,h,tint,index,name);
     const nameMat=signMat(name==='Mill'?'MILL   04':name==='Cannery'?'CANNERY':name==='Fish market'?'COLD STORAGE':'FREIGHT',{fg:'#e6d1a5',tracking:7,ratio:5.1});
     k.plane(nameMat,x-w-.183,y+h*.755,z,Math.min(13,d*1.43),2.143,[0,-PI/2,0]);
   }
@@ -188,7 +190,7 @@ export function harbor(scene,m){
   const k=new Kit('Breakwater • landmarks and yard'),rng=random(344);
   const glows=[];
   for(const [i,structure] of structures.entries())build(k,m,structure,rng,i);
-  port(k,m);
+  port(k,m);plazaDetails(k,m);
   const lamps=roadside(k,m,glows);
   const lightGround=lamps.finish(scene,{receive:false,cast:false});
   const haloGroup=group('Halos',scene);

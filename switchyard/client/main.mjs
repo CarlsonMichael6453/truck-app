@@ -424,7 +424,7 @@ export class Player{
     const driveMode=this.mode==='drive',motion=!this.prefs.motion;
     this.animation+=dt;
     const s=driveMode?this.v:null;
-    this.local.pose(dt,s,motion,this.animation);
+    this.local.pose(dt,s,motion,this.animation,driveMode?this.prefs.camera===2&&!this.photo&&!this.input.pad.back:this.shop.focus===5);
     let scene;
     if(driveMode){
       this.road.update(this.camera,this.local,this.v,dt,this.animation,{time:this.world.time,weather:this.world.weather,camera:this.prefs.camera,motion,photo:this.photo,run:this.run,hide:this.photo,back:this.input.pad.back});
@@ -460,10 +460,22 @@ export class Player{
     if(driveMode&&!this.photo)updateHUD(this,now);
     this.audio.tick(dt,this.v,this.driving,this.u.gas,this.local.rev,this.world.weather===2,this.build.engine);
     this.frameCount++;
+    if(this.prefs.stats){
+      if(this.sampleLast&&now>this.sampleLast)(this.frameTimes??=[]).push(now-this.sampleLast);
+      this.sampleLast=now;
+    }else{this.sampleLast=0;this.frameTimes=null}
     if(now-this.sampleStart>=1000){
       this.fps=1000*this.frameCount/(now-this.sampleStart);
       this.frameCount=0;this.sampleStart=now;
       const render=this.renderer.info.render;
+      if(this.frameTimes?.length){
+        this.frameTimes.sort((a,b)=>a-b);
+        this.canvas.dataset.p95=String(Math.round(this.frameTimes[Math.floor(this.frameTimes.length*.95)]*10)/10);
+        this.canvas.dataset.fps=String(Math.round(this.fps*10)/10);
+        this.canvas.dataset.textures=String(this.renderer.info.memory.textures);
+        this.canvas.dataset.geometry=String(this.renderer.info.memory.geometries);
+        this.canvas.dataset.sample=String(Math.round(now));this.frameTimes=[];
+      }
       this.canvas.dataset.calls=String(render.calls);this.canvas.dataset.triangles=String(render.triangles);
       if(this.prefs.stats&&byId('monitor'))byId('monitor').textContent=Math.round(this.fps)+' fps · '+this.canvas.width+'×'+this.canvas.height+' · '+this.root.dataset.graphics;
       if(this.prefs.tier===0&&this.tier>0&&now>5000){

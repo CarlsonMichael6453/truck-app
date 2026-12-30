@@ -5,6 +5,7 @@ import {coast,times} from './coast.mjs';
 import {lightRig} from './light.mjs';
 import {landscape,paving,span,woodland} from './land.mjs';
 import {harbor} from './harbor.mjs';
+import {coastTiles} from './tiles.mjs';
 import {lightColors} from './truck.mjs';
 const up=xyz(0,1,0);
 function markers(scene){
@@ -113,10 +114,11 @@ export class Cruise{
   prepare(){
     const s=this.scene,m=this.m;
     switch(this.phase++){
-      case 0:landscape(s);break;
+      case 0:this.heightAt=landscape(s);break;
       case 1:this.road=paving(s,m);span(s,m);break;
-      case 2:this.forest=woodland(s,m);break;
-      case 3:this.village=harbor(s,m);this.ready=true;break;
+      case 2:this.forest=woodland(s,m,this.heightAt);break;
+      case 3:this.village=harbor(s,m);break;
+      case 4:this.tiles=coastTiles(s);this.ready=true;break;
     }
     return this.ready;
   }
@@ -133,8 +135,8 @@ export class Cruise{
     this.rig.rim.intensity=h===3?.687:.49;
     this.rig.rim.color.set(h===3?0x618dc4:0xadc9f9);
     this.rig.setNight(h===3);
-    this.scene.environmentIntensity=(h===3?.9:h===2?.45:.54)*cloud;
-    const fog=new T.Color(f.fog).lerp(new T.Color(0xa7b9c9),w===2?.59:w===1?.28:0);
+    this.scene.environmentIntensity=(h===3?1.08:h===2?.596:.55)*(.51+.49*cloud);
+    const fog=new T.Color(f.fog).lerp(new T.Color(h===3?0x4c5870:0xa7b9c9),w===2?.59:w===1?.28:0);
     const far=Math.min([246,381,535][this.tier],f.far)*[1,.61,.71][w];
     this.scene.fog=new T.Fog(fog,far*.078,far);
     this.road.pavement.roughness=w===2?.197:.82;this.road.lot.roughness=w===2?.254:.76;
@@ -207,6 +209,7 @@ export class Cruise{
       this.beam.target.position.set(x,y+.156,z).addScaledVector(fwd,16.41);
       this.beam.intensity=time===3?473:285;this.beam.color.set(lightColors[truck.build.light]);
     }
+    this.tiles(camera,this.tier);
     this.sky.update(camera,this.playTime);
     this.fx.animate(dt,this.playTime,camera,s,weather===2,this.tier);
   }
